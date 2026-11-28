@@ -1,0 +1,10 @@
+# 認証情報・環境変数
+.env
+.env.*
+!.env.example
+
+# データベースのダンプ（SQL は schema.sql に書く）
+*.dump
+
+# OS
+.DS_Store

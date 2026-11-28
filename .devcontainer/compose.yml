@@ -1,0 +1,53 @@
+name: mixsim
+
+services:
+  dev:
+    # psql は devcontainer.json で入れる。
+    image: mcr.microsoft.com/devcontainers/base:trixie
+    container_name: mixsim-devcontainer
+    command: sleep infinity
+    init: true
+    labels:
+      local.ui.group: "Devcontainers"
+    environment:
+      TZ: Asia/Tokyo
+      # psql の日本語の表の列をそろえる。
+      LANG: C.UTF-8
+      CLAUDE_CONFIG_DIR: /home/vscode/.claude
+      # psql は db サービスにつながる。
+      PGHOST: db
+      PGUSER: postgres
+    volumes:
+      - ..:/workspaces/MixSim:cached
+      # ホストで自動実行されるか読まれるファイルは、読み取り専用で重ねる（変更はホストで行う）。
+      - .:/workspaces/MixSim/.devcontainer:ro
+      - ../.git/hooks:/workspaces/MixSim/.git/hooks:ro
+      - ../.claude/settings.json:/workspaces/MixSim/.claude/settings.json:ro
+      # このプロジェクト専用（Claude Code の認証情報と履歴を分ける）。
+      - claude-config:/home/vscode/.claude
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:17
+    container_name: mixsim-db
+    labels:
+      local.ui.group: "App-MixSim"
+    environment:
+      TZ: Asia/Tokyo
+      # ローカル開発用の DB（パスワードなし。ports は公開しない）。
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+volumes:
+  pgdata:
+  claude-config:
+    external: true
+    name: mixsim-claude-config

@@ -1,0 +1,25 @@
+{
+	"name": "MixSim",
+	// dev と db（PostgreSQL）の 2 コンテナ。Docker のソケットは渡さず、DB のポートは公開しない。
+	"dockerComposeFile": "compose.yml",
+	"service": "dev",
+	"remoteUser": "vscode",
+	"workspaceFolder": "/workspaces/MixSim",
+	// ホストで実行し、専用ボリュームを用意する。
+	"initializeCommand": "docker volume create mixsim-claude-config >/dev/null",
+	// 新しいボリュームは root 所有になることがある。
+	"postCreateCommand": {
+		"claude-volume": "sudo chown -R vscode:vscode /home/vscode/.claude",
+		// db と同じ版の psql を入れる。
+		"psql": "sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends postgresql-client-17 >/dev/null && psql --version"
+	},
+	"customizations": {
+		"vscode": {
+			"extensions": [
+				"anthropic.claude-code",
+				"mhutchie.git-graph",
+				"ms-ceintl.vscode-language-pack-ja"
+			]
+		}
+	}
+}

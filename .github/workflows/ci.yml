@@ -1,0 +1,140 @@
+name: CI
+
+# テストとビルドだけを行う。デプロイは含まない。外部の API は呼ばない。
+# アクションは、改ざんされたタグを掴まないよう、コミット SHA で固定している（ShopOrder の ci.yml と同じ。コメントは対応するタグ）。
+# Go の版は backend/go.mod、Node の版は .node-version から読む（scripts/check-versions.sh が各ファイルとの整合を確かめる）。
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend tests (Go, Postgres 17)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # DB を使うテストのための、使い捨ての Postgres。テスト専用のダミーの認証情報で、秘密情報は入っていない。
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      # backend/testutil_test.go は、この URL で接続して、テスト用の DB（mixsim_test_*）を作る。無いと DB のテストは静かにスキップされる。
+      TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false # 後続のステップで git の認証は使わない
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: gofmt
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "gofmt で整えていないファイル:" >&2
+            echo "$unformatted" >&2
+            exit 1
+          fi
+      - name: go vet
+        run: go vet ./...
+      - name: Run go test
+        run: |
+          set -o pipefail
+          go test -race -count=1 -v ./... | tee gotest.log
+      # TEST_DATABASE_URL の綴りがずれると、テストはスキップされたまま green になる。スキップが 1 件でもあれば落とす。
+      - name: No test may be skipped
+        run: |
+          if grep -qE '^[[:space:]]*--- SKIP' gotest.log; then
+            echo "スキップされたテストがある。gotest.log の SKIP の行で理由を確かめる（DB の設定など）" >&2
+            grep -E '^[[:space:]]*--- SKIP' gotest.log >&2
+            exit 1
+          fi
+
+  backend-image:
+    name: Backend image builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - name: Build the image (not pushed)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: backend
+          push: false
+          load: true
+          tags: mixsim-api:ci
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+      # イメージの中のバイナリが動くこと（設定が無いと、固定の文で止まる）だけ確かめる。
+      - name: Run the binary inside the image
+        run: |
+          set +e
+          out="$(docker run --rm mixsim-api:ci migrate 2>&1)"
+          code=$?
+          echo "$out"
+          [ "$code" -eq 1 ] && grep -q 'DATABASE_URL が未設定です' <<<"$out"
+      # docker-compose.yml の構文と、環境変数の既定値を確かめる（起動はしない。.env は不要）
+      - name: Validate docker-compose.yml
+        run: docker compose config --quiet
+
+  frontend:
+    name: Frontend (Next.js) tests, build and type-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Run unit tests
+        run: npm test
+      - name: Build
+        run: npm run build
+      # typecheck は build の後（.next/types を使う）
+      - name: Type-check
+        run: npm run typecheck
+
+  versions:
+    name: Version check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # Go と Node の版が、Dockerfile・Compose・engines・開発コンテナ・この CI で揃っているか
+      - name: Go and Node versions agree
+        run: scripts/check-versions.sh

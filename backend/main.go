@@ -1,0 +1,126 @@
+// MixSim の API。REST API（書き込みは、許可した人の材料の登録だけ）と、DB の道具（マイグレーション・サンプルデータの投入）。
+//
+//	api               API を起動する（PORT。既定 8000）
+//	api migrate       未適用のマイグレーションを流す（--status / --dry-run は DB を変えない）
+//	api seed          架空のサンプルデータを、空の DB に入れる（DEMO_DATA=allow が必要）
+//	api healthcheck   自分の /health に 1 回問い合わせる（コンテナの死活確認）
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"mixsim/api/internal/auth"
+)
+
+func main() {
+	if len(os.Args) < 2 {
+		os.Exit(serveMain())
+	}
+	switch os.Args[1] {
+	case "migrate":
+		os.Exit(migrateMain(os.Args[2:]))
+	case "seed":
+		os.Exit(seedMain(os.Args[2:]))
+	case "healthcheck":
+		os.Exit(healthcheckMain())
+	default:
+		fmt.Fprintln(os.Stderr, "使い方: api [migrate [--status|--dry-run] | seed | healthcheck]")
+		os.Exit(2)
+	}
+}
+
+func serveMain() int {
+	databaseURL := envGet("DATABASE_URL", "")
+	if databaseURL == "" {
+		log.Print("設定エラー: DATABASE_URL が未設定です")
+		return 1
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	startCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	pool, err := openReadOnlyPool(startCtx, databaseURL)
+	if err == nil {
+		err = pool.Ping(startCtx)
+	}
+	if err != nil {
+		// 接続の情報を含みうるので、エラーの本文は出さない
+		log.Printf("DB に接続できません (%T)", err)
+		return 1
+	}
+	defer pool.Close()
+
+	srv := &http.Server{
+		Addr:              ":" + port(),
+		Handler:           newServer(pgStore{pool: pool}, newAuthenticator(os.Getenv, log.Printf), newRegistrants(os.Getenv, log.Printf), log.Printf),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		<-ctx.Done()
+		shutdown, done := context.WithTimeout(context.Background(), 10*time.Second)
+		defer done()
+		_ = srv.Shutdown(shutdown)
+	}()
+	log.Printf("listening on %s", srv.Addr)
+	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		log.Printf("サーバーが止まりました (%T)", err)
+		return 1
+	}
+	<-stopped
+	return 0
+}
+
+// newAuthenticator は、ログインの確認。未設定なら nil（インターフェースの nil を返す）。
+// JWKS はここでは取りに行かない（最初の登録の要求まで取らないので、画面が先に起きていなくても起動できる）。
+func newAuthenticator(get func(string) string, logf func(string, ...any)) authenticator {
+	config := authFromEnv(get, logf)
+	if config == nil {
+		logf("ログインは未設定です（材料の登録は 503）")
+		return nil
+	}
+	verifier, err := auth.NewVerifier(*config, logf)
+	if err != nil {
+		logf("ログインの検証を無効にしました (%T)", err)
+		return nil
+	}
+	return verifier
+}
+
+// newRegistrants は、材料を登録してよい人の一覧。ログに出すのは人数だけ。
+func newRegistrants(get func(string) string, logf func(string, ...any)) registrants {
+	allowed := parseRegistrants(get("MATERIAL_REGISTER_EMAILS"))
+	if len(allowed) == 0 {
+		logf("MATERIAL_REGISTER_EMAILS が未設定です（材料は、だれも登録できません）")
+	} else {
+		logf("材料を登録できる人: %d 人", len(allowed))
+	}
+	return allowed
+}
+
+// healthcheckMain は、シェルも curl も無いイメージで使う死活確認。200 なら 0。
+func healthcheckMain() int {
+	client := &http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Get("http://127.0.0.1:" + port() + "/health")
+	if err != nil {
+		return 1
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return 1
+	}
+	return 0
+}

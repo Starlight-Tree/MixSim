@@ -3,8 +3,17 @@
 .env.*
 !.env.example
 
-# データベースのダンプ（SQL は schema.sql に書く）
+# データベースのダンプ（SQL は backend/migrations/ と backend/seed/ に書く）
 *.dump
 
 # OS
 .DS_Store
+
+# 依存とビルドの出力
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+/backend/api
+*.test
+*.out

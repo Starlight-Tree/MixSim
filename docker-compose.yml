@@ -1,0 +1,169 @@
+# MixSim のローカル開発用（Postgres 17 + Go の API + Next.js）。
+#   初めての環境: docker compose up -d db → docker compose run --rm --build migrate → docker compose run --rm --build seed
+#   起動:         docker compose up -d --build（マイグレーションもサンプルデータも流さない）
+#   http://localhost:3600            # 画面
+#   http://localhost:8600/health     # API の死活確認（経路は docs/api.md）
+# ログイン（Google）の値は .env に書く（見本は .env.example。手順は docs/development.md）。無くても、ログイン以外は動く。
+# ほかのローカルのサービス（JobNavi 3200/8200、ShopOrder 3400/8400、TownScan 3500/8500）と重ならないポートにしてある。変えない。
+name: mixsim
+
+services:
+  # 材料・配合・測定のデータ。ホストにポートを公開せず、internal の backend-net（外へも出られない）にだけ置く。
+  db:
+    image: postgres:17
+    container_name: mixsim-db
+    # 表示用ラベル（VS Code のコンテナ一覧のグループ）
+    labels:
+      local.ui.group: "App-MixSim"
+    environment:
+      TZ: Asia/Tokyo
+      POSTGRES_DB: mixsim
+      POSTGRES_USER: mixsim
+      POSTGRES_PASSWORD: "${LOCAL_DB_PASSWORD:-mixsim-local}"
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    networks:
+      - backend-net
+    healthcheck:
+      # -h 127.0.0.1: 初回の初期化中の一時サーバー（ソケットだけ待ち受ける）を、起動済みと見なさないため
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U mixsim -d mixsim"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+  # --- 次の 2 つは「道具」（profile: tools）。docker compose up では起動しない ---
+
+  # マイグレーション（番号付き SQL。--status / --dry-run が使える）
+  migrate:
+    build: ./backend
+    profiles: ["tools"]
+    labels:
+      local.ui.group: "App-MixSim"
+    command: ["migrate"]
+    environment:
+      DATABASE_URL: &database_url "postgresql://mixsim:${LOCAL_DB_PASSWORD:-mixsim-local}@db:5432/mixsim"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - backend-net
+    restart: "no"
+
+  # 架空のサンプルデータを、空の DB に入れる（開発用。DEMO_DATA=allow が無いと実行を拒否する）
+  seed:
+    build: ./backend
+    profiles: ["tools"]
+    labels:
+      local.ui.group: "App-MixSim"
+    command: ["seed"]
+    environment:
+      DATABASE_URL: *database_url
+      DEMO_DATA: allow
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - backend-net
+    restart: "no"
+
+  # REST API（書き込みは、許可した人の材料の登録だけ）。コードを変えたら docker compose up -d --build api
+  api:
+    build: ./backend
+    container_name: mixsim-api
+    labels:
+      local.ui.group: "App-MixSim"
+    environment:
+      DATABASE_URL: *database_url
+      # ログインの確認（JWT）。AUTH_ISSUER は frontend の BETTER_AUTH_URL と同じ値（JWT の iss）。AUTH_JWKS_URL は、API のコンテナから届く frontend の URL
+      AUTH_ISSUER: "${BETTER_AUTH_URL:-http://localhost:3600}"
+      AUTH_JWKS_URL: "http://frontend:3000/api/auth/jwks"
+      AUTH_AUDIENCE: "mixsim"
+      # 材料を登録できる人のメールアドレス（カンマ区切り。.env に書く）。空なら、だれも登録できない
+      MATERIAL_REGISTER_EMAILS: "${MATERIAL_REGISTER_EMAILS:-}"
+    ports:
+      - "127.0.0.1:8600:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - frontend-net
+      - backend-net
+    healthcheck:
+      test: ["CMD", "/api", "healthcheck"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+
+  # 画面の開発サーバー（frontend/ の next dev）。API は画面のサーバー側から呼ぶので、ブラウザーは API を直接呼ばない
+  frontend:
+    image: node:24-slim
+    container_name: mixsim-frontend
+    labels:
+      local.ui.group: "App-MixSim"
+    working_dir: /app
+    environment:
+      TZ: Asia/Tokyo
+      API_BASE_URL: "http://api:8000"
+      NEXT_TELEMETRY_DISABLED: "1"
+      # ログイン（Better Auth。Google だけ）。画面のサーバーの中で動く（frontend/src/lib/auth.ts）。値は .env（Git の管理外）に書く。足りない間は、ログインだけが使えない
+      # BETTER_AUTH_SECRET は 32 文字以上のランダムな値。変えると、DB の署名鍵を読めなくなり、ログインできなくなる（直し方は docs/development.md）
+      BETTER_AUTH_URL: "${BETTER_AUTH_URL:-http://localhost:3600}"
+      BETTER_AUTH_SECRET: "${BETTER_AUTH_SECRET:-}"
+      GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID:-}"
+      GOOGLE_CLIENT_SECRET: "${GOOGLE_CLIENT_SECRET:-}"
+      # ログインの表（auth_ で始まる表）を読み書きするための DB 接続。注意: api・migrate と同じ資格情報で、表ごとの権限分けはしていない（auth_ の表だけを使うのは、コードの上の約束）。
+      # アプリのデータは、これまでどおり API 経由で読む
+      DATABASE_URL: *database_url
+    volumes:
+      - ./frontend:/app
+      # node_modules と .next は、ホストのものと分ける（ネイティブの依存が OS ごとに違うため）
+      - frontend_node_modules:/app/node_modules
+      - frontend_next_cache:/app/.next
+    ports:
+      - "127.0.0.1:3600:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+    networks:
+      - frontend-net
+      - backend-net
+    # 依存は、package.json とロックが変わったときだけ npm ci で入れ直す
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        stamp=node_modules/.deps-sha256
+        want="$$(cat package.json package-lock.json | sha256sum | cut -d' ' -f1)"
+        if [ "$$(cat "$$stamp" 2>/dev/null || true)" != "$$want" ]; then
+          npm ci --no-audit --no-fund
+          echo "$$want" > "$$stamp"
+        fi
+        npm run dev -- --hostname 0.0.0.0 --port 3000
+    healthcheck:
+      # next dev が応答するかだけを見る（API の死活は api の healthcheck が見る）
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/icon.svg').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 30s
+    restart: unless-stopped
+
+# frontend-net: frontend と api（frontend は npm ci で外へ出る）。
+# backend-net: db と、api・frontend（ログインの表だけ）・道具（migrate・seed）。internal なので、db は外へ出られず、ホストからも届かない。
+networks:
+  frontend-net:
+  backend-net:
+    internal: true
+
+volumes:
+  # 以前の開発コンテナの DB（mixsim_pgdata）とは別のボリューム
+  pg-data:
+  frontend_node_modules:
+  frontend_next_cache:

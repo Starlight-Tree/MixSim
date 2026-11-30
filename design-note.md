@@ -1,75 +1,33 @@
-# MixSim のデータベース設計
+# MixSim APIの設計
 
 ## テーマ
-目標の性能（熱伝導率・圧縮強度）に合う配合を選ぶアプリのためのDB。
-材料、配合と、配合ごとの代表的な物性値を持つ。題材は断熱コンクリートで、値は架空。
+コンクリートなどの材料・配合・物性データを一覧で見比べて、目標の性能に合う配合を選ぶためのアプリ。  
+（次ステップの課題で、チャットボットと連携して回答させるAI機能を追加する予定）
 
-## テーブルと列（全24表のうち中心の7表）
-各表の id は主キー（下の表では省略）。mix_materials は mix_id と material_id の組が主キー。〜_id は外部キー。
+## エンドポイント
+どれもJSON形式で返す。
+- GET /health：APIがデータベースに接続できるかを返す
+- GET /api/reference-data：会社や配合の種類など、共通で使うデータを返す
+- GET /api/materials：材料の一覧を返す
+- GET /api/materials/{id}：指定した材料を1件返す
+- POST /api/materials：材料名・分類・読みを受け取って、材料を1件登録する（許可した人のログインが必要）
+- GET /api/mixes：配合の一覧を返す
+- GET /api/mixes/{id}：指定した配合を1件返す
+- GET /api/test-results：測定結果の一覧を返す
+- GET /api/insulation-products：保温材の一覧を返す
 
-### companies（会社）
-| 列 | 意味 |
-|---|---|
-| name | 会社名 |
+会員登録とログインは、画面でGoogleアカウントを使う（初回のログインが会員登録）。
 
-### materials（材料）
-| 列 | 意味 |
-|---|---|
-| name | 名前 |
-| category | 材料の分類（セメント、水など） |
-| manufacturer_id | メーカー |
-| specific_gravity | 比重 |
-| bulk_density_kg_per_l | 単位容積質量（kg/L） |
-| description | 説明 |
-| summary | 特徴 |
-| name_kana | 読み |
+## データベースとの連携
+- 主にmaterials（材料）、mixesとmix_materials（配合と材料の比率）、test_results（測定結果）、insulation_products（保温材）などのテーブルを読んでいる。
+- GETではSELECTで取得し、POSTではINSERTでmaterialsに材料を1件追加する。更新と削除はしない。
+- ログインした人の情報は、auth_userなどのテーブルに保存する。
 
-### mixes（配合）
-| 列 | 意味 |
-|---|---|
-| name | 名前 |
-| base_mix_id | 元の配合 |
-| description | 説明 |
-| air_content_pct | 目標空気量（%） |
-| status | 案か試験済み |
-| mix_type_id | 配合の種類 |
-
-### mix_materials（配合の材料）
-| 列 | 意味 |
-|---|---|
-| mix_id | 配合 |
-| material_id | 材料 |
-| ratio | セメントを100とした質量比（水は水セメント比%） |
-
-### batches（練混ぜ）
-| 列 | 意味 |
-|---|---|
-| mix_id | 配合 |
-| batch_no | その配合の何回目の練混ぜか |
-| mixed_on | 日付 |
-| room_temperature_c | 室温（℃） |
-
-### specimens（供試体）
-| 列 | 意味 |
-|---|---|
-| batch_id | 練混ぜ |
-| curing_condition_id | 養生条件 |
-| specimen_no | 練混ぜ内の供試体の番号 |
-| shape | 形と寸法 |
-
-### test_results（測定結果）
-| 列 | 意味 |
-|---|---|
-| specimen_id | 供試体 |
-| test_method_id | 測定方法 |
-| age_days | 材齢（日） |
-| moisture_state | 含水状態 |
-| value | 測定値（単位は測定項目で決まる） |
-
-## リレーション
-- 会社と材料は1対多（materials.manufacturer_id → companies.id）。
-- 配合と材料は多対多（mix_materials でつなぐ）。
-
-## 分けた理由
-- 会社: 同じ会社名を何度も書かず、1か所で直せる。
-- mix_materials: 配合と材料は多対多で、1つの列では表せないため。
+## 安全にする工夫
+- 公開を想定して、材料の登録はログインした人のうち、許可した人だけにした（JWTで確認）。知らない人に勝手に登録されないようにするため。
+- ログインはGoogleにして、パスワードは保存しないようにした。アプリから漏れないようにするため。
+- Googleに求める情報は、本人の確認とメールアドレスだけにした。漏れたときの影響を小さくするため。
+- 秘密の値は.envに置いた。GitHubで公開されないようにするため。
+- 書き込みは材料の登録だけで、ほかは読み取り専用にした。データが勝手に変わらないようにするため。
+- 登録では、JSON以外の形式や、空欄・100文字を超える入力は断るようにした。おかしなデータを防ぐため。
+- SQLに渡す値にはプレースホルダーを使った。不正なSQLを実行されないようにするため。

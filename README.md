@@ -2,9 +2,9 @@
 
 English | [日本語](README.ja.md)
 
-A PostgreSQL database for material mixes and their properties, with a sample web UI in Japanese. The sample subject is insulating concrete (perlite concrete).
+A web app (UI in Japanese) for browsing material mixes and their properties, built with Next.js, a Go REST API, and PostgreSQL. The sample subject is insulating concrete (perlite concrete).
 
-**All values are fictional (not test results, recommended mix designs, standard values, or product data). Do not use them for design or construction.** The UI does not connect to the database.
+**All values are fictional (not test results, recommended mix designs, standard values, or product data). Do not use them for design or construction.**
 
 | Guide mode | Mix master |
 |---|---|
@@ -15,38 +15,32 @@ A PostgreSQL database for material mixes and their properties, with a sample web
 - **Chat (mock):** ask questions using set phrasings. No AI or SQL runs.
 - **Guide mode (mock):** pick the performance you need to get candidate mixes and material amounts (concrete only).
 - **Mix and material masters:** lists and details.
-- **Property data:** compare concrete and thermal insulation in tables and charts (insulation is not in the database).
+- **Property data:** compare concrete and thermal insulation in tables and charts.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    S[schema.sql] -->|run with psql| D[(PostgreSQL)]
-    D -.->|copy, not synced automatically| J[js/data.js]
-    J --> B[UI in the browser]
-    M[js/mock-data.js] -->|UI-only placeholder data| B
+    B[Browser] --> W[Next.js server]
+    W -->|REST API| A[Go API]
+    A -->|read only| D[(PostgreSQL)]
+    T[api migrate / api seed] -->|tables and sample data| D
 ```
 
-There is no server or API.
+The Next.js server reads the data from the API each time the page is opened.
 
 ## Quick start
 
-Create the database in the dev container (`.devcontainer/`):
+Docker is required. On a new machine, create the database first:
 
 ```bash
-psql -U postgres -c 'CREATE DATABASE mix_simulator;'
-psql -d mix_simulator -U postgres -v ON_ERROR_STOP=1 -f schema.sql
+docker compose up -d db
+docker compose run --rm --build migrate
+docker compose run --rm --build seed
+docker compose up -d --build
 ```
 
-Run it on an empty database (PostgreSQL 15 or later). The dev container database is for development only (no password, no published ports).
-
-The UI alone does not need the database:
-
-```bash
-python3 -m http.server 8000 --bind 127.0.0.1
-```
-
-Open <http://localhost:8000/>.
+Open <http://localhost:3600/> (API health: <http://localhost:8600/health>). The database is for development only and has no published port. After the first time, `docker compose up -d` is enough.
 
 ## Documentation
 
@@ -54,7 +48,9 @@ The documents are in Japanese.
 
 | Document | Contents |
 |---|---|
-| [schema.sql](schema.sql) | Tables, views, sample data, and queries |
+| [docs/development.md](docs/development.md) | Dev container, checks, and data changes |
+| [docs/api.md](docs/api.md) | REST API |
+| [backend/migrations/0001_schema.sql](backend/migrations/0001_schema.sql) | Tables and views (sample data: [backend/seed/seed.sql](backend/seed/seed.sql)) |
 | [docs/er-diagram.md](docs/er-diagram.md) | ER diagrams |
 | [design-note.md](design-note.md) | Database design note |
 

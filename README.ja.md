@@ -2,9 +2,9 @@
 
 [English](README.md) | 日本語
 
-材料の配合と物性を扱う PostgreSQL のデータベースと、画面の見本です。題材は断熱コンクリート（パーライトコンクリート）です。
+材料の配合と物性を見るアプリです（Next.js・Go の REST API・PostgreSQL）。題材は断熱コンクリート（パーライトコンクリート）です。
 
-**値はすべて架空です（実測値・推奨の配合・規格値・製品値ではありません）。設計や施工には使わないでください。** 画面はデータベースに接続しません。
+**値はすべて架空です（実測値・推奨の配合・規格値・製品値ではありません）。設計や施工には使わないでください。**
 
 | ガイドモード | 配合マスタ |
 |---|---|
@@ -15,38 +15,32 @@
 - **チャット（モック）:** 決まった聞き方で質問できます。AI と SQL は動きません。
 - **ガイドモード（モック）:** 性能を選ぶと、配合の候補と材料の量が出ます（コンクリートのみ）。
 - **配合マスタ・材料マスタ:** 一覧と詳細を表示します。
-- **物性データ:** コンクリートと保温材を表とグラフで比べます（保温材はデータベースにありません）。
+- **物性データ:** コンクリートと保温材を表とグラフで比べます。
 
 ## アーキテクチャ
 
 ```mermaid
 flowchart LR
-    S[schema.sql] -->|psql で実行| D[(PostgreSQL)]
-    D -.->|写し。自動では同期しない| J[js/data.js]
-    J --> B[ブラウザーの画面]
-    M[js/mock-data.js] -->|画面用の仮のデータ| B
+    B[ブラウザー] --> W[Next.js のサーバー]
+    W -->|REST API| A[Go の API]
+    A -->|読み取りだけ| D[(PostgreSQL)]
+    T[api migrate / api seed] -->|表の作成とサンプルデータ| D
 ```
 
-サーバーと API はありません。
+画面は、開くたびに Next.js のサーバーが API からデータを読んで作ります。
 
 ## クイックスタート
 
-開発コンテナ（`.devcontainer/`）で、データベースを作ります。
+Docker が必要です。初めての環境では、データベースを作ってから起動します。
 
 ```bash
-psql -U postgres -c 'CREATE DATABASE mix_simulator;'
-psql -d mix_simulator -U postgres -v ON_ERROR_STOP=1 -f schema.sql
+docker compose up -d db
+docker compose run --rm --build migrate
+docker compose run --rm --build seed
+docker compose up -d --build
 ```
 
-PostgreSQL 15 以降の、空のデータベースで実行します。開発コンテナのデータベースは開発専用です（パスワードなし・ポート非公開）。
-
-画面だけなら、データベースは不要です。
-
-```bash
-python3 -m http.server 8000 --bind 127.0.0.1
-```
-
-<http://localhost:8000/> を開きます。
+<http://localhost:3600/> を開きます（API は <http://localhost:8600/health>）。データベースは開発専用で、ポートは公開しません。2 回目からは `docker compose up -d` だけです。
 
 ## ドキュメント
 
@@ -54,7 +48,9 @@ python3 -m http.server 8000 --bind 127.0.0.1
 
 | 文書 | 内容 |
 |---|---|
-| [schema.sql](schema.sql) | テーブル、ビュー、サンプルデータ、SQL |
+| [docs/development.md](docs/development.md) | 開発コンテナ、検査、データの変え方 |
+| [docs/api.md](docs/api.md) | REST API |
+| [backend/migrations/0001_schema.sql](backend/migrations/0001_schema.sql) | テーブルとビュー（サンプルデータは [backend/seed/seed.sql](backend/seed/seed.sql)） |
 | [docs/er-diagram.md](docs/er-diagram.md) | ER 図 |
 | [design-note.md](design-note.md) | データベースの設計メモ |
 

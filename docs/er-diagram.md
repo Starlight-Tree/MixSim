@@ -1,6 +1,6 @@
 # ER 図
 
-[schema.sql](../schema.sql) のテーブルと外部キーを図にしたものです。ビュー（計算した値）は含みません。
+[backend/migrations/0001_schema.sql](../backend/migrations/0001_schema.sql) のテーブルと外部キーを図にしたものです。ビュー（計算した値）と、ログインの表（`0002_better_auth.sql` の `auth_` の 5 つ）は含みません。
 
 - 線の `||` の側が「1」、`o{` の側が「多」です。`|o` は、外部キーが空でもよい関係です。
 - 線の文字は、「多」の側が持つ外部キーの列です。`PK` は主キー、`FK` は外部キーです。
@@ -51,6 +51,8 @@ erDiagram
         int batch_no
         date mixed_on
         numeric room_temperature_c
+        numeric fresh_volume_l
+        numeric absorbed_water_kg
     }
     specimens {
         int id PK
@@ -66,10 +68,11 @@ erDiagram
         int age_days
         text moisture_state
         numeric value
+        numeric test_temperature_c
     }
 ```
 
-## 全体（24 テーブル。主キーと外部キーの列だけ）
+## 全体（29 テーブル。主キーと外部キーの列だけ）
 
 ```mermaid
 erDiagram
@@ -105,6 +108,12 @@ erDiagram
     properties ||--o{ test_methods : "property_id"
     specimens ||--o{ test_results : "specimen_id"
     test_methods ||--o{ test_results : "test_method_id"
+    mix_domains ||--o{ insulation_types : "domain_id"
+    insulation_types ||--o{ insulation_type_items : "type_id"
+    insulation_items ||--o{ insulation_type_items : "item_id"
+    insulation_types ||--o{ insulation_products : "type_id"
+    insulation_products ||--o{ insulation_values : "product_id, type_id"
+    insulation_type_items ||--o{ insulation_values : "type_id, item_id"
     companies {
         int id PK
     }
@@ -204,5 +213,25 @@ erDiagram
         int mix_type_id FK
         int curing_condition_id FK
         int property_id FK
+    }
+    insulation_types {
+        int id PK
+        int domain_id FK
+    }
+    insulation_items {
+        int id PK
+    }
+    insulation_type_items {
+        int type_id PK, FK
+        int item_id PK, FK
+    }
+    insulation_products {
+        int id PK
+        int type_id FK
+    }
+    insulation_values {
+        int product_id PK, FK
+        int type_id FK
+        int item_id PK, FK
     }
 ```

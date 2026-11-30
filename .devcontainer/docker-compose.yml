@@ -1,0 +1,87 @@
+# 開発コンテナ（dev）とテスト用の DB（test-db）の定義。devcontainer.json の dockerComposeFile が、../docker-compose.yml（db・api・frontend）に重ねて読む。
+# ホストの `docker compose up`（ルートの docker-compose.yml だけ）には、dev も test-db も含まれない。
+# 相対パスは、最初のファイル（../docker-compose.yml）のあるリポジトリ直下が基準（このファイルの場所ではない）。
+services:
+  dev:
+    build:
+      context: .devcontainer
+      dockerfile: Dockerfile
+    container_name: mixsim-devcontainer
+    labels:
+      local.ui.group: "Devcontainers"
+    init: true
+    command: sleep infinity
+    depends_on:
+      test-db:
+        condition: service_healthy
+    volumes:
+      - .:/workspaces/MixSim:cached
+      # 上のワークスペースは書き込み可。次は、dev からは読み取り専用にする（変更はホストで行う）。
+      #   .devcontainer      : initializeCommand（ホストで実行）
+      #   .git/hooks         : ホストの git が実行する
+      #   .git/config        : ホストの git が読む（core.hooksPath などで、実行するものを変えられる）
+      #   .claude            : ホストの Claude Code が読む（settings.local.json の追加も防ぐ）。handoff（引き継ぎの作業物）だけ書き込み可
+      #   docker-compose.yml : ホストがこの開発コンテナの定義としても読む（dev に権限やマウントを足せる）
+      - ./docker-compose.yml:/workspaces/MixSim/docker-compose.yml:ro
+      - ./.devcontainer:/workspaces/MixSim/.devcontainer:ro
+      # .git はコミットのために書き込み可。マウント先にしておくと、中から名前を変えて下の読み取り専用を外すことができない。
+      # 完全な隔離ではない（例: .git/commondir を作ると、git は別の場所の config を読む）。
+      - ./.git:/workspaces/MixSim/.git
+      - ./.git/hooks:/workspaces/MixSim/.git/hooks:ro
+      # ファイル 1 つのマウントなので、ホストで config が書き換わった後は、dev を再起動するまで中の内容が古いことがある。
+      - ./.git/config:/workspaces/MixSim/.git/config:ro
+      - ./.claude:/workspaces/MixSim/.claude:ro
+      - ./.claude/handoff:/workspaces/MixSim/.claude/handoff
+      # このプロジェクト専用のボリューム。Claude Code の認証情報・履歴が、他のプロジェクトと混ざらない。
+      - claude-config:/home/vscode/.claude
+      # 依存は、ホスト（macOS）のものと分ける。Compose の frontend サービスのボリュームとも別。
+      - dev-node-modules:/workspaces/MixSim/frontend/node_modules
+      - dev-next:/workspaces/MixSim/frontend/.next
+    environment:
+      TZ: Asia/Tokyo
+      LANG: C.UTF-8
+      CLAUDE_CONFIG_DIR: /home/vscode/.claude
+      # バックエンドのテスト用。開発用の DB（db）ではなく、使い捨ての test-db を指す（テストは DROP DATABASE IF EXISTS → CREATE をする）。
+      # dev は backend-net に繋がないので、開発用の DB には届かない。テスト側も、DB を消す前に backend/guards_test.go が、
+      # ホスト（test-db・localhost のみ）と DB 名（mixsim_test_*）を検査する。dev に別のネットワークを足すときは、この前提を見直す。
+      TEST_DATABASE_URL: postgresql://postgres@test-db:5432/postgres
+      VERIFY_ALLOW_REMOTE_DB: "test-db"
+    # dev-net（外へ出られる。依存の取得と Claude Code の通信）と、test-net（test-db 用。外へ出られない）だけに繋ぐ。
+    networks:
+      - dev-net
+      - test-net
+
+  # バックエンドのテスト用の、使い捨ての Postgres 17。データは tmpfs（止めると消える）。認証は trust だが、test-net（internal）の外には出ない。
+  test-db:
+    image: postgres:17
+    container_name: mixsim-test-db
+    labels:
+      local.ui.group: "Devcontainers"
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+    tmpfs:
+      - /var/lib/postgresql/data:size=512m
+    networks:
+      - test-net
+    healthcheck:
+      # -h 127.0.0.1: 初回の初期化中の一時サーバー（ソケットだけ待ち受ける）を、起動済みと見なさないため
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+networks:
+  dev-net:
+  # dev と test-db だけが繋がる。internal: 外へも、ホストへも出られない。
+  test-net:
+    internal: true
+
+volumes:
+  # このプロジェクト専用。devcontainer.json の initializeCommand が、無ければ作る。`compose down -v` で消えないよう external にしてある。
+  claude-config:
+    name: mixsim-claude-config
+    external: true
+  dev-node-modules:
+  dev-next:

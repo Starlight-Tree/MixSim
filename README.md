@@ -29,7 +29,7 @@ flowchart LR
     T["api migrate / api seed<br/>GitHub Actions (manual)"] -->|tables and sample data| D
     W -->|sign-in| G[Google]
     W -->|"auth tables<br/>via Hyperdrive"| D
-    A -.->|"fetches JWT keys"| W
+    A -.->|"fetches<br/>JWT keys"| W
 ```
 
 The Next.js server reads the data from the API each time the page is opened. The API's only write is material registration, where an allowed user calls the API directly with a JWT (the UI has no form for it).

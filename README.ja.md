@@ -29,7 +29,7 @@ flowchart LR
     T["api migrate / api seed<br/>GitHub Actions（手動）"] -->|表の作成とサンプルデータ| D
     W -->|ログイン| G[Google]
     W -->|"ログインの表<br/>Hyperdrive 経由"| D
-    A -.->|"JWT の検証の鍵を取得"| W
+    A -.->|"JWT の検証の<br/>鍵を取得"| W
 ```
 
 画面は、開くたびに Next.js のサーバーが API からデータを読んで作ります。API の書き込みは材料の登録だけで、許可した人が JWT を付けて API を直接呼びます（画面に入力欄はありません）。

@@ -6,7 +6,7 @@
 |---|---|
 | `backend/` | Go の REST API。`api migrate`（番号付きのマイグレーション）と `api seed`（架空のサンプルデータ）も同じバイナリ |
 | `frontend/` | Next.js。`app/page.tsx` が API から読み、`src/lib/legacy-db.ts` で画面の形にまとめて渡す |
-| `frontend/src/legacy/` | 画面の JS（ES modules。TypeScript に置き換え中で、`.ts` と `.js` が混ざる） |
+| `frontend/src/legacy/` | 画面の TypeScript（ES modules） |
 | `frontend/public/legacy/` | 画面の CSS |
 | `docker-compose.yml` | `db`・`api`・`frontend`。道具の `migrate`・`seed`（profile `tools`） |
 | `.devcontainer/` | 開発コンテナ（`dev` とテスト用の `test-db`） |
@@ -128,8 +128,8 @@ gh workflow run db.yml --ref main -f action=status
 
 ## 画面の JS
 
-- `src/legacy/` の JS は ES modules で、Next が 1 つのまとまりに束ねます。ページの描画の後に、`src/components/LegacyScripts.tsx` が入口の `main.js` を `import()` で読み込みます（取れなかったとき、実行の途中で例外が出たときは、「画面の読み込みに失敗しました」を出します）。`import()` は `typeof window` の分岐の中に置いています。外すと、画面の JS がサーバー側（Worker）の束ねにも入り、Worker が大きくなります。ファイルは互いに import していて、実行順は各ファイルの最初の import（1 つ前のファイル）で決まります。この行は、並べ替えたり消したりしないでください。最後まで読めたら `window.mixsimStart()` で最初の画面を出します。
-- TypeScript にしたのは `data.ts`・`wide-table.ts`・`detail.ts` で、`npm run typecheck` が strict で見ます。ほかの `.js` は型を見ません（`allowJs` は束ねるためで、`checkJs` は入れていません）。`.ts` を import するときは、拡張子まで書きます（`./data.ts`）。`types.ts` は型、`dom.ts` は型つきの小さな部品です。`script-typed.ts` は、まだ JS の `script.js` の値に型をつけて渡す窓口で、`script.js` を `.ts` にしたら要らなくなります。
+- `src/legacy/` の TypeScript は ES modules で、Next が 1 つのまとまりに束ねます。ページの描画の後に、`src/components/LegacyScripts.tsx` が入口の `main.ts` を `import()` で読み込みます（取れなかったとき、実行の途中で例外が出たときは、「画面の読み込みに失敗しました」を出します）。`import()` は `typeof window` の分岐の中に置いています。外すと、画面の JS がサーバー側（Worker）の束ねにも入り、Worker が大きくなります。ファイルは互いに import していて、実行順は各ファイルの最初の import（1 つ前のファイル）で決まります。この行は、並べ替えたり消したりしないでください。最後まで読めたら `window.mixsimStart()` で最初の画面を出します。
+- 全部のファイルを TypeScript にしてあり、`npm run typecheck` が strict で見ます。`.ts` を import するときは、拡張子まで書きます（`./data.ts`）。`types.ts` は共通の型、`dom.ts` は型つきの小さな部品（`find`・`required` など。あるはずの要素や値がなければ、原因が分かる文で止めます）です。
 - ほかのファイルの名前は、`export` と `import` で使います。`import` した名前には代入できないので、ほかのファイルの変数は `setChatRepeat()` などの関数で書き換えます。
 - チャットが画面に出す SQL（`simulate.js` の `CHAT_SQL`）は実行しません。直すときは、画面の表を作る `CHAT_RESULTS` も合わせます。
 - `src/components/Markup.tsx` は画面の骨組みです。JS が中身を書き換えるので、状態を持たせず、再描画しないようにします。

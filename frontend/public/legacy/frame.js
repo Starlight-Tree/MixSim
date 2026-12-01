@@ -6,7 +6,7 @@
 
   /* ---------- テーマ（ライト / ダーク / システム） ---------- */
 
-  const THEME_KEY = "mixsim-theme"; // index.html の head のスクリプトと同じキー
+  const THEME_KEY = "mixsim-theme"; // app/layout.tsx の THEME_SCRIPT と同じキー
   const isTheme = (value) => value === "light" || value === "dark";
   const themeButtons = document.querySelectorAll(".menu-theme-option");
 

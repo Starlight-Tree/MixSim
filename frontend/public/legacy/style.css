@@ -43,7 +43,7 @@
   --content-w: 46rem;
   --content-pad: max(1.25rem, calc((100% - var(--content-w)) / 2));
 
-  /* Inter と Noto Sans JP（index.html で読み込む） */
+  /* Inter と Noto Sans JP（app/layout.tsx で読み込む） */
   --font: 'Inter', 'Noto Sans JP', system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', Meiryo, sans-serif;
 }
 

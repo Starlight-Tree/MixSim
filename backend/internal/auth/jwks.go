@@ -56,7 +56,7 @@ type keyCache struct {
 	now    func() time.Time
 	logf   func(format string, args ...any)
 
-	// 試験が縮められるように、定数を持つ
+	// 値は上の定数（keysTTL・minRefreshInterval・failureBackoff）
 	ttl, minRefresh, backoff time.Duration
 
 	mu          sync.Mutex

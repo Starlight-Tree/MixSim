@@ -1,7 +1,7 @@
 import { toNextJsHandler } from 'better-auth/next-js';
 import { withAuth } from '../../../../src/lib/auth.ts';
 
-// ブラウザーからのログインの通信（Google への行き来・Cookie・JWKS）を、Better Auth に渡す。設定が足りないときは 503（画面のメニューは「まだ設定されていません」と出す）。
+// ブラウザーからのログインの通信（Google への行き来・Cookie・JWKS）を、Better Auth に渡す。設定が足りないときは 503（ログインの画面は「まだ設定されていません」と出す）。
 // 公開の URL はだれでも呼べて、本番の DB は操作の回数に上限があるので、次の 2 つで DB の操作が増えないようにする。
 //   - 通すのは、画面・Google・API が使う経路だけ。ほかは、Better Auth を作らずに（DB に接続せずに）404 にする。経路を使うようになったら、ここに足す。
 //   - JWKS（公開鍵の一覧）は、呼ぶたびに DB を読むので、5 分覚える（Cloudflare Workers では、動いている isolate ごと）。

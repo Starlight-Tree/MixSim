@@ -21,7 +21,7 @@ import (
 )
 
 // 試験用の偽の画面のサーバー（Better Auth の代わり）: 署名用の鍵・JWKS を配るサーバー・JWT の作り方。
-// 鍵は、試験の実行ごとに作る（ファイルに書かない）。contract/support/fakes.py と同じ顔ぶれ。
+// 鍵は、試験の実行ごとに作る（ファイルに書かない）。
 
 const (
 	testIssuer   = "https://auth.contract.test"

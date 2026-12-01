@@ -1,4 +1,4 @@
-// 画面の骨組み（静的な版の index.html の本文）。中身は、読み込んだ後に public/legacy の JS が書き換える。
+// 画面の骨組み。中身は、読み込んだ後に public/legacy の JS が書き換える。
 // 状態を持たせず、再描画もしないこと（JS が書き換えた DOM を、React が上書きしないように）。
 // ログインは /login の画面。ログアウトは frame.js が /api/auth/sign-out を呼び、ページを読み直す。
 import type { LoginUser } from "../lib/session.ts";

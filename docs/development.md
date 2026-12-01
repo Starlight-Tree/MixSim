@@ -86,6 +86,26 @@ npx wrangler deploy --dry-run --outdir /tmp/mixsim-dry  # Worker の大きさを
 - DB を直接変えた後（`seed` や `psql`）は、`docker compose restart api` で、API が覚えている内容を捨てます。
 - 熱伝導率の結果には、平均温度（`test_temperature_c`）を入れます。ない結果は画面に出ず、違う温度が混ざると画面は読み込みエラーになります。
 
+## 本番の DB
+
+本番の表づくりとマイグレーションは、手元からは流さず、GitHub Actions の `Database`（`.github/workflows/db.yml`）を手動で実行します。流れるのは `main` にコミット済みのコードです。まだ実行していません。
+
+| action | すること | DB の書き換え |
+|---|---|---|
+| `status` | 適用済みと未適用のマイグレーションの一覧 | しない |
+| `migrate` | 未適用のマイグレーションを順に適用 | する |
+| `seed` | 架空のサンプルデータを、空の DB に入れる | する |
+
+```bash
+gh workflow run db.yml --ref main -f action=status
+```
+
+- GitHub の environment `production-db` は `main` だけに限り、承認者を設定します。承認するまで、ジョブは始まりません。
+- 接続文字列（直接接続）は GitHub に置かず、Infisical のプロジェクト `mixsim-db`（環境 `prod`）の `DIRECT_URL` から、OIDC で実行のたびに取ります。このプロジェクトには、ほかの値を置きません。
+- 直接接続の `db.prisma.io:5432` でなければ、`scripts/db-production.sh` が接続せずに止まります。
+- 公開リポジトリなので、実行のログはだれでも読めます。
+- 表の変更は、手元の開発用の DB とテストで確かめてから `main` に入れます。
+
 ## 画面の JS
 
 - `public/legacy/` の JS は、`src/components/LegacyScripts.tsx` の順に、ページの描画の後に読み込みます。最後まで読めたら `window.mixsimStart()` で最初の画面を出します。

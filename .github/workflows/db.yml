@@ -1,0 +1,71 @@
+name: Database
+run-name: Database (${{ inputs.action }})
+
+# 本番の DB の状況確認・マイグレーション・架空のサンプルデータの投入を、手動の実行で行う。
+# ・自動では起動しない（workflow_dispatch だけ）。流すのは main にコミット済みのコードだけ。
+# ・environment は production-db。main だけに限り、承認者を設定する（承認するまでジョブは始まらない）。
+#   この 2 つは GitHub の environment の設定で、このファイルだけでは守れない。
+# ・配備（deploy.yml の production）とは environment を分け、OIDC の Subject を分ける。
+#   Infisical のマシン ID は、Subject を environment:production-db に固定する。
+# ・接続文字列は GitHub に置かない。GitHub の OIDC トークンで Infisical にログインし、実行のときに DIRECT_URL の 1 つだけを取る。
+# ・秘密を取るのは、ビルドが終わった後。ただし同じジョブ（同じランナー）なので、汚染された依存に対する境界ではない。
+# ・公開リポジトリなので、実行のログはだれでも読める。接続文字列は伏せ字の対象にし、道具はエラーの本文を出さない。
+# ・アクションは、改ざんされたタグを掴まないよう、コミット SHA で固定する（コメントは対応するタグ）。
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "status = 状況の確認（DB を変えない） / migrate = 未適用を適用する / seed = 空の DB に架空のサンプルデータを入れる"
+        type: choice
+        required: true
+        default: status
+        options:
+          - status
+          - migrate
+          - seed
+
+permissions:
+  contents: read
+
+# 同時に 2 つ流さない。途中で止めない
+concurrency:
+  group: db-production
+  cancel-in-progress: false
+
+jobs:
+  database:
+    name: Production database (${{ inputs.action }})
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production-db
+    permissions:
+      contents: read
+      id-token: write # Infisical へ OIDC でログインするための、GitHub のトークン発行
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false # 後続のステップで git の認証は使わない
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: backend/go.mod
+          cache: false # 本番の秘密を扱うジョブでは、ほかの実行が保存したキャッシュを使わない
+      - name: Build the database tool
+        working-directory: backend
+        run: go build -o "$RUNNER_TEMP/api" .
+      # DIRECT_URL だけを、この後のステップの環境変数に入れる（値は伏せ字になる）
+      - name: Fetch the database URL from Infisical (OIDC)
+        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+        with:
+          method: oidc
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          project-slug: mixsim-db
+          env-slug: prod
+          secret-name: DIRECT_URL
+          include-imports: false
+      - name: Run the database tool
+        env:
+          DB_ACTION: ${{ inputs.action }}
+        run: scripts/db-production.sh "$DB_ACTION" "$RUNNER_TEMP/api"

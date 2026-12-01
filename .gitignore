@@ -6,6 +6,22 @@
 # データベースのダンプ（SQL は backend/migrations/ と backend/seed/ に書く）
 *.dump
 
+# Terraform（ops/terraform/）。状態・plan・取得物・手元の値は入れない。.terraform.lock.hcl はコミットする
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+*.tfvars
+*.tfvars.json
+backend.hcl
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+crash.log
+crash.*.log
+
 # OS
 .DS_Store
 

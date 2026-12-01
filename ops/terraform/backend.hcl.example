@@ -1,0 +1,5 @@
+# backend.hcl に写して、状態を置くバケットの名前を入れる（backend.hcl はコミットしない）。下はダミー。
+# バケット名は公開される前提で付ける。プロジェクトの ID や番号、個人の情報を入れない。
+#
+#   terraform init -backend-config=backend.hcl
+bucket = "example-tfstate-00000000"

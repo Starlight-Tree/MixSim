@@ -22,9 +22,8 @@ var errNotFound = errors.New("not found")
 // errDuplicate は、同じ行がもうあって登録できないとき。
 var errDuplicate = errors.New("duplicate")
 
-// store は API が読み書きするデータ。本番の実装は pgStore（store.go）。
+// store は API が読み書きするデータ。DB を読むのは pgStore（store.go）で、本番はその読み取りを cachedStore（cache.go）が覚える。
 type store interface {
-	Ping(ctx context.Context) error
 	ReferenceData(ctx context.Context) (ReferenceData, error)
 	Materials(ctx context.Context, id *int) ([]Material, error)
 	Mixes(ctx context.Context, id *int) ([]Mix, error)
@@ -144,13 +143,8 @@ func (s *server) logged(next http.Handler) http.Handler {
 
 /* ---------- 経路 ---------- */
 
-func (s *server) health(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
-	defer cancel()
-	if err := s.store.Ping(ctx); err != nil {
-		writeError(w, http.StatusServiceUnavailable, "データベースに接続できません")
-		return
-	}
+// health は、API が応答できるかだけを返す。DB は読まない（呼ぶたびに DB へ問い合わせないように）。DB への接続は、起動のときに確かめる。
+func (s *server) health(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 

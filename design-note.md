@@ -6,7 +6,7 @@
 
 ## エンドポイント
 どれもJSON形式で返す。
-- GET /health：APIがデータベースに接続できるかを返す
+- GET /health：サーバーが応答できるかを返す
 - GET /api/reference-data：会社や配合の種類など、共通で使うデータを返す
 - GET /api/materials：材料の一覧を返す
 - GET /api/materials/{id}：指定した材料を1件返す

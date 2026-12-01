@@ -6,7 +6,7 @@ Go の API（`backend/`）。`POST /api/materials`（材料の登録。許可し
 
 | 経路 | 返すもの |
 |---|---|
-| `GET /health` | `{"status":"ok"}`。DB に接続できないときは 503 |
+| `GET /health` | `{"status":"ok"}`。API が応答できるかだけを返し、DB は読まない（DB への接続は起動のときに確かめる） |
 | `GET /api/reference-data` | 会社（`companies`）、材料の項目（`spec_items`）、分野（`mix_domains`）、配合の種類（`mix_types`）、養生と段階（`curing_conditions[].steps`）、測定の項目（`properties`）、分野ごとに表示する物性（`domain_properties`）、測定方法（`test_methods`） |
 | `GET /api/materials` | `{"materials":[…]}`。荷姿と kg 単価（`packages`）、項目の値（`specs`）、粒度（`gradings`・`grading_summary`）、画像（`images`）を含む |
 | `GET /api/materials/{id}` | 材料 1 件（一覧の要素と同じ形） |
@@ -15,6 +15,15 @@ Go の API（`backend/`）。`POST /api/materials`（材料の登録。許可し
 | `GET /api/mixes/{id}` | 配合 1 件（一覧の要素と同じ形） |
 | `GET /api/test-results` | `{"test_results":[…]}`。供試体の測定結果。供試体と配合は `/api/mixes` の `batches[].specimens[]` でつなぐ |
 | `GET /api/insulation-products` | 保温材の種類と試験項目（`types`・`items`）、製品と値（`products[].values`） |
+
+## 読み取りのキャッシュ
+
+DB への問い合わせを減らすため、`GET` の結果は API のプロセスが 1 時間覚えます。
+
+- id を指定する経路は、覚えた一覧から返します。
+- 同じ種類の読み直しは同時に 1 回で、待っていた要求は同じ結果を受け取ります。失敗は覚えません。
+- `POST /api/materials` の後は、材料を読み直します。
+- DB を直接変えた分（`api seed`・`psql`）と、ほかの API のプロセスでの登録は、最大 1 時間反映されません。すぐ反映するには、API を再起動します（`docker compose restart api`）。
 
 ## 材料の登録
 
@@ -62,4 +71,4 @@ curl -i http://localhost:8600/api/materials \
 | 409 | 同じ名前で、製造会社が空欄の材料がもうある |
 | 415 | 登録の `Content-Type` が `application/json` でない |
 | 500 | 読み書きに失敗した（詳しい理由は出さない。ログはエラーの型だけ） |
-| 503 | `/health` で DB に接続できない。登録で、ログインが未設定・公開鍵を取れない |
+| 503 | 登録で、ログインが未設定・公開鍵を取れない |

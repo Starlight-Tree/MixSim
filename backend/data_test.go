@@ -197,7 +197,7 @@ func TestMixWithoutBatchHasNoUnitAmounts(t *testing.T) {
 		INSERT INTO mix_materials (mix_id, material_id, ratio) SELECT id, 1, 100 FROM added`); err != nil {
 		t.Fatal(err)
 	}
-	pool, err := openReadOnlyPool(ctx, url)
+	pool, err := openReadOnlyPool(ctx, url, defaultMaxConns)
 	if err != nil {
 		t.Fatal(err)
 	}

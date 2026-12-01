@@ -33,7 +33,7 @@ func TestCreateMaterialWithRealVerifier(t *testing.T) {
 	}))
 	t.Cleanup(jwks.Close)
 
-	pool, err := openReadOnlyPool(context.Background(), newSeededDB(t))
+	pool, err := openReadOnlyPool(context.Background(), newSeededDB(t), defaultMaxConns)
 	if err != nil {
 		t.Fatalf("接続できません: %T", err)
 	}

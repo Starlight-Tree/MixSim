@@ -13,8 +13,6 @@ import (
 // 並びは id（や主キー）の順。画面は、この順を表示の順と色に使う。
 type pgStore struct{ pool *pgxpool.Pool }
 
-func (s pgStore) Ping(ctx context.Context) error { return s.pool.Ping(ctx) }
-
 // read は、1 つの応答の中の問い合わせを、同じ時点のデータで行う。
 func (s pgStore) read(ctx context.Context, fn func(pgx.Tx) error) error {
 	return pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, fn)

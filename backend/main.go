@@ -1,6 +1,6 @@
 // MixSim の API。REST API（書き込みは、許可した人の材料の登録だけ）と、DB の道具（マイグレーション・サンプルデータの投入）。
 //
-//	api               API を起動する（PORT。既定 8000）
+//	api               API を起動する（PORT。既定 8000。DB の接続の上限は DB_MAX_CONNS。既定 5）
 //	api migrate       未適用のマイグレーションを流す（--status / --dry-run は DB を変えない）
 //	api seed          架空のサンプルデータを、空の DB に入れる（DEMO_DATA=allow が必要）
 //	api healthcheck   自分の /health に 1 回問い合わせる（コンテナの死活確認）
@@ -43,12 +43,17 @@ func serveMain() int {
 		log.Print("設定エラー: DATABASE_URL が未設定です")
 		return 1
 	}
+	limit, err := maxConns(os.Getenv)
+	if err != nil {
+		log.Printf("設定エラー: %v", err)
+		return 1
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	startCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	pool, err := openReadOnlyPool(startCtx, databaseURL)
+	pool, err := openReadOnlyPool(startCtx, databaseURL, limit)
 	if err == nil {
 		err = pool.Ping(startCtx)
 	}
@@ -61,7 +66,7 @@ func serveMain() int {
 
 	srv := &http.Server{
 		Addr:              ":" + port(),
-		Handler:           newServer(pgStore{pool: pool}, newAuthenticator(os.Getenv, log.Printf), newRegistrants(os.Getenv, log.Printf), log.Printf),
+		Handler:           newServer(newCachedStore(pgStore{pool: pool}), newAuthenticator(os.Getenv, log.Printf), newRegistrants(os.Getenv, log.Printf), log.Printf),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,

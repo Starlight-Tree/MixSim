@@ -16,12 +16,12 @@ import (
 func newTestAPI(t *testing.T) http.Handler {
 	t.Helper()
 	url := newSeededDB(t)
-	pool, err := openReadOnlyPool(context.Background(), url)
+	pool, err := openReadOnlyPool(context.Background(), url, defaultMaxConns)
 	if err != nil {
 		t.Fatalf("接続できません: %T", err)
 	}
 	t.Cleanup(pool.Close)
-	return newServer(pgStore{pool: pool}, fakeAuth{}, testRegistrants, t.Logf)
+	return newServer(newCachedStore(pgStore{pool: pool}), fakeAuth{}, testRegistrants, t.Logf)
 }
 
 const writerEmail = "writer@example.test"
@@ -217,6 +217,14 @@ func TestCreateMaterial(t *testing.T) {
 	api := newTestAPI(t)
 	const valid = `{"name":" 高炉セメントB種 ","category":"セメント","name_kana":"こうろせめんと"}`
 
+	// 先に読んで覚えさせる（登録の後に、読み直されることを確かめる）
+	if list := getJSON[struct{ Materials []Material }](t, api, "/api/materials").Materials; len(list) != 12 {
+		t.Fatalf("登録の前の材料 = %d 件", len(list))
+	}
+	if got := request(t, api, http.MethodGet, "/api/materials/13"); got.Code != http.StatusNotFound {
+		t.Fatalf("登録の前の 13 = %d %s", got.Code, got.Body)
+	}
+
 	created := post(api, "application/json; charset=utf-8", valid)
 	if created.Code != http.StatusCreated || created.Body.String() != `{"id":13}` ||
 		created.Header().Get("Location") != "/api/materials/13" {
@@ -261,7 +269,7 @@ func TestCreateMaterial(t *testing.T) {
 // ログインできていない要求は、本文を調べる前に断り、何も登録しない。
 func TestCreateMaterialNeedsLogin(t *testing.T) {
 	url := newSeededDB(t)
-	pool, err := openReadOnlyPool(context.Background(), url)
+	pool, err := openReadOnlyPool(context.Background(), url, defaultMaxConns)
 	if err != nil {
 		t.Fatalf("接続できません: %T", err)
 	}
@@ -325,7 +333,6 @@ type brokenStore struct{ pgStore }
 
 var errSecret = errors.New("password=secret host=db")
 
-func (brokenStore) Ping(context.Context) error { return errSecret }
 func (brokenStore) ReferenceData(context.Context) (ReferenceData, error) {
 	return ReferenceData{}, errSecret
 }
@@ -344,7 +351,7 @@ func TestFailuresDoNotLeak(t *testing.T) {
 			}
 		}
 	})
-	for path, status := range map[string]int{"/health": 503, "/api/reference-data": 500, "/api/materials": 500} {
+	for path, status := range map[string]int{"/api/reference-data": 500, "/api/materials": 500} {
 		response := request(t, api, http.MethodGet, path)
 		if response.Code != status || strings.Contains(response.Body.String(), "secret") {
 			t.Errorf("%s = %d %s", path, response.Code, response.Body)

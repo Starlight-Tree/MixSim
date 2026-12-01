@@ -37,7 +37,11 @@ export function createAuth(env: AuthEnv, pool: pg.Pool) {
       ipAddress: onWorkers() ? { ipAddressHeaders: ['cf-connecting-ip'] } : undefined,
     },
     // Google のアクセス・更新トークンは、ログイン後に使わないが、DB に置く分は暗号化する（既定は平文）。ID トークンは、ライブラリの仕様で暗号化されない
-    account: { modelName: 'auth_account', encryptOAuthTokens: true },
+    // ログインの途中の状態（state と PKCE の検証値）は、暗号化した Cookie に置く。既定の DB だと、ログインしていない人の呼び出しでも、
+    // DB の読み書きが起きる（本番の DB は、操作の回数に上限がある）
+    account: { modelName: 'auth_account', encryptOAuthTokens: true, storeStateStrategy: 'cookie' },
+    // ログインの途中の失敗は、行き先が分からないものもログインの画面へ戻す（既定の /api/auth/error は、通す経路に入れていない）
+    onAPIError: { errorURL: `${baseURL}/login` },
     verification: { modelName: 'auth_verification' },
     socialProviders: {
       google: {

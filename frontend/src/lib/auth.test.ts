@@ -1,7 +1,7 @@
-// Google に求める範囲と、受け取った情報の扱い。DB には接続しない（Pool は作るだけで、問い合わせない）。
+// Google に求める範囲と、受け取った情報の扱い、ログインしていない人の呼び出し。DB には接続しない（Pool は作るだけで、問い合わせない）。
 import { google } from 'better-auth/social-providers';
 import pg from 'pg';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createAuth } from './auth.ts';
 
 const env = {
@@ -20,6 +20,31 @@ function provider() {
 
 const idToken = (claims: object) =>
   [{ alg: 'RS256' }, claims].map((part) => Buffer.from(JSON.stringify(part)).toString('base64url')).join('.') + '.sig';
+
+describe('ログインしていない人の呼び出し', () => {
+  it('ログインの開始と、偽の Google からの戻りは、DB に接続しない。失敗はログインの画面へ戻す', async () => {
+    const pool = new pg.Pool({ connectionString: 'postgresql://x:y@127.0.0.1:1/none' });
+    const connect = vi.spyOn(pool, 'connect');
+    const query = vi.spyOn(pool, 'query');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const auth = createAuth(env, pool);
+    const origin = env.BETTER_AUTH_URL;
+    const started = await auth.handler(
+      new Request(`${origin}/api/auth/sign-in/social`, {
+        method: 'POST',
+        headers: { origin, 'content-type': 'application/json' },
+        body: JSON.stringify({ provider: 'google', callbackURL: '/', errorCallbackURL: '/login' }),
+      }),
+    );
+    expect(started.status).toBe(200);
+    expect(started.headers.getSetCookie().length).toBeGreaterThan(0);
+    const fake = await auth.handler(new Request(`${origin}/api/auth/callback/google?state=abc&code=x`));
+    expect(fake.status).toBe(302);
+    expect(fake.headers.get('location')).toMatch(`${origin}/login?error=`);
+    expect(connect).not.toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
+  });
+});
 
 describe('Google ログインで受け取る情報', () => {
   it('求めるのは openid と email だけで、前に許可された範囲も足さない', async () => {

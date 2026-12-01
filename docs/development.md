@@ -49,7 +49,8 @@ Google の設定は、このアプリ専用にします。同意画面はクラ�
 - `BETTER_AUTH_SECRET` を変えると、DB の署名鍵（`auth_jwks`）を読めなくなり、ログインし直してもログインできません。漏えいなどで変えるときは、次の順で直します。古い鍵の行は消えて戻せませんが、次のログインで新しい鍵ができます。全員、ログインし直しになります。
   1. `.env` の値を変えて、`docker compose up -d frontend` で作り直します。
   2. `docker compose exec db psql -U mixsim mixsim -c 'DELETE FROM auth_jwks'` で、古い鍵を消します。
-  3. `docker compose restart api` で、API が覚えている古い公開鍵を捨てます。
+  3. `docker compose restart frontend api` で、画面と API が覚えている古い公開鍵を捨てます。
+- `/api/auth/` で通すのは、画面・Google・API が使う 5 つの経路だけです（`frontend/app/api/auth/[...all]/route.ts`。ほかは 404）。公開鍵の一覧（`/api/auth/jwks`）は 5 分覚えます。ログインしていない人の呼び出しで DB の操作が増えないように、ログインの途中の状態は Cookie に置きます。
 - 画面は `http://localhost:3600` で開きます。`127.0.0.1` で開くと、ログインできません。
 - 開発コンテナからはリポジトリがそのまま見えるので、`.env` の値も読めます。
 - 画面のサーバーは、ログインの表を読み書きするために DB に接続します。接続の権限は `api` と同じで、表ごとには分けていません。

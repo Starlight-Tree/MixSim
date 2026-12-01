@@ -15,8 +15,9 @@
   "vars": {
     "BETTER_AUTH_URL": "https://mixsim-web.wataru-apps.workers.dev",
     "API_BASE_URL": "https://mixsim-api-927523822591.asia-northeast1.run.app"
-  }
-  // ログインは未設定（画面は未ログインで使える）。入れるときは、ログインの表（auth_）の DB への Hyperdrive の binding（名前 HYPERDRIVE。
-  // クエリのキャッシュは無効。ログインの状態は、古い値を返せない）と、Secret（wrangler secret put）の
-  // BETTER_AUTH_SECRET・GOOGLE_CLIENT_ID・GOOGLE_CLIENT_SECRET を足す
+  },
+  // ログインの表（auth_）の DB への Hyperdrive。ID は秘密ではない。クエリのキャッシュは無効で作ってある（ログインの状態は、古い値を返せない）
+  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "b67e43dc1fd44d14b629a1d7aabeea37" }]
+  // ログインは、次の Secret（Cloudflare に直接登録する。配備しても残る）がそろうまで未設定のままで、画面は未ログインで使える:
+  // BETTER_AUTH_SECRET・GOOGLE_CLIENT_ID・GOOGLE_CLIENT_SECRET
 }

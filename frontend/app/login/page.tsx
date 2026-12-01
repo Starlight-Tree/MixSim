@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { LoginButton } from "../../src/components/LoginButton.tsx";
-import { getAuth } from "../../src/lib/auth.ts";
+import { authConfigured } from "../../src/lib/auth.ts";
 import { currentUser } from "../../src/lib/session.ts";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "ログイン｜MixSim" };
 // 戻るリンクとメニューからの入口は、ふつうのリンク（ページを読み直す）。配合の画面の JS（public/legacy/）は、読み込みのときに 1 回だけ動くため
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string | string[] }> }) {
   if (await currentUser()) redirect("/");
-  const configured = getAuth() !== null;
+  const configured = await authConfigured();
   const { error } = await searchParams;
   // Google から失敗で戻ったときは ?error= が付く。URL の文字は画面に出さず、決まった文を出す
   const message =

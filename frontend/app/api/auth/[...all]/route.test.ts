@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const authRef = vi.hoisted(() => ({ current: null as object | null }));
-vi.mock('../../../../src/lib/auth.ts', () => ({ getAuth: () => authRef.current }));
+vi.mock('../../../../src/lib/auth.ts', () => ({ withAuth: (use: (auth: object | null) => unknown) => use(authRef.current) }));
 const handler = vi.hoisted(() => ({
   GET: vi.fn(async () => new Response('get-ok')),
   POST: vi.fn(async () => new Response('post-ok')),

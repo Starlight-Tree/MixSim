@@ -136,7 +136,8 @@ function createChangeSection(previous: ProposalResult, current: ProposalResult) 
   const orders = [previous, current].map((result, index) => orderOf(result.plan, required(totals[index], "練る量")));
   const row = (label: string, values: (number | null)[], format: (value: number) => string) => [
     label,
-    ...values.map((value) => format(required(value, "値"))),
+    // 測定がない値（熱伝導率の測定がない配合など）は「—」
+    ...values.map((value) => (value === null ? "—" : format(value))),
     differenceCells(values[0] ?? null, values[1] ?? null, format),
   ];
   // 量と金額は差だけを出す（割合は出さない）

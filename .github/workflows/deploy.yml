@@ -1,0 +1,69 @@
+name: Deploy
+
+# 画面の Worker（mixsim-web）を、手動の実行で本番へ配備する。API（Cloud Run）は、ここでは配備しない。
+# ・自動では起動しない（workflow_dispatch だけ）。main の CI が成功したことは、実行する人が確かめる。
+# ・Cloudflare の API トークンは GitHub に置かない。GitHub の OIDC トークンで Infisical にログインし、実行時に取る。
+#   Infisical のマシン ID は、Subject を environment:production に固定する。
+# ・秘密を取るのは、依存の導入とビルドが終わった後。ただし同じジョブ（同じランナー）なので、汚染された依存に対する境界ではない。
+#   mixsim-deploy には、CLOUDFLARE_API_TOKEN と CLOUDFLARE_ACCOUNT_ID のほかは置かない（あるものは全部、環境変数に入る）。
+# ・Worker の秘密（BETTER_AUTH_SECRET・Google の値）は扱わない。Cloudflare に直接登録し、配備しても残る。
+# ・アクションは、改ざんされたタグを掴まないよう、コミット SHA で固定する（コメントは対応するタグ）。
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 配備の途中で止めない
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to Cloudflare (mixsim-web)
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    permissions:
+      contents: read
+      id-token: write # Infisical へ OIDC でログインするための、GitHub のトークン発行
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false # 後続のステップで git の認証は使わない
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .node-version
+      # 配備先の値が仮のまま・足りないままだと、配備できても画面がデータを読めないので、先に止める
+      - name: Check the deployment settings in wrangler.jsonc
+        run: |
+          if grep -q '"id": *"00000000000000000000000000000000"' wrangler.jsonc; then
+            echo "wrangler.jsonc の Hyperdrive の id が仮の値のままです" >&2
+            exit 1
+          fi
+          if ! grep -Eq '^[[:space:]]*"API_BASE_URL": *"https://' wrangler.jsonc; then
+            echo "wrangler.jsonc の vars に API_BASE_URL（https の URL）がありません" >&2
+            exit 1
+          fi
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund --ignore-scripts
+      - name: Build (OpenNext)
+        run: npm run build:cf
+      # CLOUDFLARE_API_TOKEN と CLOUDFLARE_ACCOUNT_ID を、この後のステップの環境変数に入れる（値は伏せ字になる）
+      - name: Fetch the Cloudflare credentials from Infisical (OIDC)
+        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+        with:
+          method: oidc
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          project-slug: mixsim-deploy
+          env-slug: prod
+      # --config がないと、wrangler は opennextjs-cloudflare deploy を呼び、Hyperdrive の手元用の接続文字列がないというエラーで止まる
+      - name: Deploy the Worker
+        run: node_modules/.bin/wrangler deploy --config wrangler.jsonc

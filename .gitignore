@@ -9,6 +9,9 @@
 # OS
 .DS_Store
 
+# Playwright MCP（開発コンテナの画面確認）の出力
+.playwright-mcp/
+
 # 依存とビルドの出力
 node_modules/
 .next/

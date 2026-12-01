@@ -34,6 +34,15 @@ services:
       - ./.claude/handoff:/workspaces/MixSim/.claude/handoff
       # このプロジェクト専用のボリューム。Claude Code の認証情報・履歴が、他のプロジェクトと混ざらない。
       - claude-config:/home/vscode/.claude
+      # 次の 3 つも、このプロジェクト専用（名前は mixsim_ で始まる。ほかのプロジェクトと共有しない）。再ビルドでは消えない。
+      # gh-config: gh の設定。このリポジトリだけの読み取り専用の細粒度トークンだけを置く（平文。README.md の「開発環境の GitHub CLI（gh）」）。
+      - gh-config:/home/vscode/.gh-config
+      # infisical-config: ~/.infisical は Infisical CLI の状態と、マシン ID の資格情報（identity。Client Secret は平文・権限 600。Viewer 固定。
+      # 入れるのは mixsim-local だけ）。利用者のログインは置かない（README.md の「守ること」）。イメージ・Git には含めない。
+      - infisical-config:/home/vscode/.infisical
+      # playwright-browsers: Playwright の Chromium（install-playwright.sh が取得する）。
+      - playwright-browsers:/home/vscode/.cache/ms-playwright
+      # gcloud のボリュームは無い。ログインは置かず、ホストで発行した短期のトークンを、コンテナの中（ボリュームの外）に書く。
       # 依存は、ホスト（macOS）のものと分ける。Compose の frontend サービスのボリュームとも別。
       - dev-node-modules:/workspaces/MixSim/frontend/node_modules
       - dev-next:/workspaces/MixSim/frontend/.next
@@ -41,6 +50,15 @@ services:
       TZ: Asia/Tokyo
       LANG: C.UTF-8
       CLAUDE_CONFIG_DIR: /home/vscode/.claude
+      # GH_CONFIG_DIR: ~/.config/gh ではなく専用の場所にする。~/.config がイメージに無いと、マウントの親ディレクトリが
+      # root 所有で作られ、他のツールが ~/.config に書けなくなるため。
+      GH_CONFIG_DIR: /home/vscode/.gh-config
+      # gcloud は、このファイルのトークンだけを使う（アクティブなアカウントがあっても使わない）。ファイルは、利用者がホストで発行して書く
+      # 閲覧専用のサービスアカウントの短期トークン（約 1 時間。README.md の「開発環境の gcloud」）。無い・切れている間は、API の呼び出しが失敗する。
+      CLOUDSDK_AUTH_ACCESS_TOKEN_FILE: /home/vscode/.config/gcloud/viewer-access-token
+      # Infisical CLI のテレメトリーと更新確認を止める。
+      INFISICAL_DISABLE_TELEMETRY: "true"
+      INFISICAL_DISABLE_UPDATE_CHECK: "true"
       # バックエンドのテスト用。開発用の DB（db）ではなく、使い捨ての test-db を指す（テストは DROP DATABASE IF EXISTS → CREATE をする）。
       # dev は backend-net に繋がないので、開発用の DB には届かない。テスト側も、DB を消す前に backend/guards_test.go が、
       # ホスト（test-db・localhost のみ）と DB 名（mixsim_test_*）を検査する。dev に別のネットワークを足すときは、この前提を見直す。
@@ -85,3 +103,7 @@ volumes:
     external: true
   dev-node-modules:
   dev-next:
+  # 資格情報とブラウザーのキャッシュ。`compose down -v` では消える（消えたら、README.md の手順で置き直す）。
+  gh-config:
+  infisical-config:
+  playwright-browsers:

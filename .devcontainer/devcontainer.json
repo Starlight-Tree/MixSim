@@ -1,5 +1,6 @@
 {
 	"name": "MixSim",
+	// 道具（gcloud・gh・Infisical・Playwright）の作りは DocuNavi の開発コンテナにそろえる。違いと理由は ./README.md。
 	// Compose ベース。開発コンテナ（dev）と、アプリの db・api・frontend を、同じ Compose のプロジェクト mixsim に置く。
 	// migrate・seed は「道具」（profile: tools）なので自動では起動しない（README の「クイックスタート」。ホストで流す）。
 	// 定義は ../docker-compose.yml（アプリ。ホストの `docker compose up` と共通）と ./docker-compose.yml（dev と test-db。ここだけ）。
@@ -13,17 +14,26 @@
 	// Docker のソケットは渡さない。initializeCommand はホストで実行し、Claude Code 専用のボリュームを用意する。
 	"initializeCommand": "docker volume create mixsim-claude-config >/dev/null",
 	// Node は .node-version、Go は backend/go.mod と同じ（scripts/check-versions.sh が確かめる）。
+	// gcloud・gh・Infisical CLI・Playwright のライブラリーは、イメージ（./Dockerfile）に入れる。
 	"features": {
 		"ghcr.io/devcontainers/features/node:2": { "version": "24" },
 		"ghcr.io/devcontainers/features/go:1": { "version": "1.26.10" }
 	},
 	// 環境変数（TEST_DATABASE_URL など）は ./docker-compose.yml の dev の environment に置く
 	// （Compose ベースでは containerEnv が効かないため）。新しいボリュームは root 所有になることがある。
+	// infisical-volume: ~/.infisical（Infisical CLI の状態と、マシン ID の資格情報のボリューム）の権限は 700。
+	// cli-tools: Playwright の Chromium を取得して起動を確かめ（install-playwright.sh）、イメージと features のツールが PATH にあるかを見る。
+	// ログインや接続情報は含まない。失敗してもコンテナの作成は止まらない（最後のコマンドの終了コードが 0 のため）。
 	"postCreateCommand": {
 		"claude-volume": "sudo chown -R vscode:vscode /home/vscode/.claude",
+		"gh-volume": "sudo chown -R vscode:vscode /home/vscode/.gh-config",
+		"infisical-volume": "sudo chown -R vscode:vscode /home/vscode/.infisical && chmod 700 /home/vscode/.infisical",
 		"dependency-volumes": "sudo chown vscode:vscode /workspaces/MixSim/frontend/node_modules /workspaces/MixSim/frontend/.next",
-		"tools": "for t in psql go node npm git; do command -v $t >/dev/null || echo missing: $t >&2; done"
+		"cli-tools": "bash .devcontainer/install-playwright.sh; for t in gcloud gh infisical psql go node npm git; do command -v $t >/dev/null || echo missing: $t >&2; done"
 	},
+	// MCP（infisical・playwright）を user スコープに登録する（登録済みなら何もしない）。失敗しても接続は妨げない。結果は /tmp のログ。
+	// 利用者の Infisical のログインを再ビルド後も残すスクリプト（DocuNavi の persist-infisical-login.sh）は、置かない（README の「守ること」）。
+	"postStartCommand": "REGISTER_INFISICAL_MCP_WAIT_TRIES=4 bash .devcontainer/register-infisical-mcp.sh > /tmp/register-infisical-mcp.log 2>&1 || true; REGISTER_PLAYWRIGHT_MCP_WAIT_TRIES=4 bash .devcontainer/register-playwright-mcp.sh > /tmp/register-playwright-mcp.log 2>&1 || true",
 	"customizations": {
 		"vscode": {
 			"extensions": [

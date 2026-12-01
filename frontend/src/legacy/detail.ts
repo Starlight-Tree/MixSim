@@ -1,17 +1,16 @@
 /* 詳細の小窓（材料・配合） */
 
-import "./insulation.js"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.js を参照）
+import "./insulation.ts"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.ts を参照）
 import { DB } from "./data.ts";
 import {
   CONDUCTIVITY_UNIT, CONDUCTIVITY_TEMPERATURE, CONDUCTIVITY_HEADING, MATERIALS, MIXES, PROPERTIES, METHODS, SPEC_ITEMS,
   companyName, materialLabel, mixTypeName, curingLabel, recipeOf, usedMixesOf, differenceOf, kgPriceOf, packagesOf,
   priceOptions, chosenPackage, costOf, formatValue, formatYen, formatKgPrice, createSvg, fillTable,
   markSelectedRow, createMixName, formatDensity, byColumnOrder, amountUnitOf, batchAmountOf, formatAmount, packageText,
-  priceText, switchView,
-} from "./script.js";
+  priceText, switchView, MEASURES, RESULTS, state, tabPanel,
+} from "./script.ts";
 import { slumpText } from "./wide-table.ts";
 import { createElement, find, isInside, required } from "./dom.ts";
-import { MEASURES, RESULTS, state, tabPanel } from "./script-typed.ts";
 import type { Cell, DetailTarget, Grading, Material, MaterialPackage, Mix } from "./types.ts";
 
 const detailDialog = find<HTMLDialogElement>("#detail");
@@ -62,7 +61,7 @@ const formatDate = (text: string) => {
 // 絶乾比重を別に持つ材料は、比重が表乾の値
 function gravityNote(material: Material) {
   const hasDryValue = DB.material_specs.some(
-    (row) => row.material_id === material.id && SPEC_ITEMS.get(row.spec_item_id).name === "絶乾比重",
+    (row) => row.material_id === material.id && required(SPEC_ITEMS.get(row.spec_item_id), "材料の項目").name === "絶乾比重",
   );
   return hasDryValue ? "表乾の値" : "";
 }
@@ -223,7 +222,7 @@ function createUsageSection(material: Material) {
 type DetailContent = { title: string; parts: HTMLElement[] };
 
 function buildMaterialDetail(id: number): DetailContent {
-  const material: Material = MATERIALS.get(id);
+  const material: Material = required(MATERIALS.get(id), `材料 ${id}`);
   const note = gravityNote(material);
   const specs = DB.material_specs
     .filter((row) => row.material_id === id)
@@ -243,7 +242,7 @@ function buildMaterialDetail(id: number): DetailContent {
           createDetailTable(
             [{ label: "項目" }, { label: "値", className: "num" }],
             specs.map((row) => {
-              const item = SPEC_ITEMS.get(row.spec_item_id);
+              const item = required(SPEC_ITEMS.get(row.spec_item_id), "材料の項目");
               // 比重は材料の比重と同じ桁
               const value =
                 item.unit === "水=1" ? row.value.toFixed(2) : `${row.value.toLocaleString("ja-JP")} ${item.unit}`;
@@ -261,12 +260,12 @@ function buildMaterialDetail(id: number): DetailContent {
 
 /* ---------- 配合 ---------- */
 
-// 元の配合と比率が違う材料（script.js の differenceOf）。片方にしかない側は null
+// 元の配合と比率が違う材料（script.ts の differenceOf）。片方にしかない側は null
 type Difference = { material: Material; from: number | null; to: number | null };
 type RecipeRow = { material: Material; ratio: number | null };
 
 function createRecipeSection(mix: Mix) {
-  const base: Mix | null = mix.base_mix_id === null ? null : MIXES.get(mix.base_mix_id);
+  const base: Mix | null = mix.base_mix_id === null ? null : required(MIXES.get(mix.base_mix_id), `元の配合 ${mix.base_mix_id}`);
   const differences: Difference[] = differenceOf(mix);
   const changed = new Map(differences.map((item): [number, Difference] => [item.material.id, item]));
   // 元の配合にだけある材料の行も残す
@@ -328,7 +327,7 @@ function createCostSection(mix: Mix) {
         option.value = String(row.id);
         select.append(option);
       });
-      select.value = String(chosenPackage(material.id).id);
+      select.value = String(required(chosenPackage(material.id), "荷姿").id);
       select.addEventListener("change", () => {
         state.packageChoice[material.id] = Number(select.value);
         update();
@@ -348,7 +347,10 @@ function createBatchSection(mix: Mix) {
     const results = DB.batch_results
       .filter((row) => row.batch_id === batch.id)
       .map((row): [string, string] => {
-        const property = PROPERTIES.get(METHODS.get(row.test_method_id).property_id);
+        const property = required(
+          PROPERTIES.get(required(METHODS.get(row.test_method_id), "試験方法").property_id),
+          "物性",
+        );
         const target = property.name === "空気量" ? `（目標 ${mix.air_content_pct}%）` : "";
         const value = property.name === "スランプ" ? slumpText(row.value) : row.value;
         return [property.name, `${value} ${property.unit}${target}`];
@@ -367,7 +369,7 @@ function createBatchSection(mix: Mix) {
         DB.batch_materials
           .filter((row) => row.batch_id === batch.id)
           .map((row) => [
-            materialLabel(MATERIALS.get(row.material_id)),
+            materialLabel(required(MATERIALS.get(row.material_id), `材料 ${row.material_id}`)),
             row.weighed_kg === null ? "—" : row.weighed_kg.toFixed(3),
             row.moisture_pct === null ? "—" : String(row.moisture_pct),
           ]),
@@ -409,14 +411,14 @@ function createPerformanceSection(mix: Mix) {
 }
 
 function buildMixDetail(id: number): DetailContent {
-  const mix: Mix = MIXES.get(id);
+  const mix: Mix = required(MIXES.get(id), `配合 ${id}`);
   const description: [string, string][] = mix.description ? [["説明", mix.description]] : [];
   return {
     title: mix.name,
     parts: [
       createFacts([
         ["種類", mixTypeName(mix)],
-        ["区分", mix.base_mix_id === null ? "基本配合" : `「${MIXES.get(mix.base_mix_id).name}」を元にした配合`],
+        ["区分", mix.base_mix_id === null ? "基本配合" : `「${required(MIXES.get(mix.base_mix_id), `元の配合 ${mix.base_mix_id}`).name}」を元にした配合`],
         ["状態", mix.status],
         ...description,
       ]),

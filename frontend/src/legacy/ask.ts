@@ -2,46 +2,64 @@
 
 /* 通常の会話（モック）: 画面のデータから答え、作る相談はガイドモードに案内する。決まった聞き方だけを読み取る */
 
-import "./propose.js"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.js を参照）
+import "./propose.ts"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.ts を参照）
 import { DB } from "./data.ts";
 import {
   CONDUCTIVITY_UNIT, CONDUCTIVITY_HEADING, MATERIALS, MIXES, materialLabel, typeNameOf, shortTypeNameOf, usedMixesOf,
-  priceOptions, lowestKgPriceOf, formatKgPrice, statusLine, createElement, formatDensity, openPropertyList,
-} from "./script.js";
+  priceOptions, lowestKgPriceOf, formatKgPrice, statusLine, formatDensity, openPropertyList,
+} from "./script.ts";
 import { openDetail } from "./detail.ts";
 import {
   REPORT, REPORT_METRICS, metricText, headingOf, shortMixName, createReportTable, createSummary,
-} from "./report.js";
+} from "./report.ts";
+import type { ReportCondition } from "./report.ts";
 import {
   PLAN, namedTypeIdOf, parseRequest, quantityM3, plainNumber, quantityText, registeredPlan, pickFrom, allPlansOf,
   meetsAllTargets, meritOf, bestOf,
-} from "./plan.js";
+} from "./plan.ts";
+import type { DesignTarget, Found, Plan, PlanTarget, RegisteredPlan } from "./plan.ts";
 import {
   design, planParagraph, planAmountText, yenText, summaryNameOf, createPlanRecipeSection, dismissPending,
   amountStepsOf, applyFound, startRequest, handleFollowUpText,
-} from "./propose.js";
+} from "./propose.ts";
 import {
   designDone, chatPending, chatRepeat, addChatMessage, revealChat, createChatButton, askButtons, chatConditionLabel,
   addChatDivider, dismissQuestion, setMode, startDesignChat, chatQuery, showProcessing, sendGuidedText, setChatRepeat,
   setChatTextHandler,
-} from "./simulate.js";
+} from "./simulate.ts";
+import type { ChatChoice, ProcessingStep } from "./simulate.ts";
+import { createElement, required } from "./dom.ts";
+import type { Cell, DetailTarget, Material, Mix } from "./types.ts";
 
 const SEARCH_TITLE = "何を調べますか？";
 
 // 直前の回答の配合（「それを作りたい」の対象）と、断られた案内
-let lastSearchMixes = [];
-let declinedSuggestion = null;
+let lastSearchMixes: Mix[] = [];
+let declinedSuggestion: string | null = null;
 
 // ほかのファイルは、import した名前に代入できない。書き換えは、次の関数で行う
-function setLastSearchMixes(value) {
+function setLastSearchMixes(value: Mix[]) {
   lastSearchMixes = value;
 }
-function setDeclinedSuggestion(value) {
+function setDeclinedSuggestion(value: string | null) {
   declinedSuggestion = value;
 }
 
+// 回答: 処理の表示（steps）・結論と補足・本文・参照・どの配合の回答か。measured は、測定結果を開く参照を出すときの養生と材齢。target は、条件で絞った回答のとき
+type SearchRef = { type: DetailTarget["type"]; id: number; text: string };
+type SearchAnswer = {
+  steps: ProcessingStep[];
+  headline: string;
+  detail: string;
+  body: Node[];
+  refs: SearchRef[];
+  measured?: ReportCondition | null;
+  mixes: Mix[];
+  target?: Found["target"];
+};
+
 // 材料の呼び方 → id。当てはまった文字は消し、後の呼び方と重ねない
-const MATERIAL_WORDS = [
+const MATERIAL_WORDS: [RegExp, number[]][] = [
   [/高性能(?:AE)?減水剤/g, [10]],
   [/AE減水剤/g, [12]],
   [/AE剤/g, [6]],
@@ -62,9 +80,9 @@ const MATERIAL_WORDS = [
 /* ---------- 聞かれた内容の読み取り ---------- */
 
 // rest は残りの文
-function mixesIn(text) {
-  const found = new Set();
-  const take = (matches) => {
+function mixesIn(text: string) {
+  const found = new Set<Mix>();
+  const take = (matches: (mix: Mix) => boolean) => {
     const mix = DB.mixes.find(matches);
     if (mix) found.add(mix);
   };
@@ -72,36 +90,36 @@ function mixesIn(text) {
     take((mix) => mix.name.includes("ビーズ"));
     return " ";
   });
-  rest = rest.replace(/(?:P\s*:\s*C(?:比)?\s*=?\s*)?(\d+(?:\.\d+)?)\s*(?::|対)\s*1(?!\d)/g, (_, ratio) => {
+  rest = rest.replace(/(?:P\s*:\s*C(?:比)?\s*=?\s*)?(\d+(?:\.\d+)?)\s*(?::|対)\s*1(?!\d)/g, (_: string, ratio: string) => {
     take((mix) => shortMixName(mix) === `P:C=${plainNumber(Number(ratio))}:1`);
     return " ";
   });
-  rest = rest.replace(/呼び強度\s*(\d+)((?:\s*(?:と|、|・)\s*\d+)*)/g, (_, first, others) => {
+  rest = rest.replace(/呼び強度\s*(\d+)((?:\s*(?:と|、|・)\s*\d+)*)/g, (_: string, first: string, others: string) => {
     [first, ...(others.match(/\d+/g) ?? [])].forEach((number) => take((mix) => mix.name === `呼び強度 ${number}`));
     return " ";
   });
   return { mixes: [...found], rest };
 }
 
-function materialsIn(text) {
-  const ids = [];
+function materialsIn(text: string) {
+  const ids: number[] = [];
   MATERIAL_WORDS.reduce((rest, [word, materials]) => {
     if (!rest.match(word)) return rest;
     ids.push(...materials);
     return rest.replace(word, " ");
   }, text);
-  return [...new Set(ids)].map((id) => MATERIALS.get(id));
+  return [...new Set(ids)].map((id) => required(MATERIALS.get(id), `材料 ${id}`));
 }
 
 // 通常の会話では、「パーライトコンクリート」も断熱の種類と読む
-const typeIn = (text) => namedTypeIdOf(text) ?? (text.includes("パーライトコンクリート") ? PLAN.type_id : null);
+const typeIn = (text: string) => namedTypeIdOf(text) ?? (text.includes("パーライトコンクリート") ? PLAN.type_id : null);
 
 /* ---------- 答えの部品 ---------- */
 
-const mixRef = (mix) => ({ type: "mix", id: mix.id, text: `配合マスタ: ${shortMixName(mix)}` });
-const materialRef = (material) => ({ type: "material", id: material.id, text: `材料マスタ: ${materialLabel(material)}` });
+const mixRef = (mix: Mix): SearchRef => ({ type: "mix", id: mix.id, text: `配合マスタ: ${shortMixName(mix)}` });
+const materialRef = (material: Material): SearchRef => ({ type: "material", id: material.id, text: `材料マスタ: ${materialLabel(material)}` });
 
-function createRefs(refs, measured) {
+function createRefs(refs: SearchRef[], measured?: ReportCondition | null) {
   const row = createElement("div", "search-refs");
   row.append(createElement("span", "search-refs__label", "参照"));
   refs.forEach(({ type, id, text }) => row.append(createChatButton(text, "chip search-ref", () => openDetail(type, id))));
@@ -112,14 +130,14 @@ function createRefs(refs, measured) {
   return row;
 }
 
-const compareTable = (label, names, rows) =>
+const compareTable = (label: string, names: string[], rows: Cell[][]) =>
   createReportTable(
     label,
     [{ label: "項目", className: "name-cell" }, ...names.map((name) => ({ label: name, className: "num" }))],
     rows,
   );
 
-const mixListTable = (plans) =>
+const mixListTable = (plans: RegisteredPlan[]) =>
   createReportTable(
     "配合の一覧",
     [
@@ -138,13 +156,14 @@ const mixListTable = (plans) =>
     ]),
   );
 
-const measuredOf = (plans, condition) => (plans.some((plan) => !plan.interpolated) ? condition : null);
+const measuredOf = (plans: Plan[], condition: ReportCondition) => (plans.some((plan) => !plan.interpolated) ? condition : null);
 
-const resultStep = (condition, mixIds) => ({ title: "測定結果を調べる", ...chatQuery("candidates", condition, null, mixIds) });
+const resultStep = (condition: ReportCondition, mixIds: number[] | null): ProcessingStep => ({ title: "測定結果を調べる", ...chatQuery("candidates", condition, null, mixIds) });
 
 /* ---------- 答え ---------- */
 
-const MIX_QUESTIONS = [
+type MixQuestion = "materials" | "cost" | "conductivity" | "strength" | "gravity";
+const MIX_QUESTIONS: { key: MixQuestion; words: RegExp }[] = [
   { key: "materials", words: /材料|何で|配合表|内訳/ },
   { key: "cost", words: /材料費|費用|値段|価格|単価|いくら/ },
   { key: "conductivity", words: /熱伝導|断熱/ },
@@ -152,10 +171,10 @@ const MIX_QUESTIONS = [
   { key: "gravity", words: /比重/ },
 ];
 
-const mixValueText = (plan, key) =>
+const mixValueText = (plan: RegisteredPlan, key: Exclude<MixQuestion, "materials">) =>
   `${key === "cost" ? yenText(plan.cost) : metricText(key, plan[key])}${key === "gravity" ? "" : ` ${REPORT_METRICS[key].unit}`}`;
 
-function mixHeadlineOf(plan, asked) {
+function mixHeadlineOf(plan: RegisteredPlan, asked: MixQuestion | null) {
   const name = shortMixName(plan.mix);
   if (asked === "materials") {
     const amounts = plan.units.map(
@@ -169,8 +188,8 @@ function mixHeadlineOf(plan, asked) {
   return `${name} は、圧縮強度 ${metricText("strength", plan.strength)}、${REPORT_METRICS.conductivity.spoken} ${metricText("conductivity", plan.conductivity)} の配合です。`;
 }
 
-function mixAnswer(mixes, condition, question) {
-  const plans = mixes.map((mix) => registeredPlan(mix, condition)).filter(Boolean);
+function mixAnswer(mixes: Mix[], condition: ReportCondition, question: string): SearchAnswer {
+  const plans = mixes.flatMap((mix) => registeredPlan(mix, condition) ?? []);
   const names = mixes.map(shortMixName).join("、");
   const steps = [resultStep(condition, mixes.map((mix) => mix.id)), ...amountStepsOf(mixes.map((mix) => mix.id), "配合の単位量を調べる")];
   if (!plans.length) {
@@ -183,19 +202,20 @@ function mixAnswer(mixes, condition, question) {
       mixes,
     };
   }
-  const keys = ["strength", "conductivity", "gravity", "cost"];
+  const keys = ["strength", "conductivity", "gravity", "cost"] as const;
   const rows = keys.map((key) => [
     `${headingOf(key)} (${REPORT_METRICS[key].unit})`,
     ...plans.map((plan) => (key === "cost" ? yenText(plan.cost) : metricText(key, plan[key]))),
   ]);
   const table = compareTable("配合の性能", plans.map((plan) => shortMixName(plan.mix)), rows);
-  const body = [table];
-  let headline;
+  const body: Node[] = [table];
+  let headline: string;
   let detail = `${chatConditionLabel(condition)}の値です。`;
   if (plans.length === 1) {
     const asked = MIX_QUESTIONS.find(({ words }) => words.test(question))?.key ?? null;
-    headline = mixHeadlineOf(plans[0], asked);
-    if (asked === "materials") body.unshift(createPlanRecipeSection(plans[0]));
+    const only = required(plans[0], "配合の値");
+    headline = mixHeadlineOf(only, asked);
+    if (asked === "materials") body.unshift(createPlanRecipeSection(only));
   } else {
     const strongest = bestOf(plans, meritOf("strength"));
     const insulating = bestOf(plans, meritOf("insulation"));
@@ -213,13 +233,13 @@ function mixAnswer(mixes, condition, question) {
   };
 }
 
-const kgPriceTextOf = (material) => formatKgPrice(lowestKgPriceOf(material));
-const packTextOf = (material) => {
+const kgPriceTextOf = (material: Material) => formatKgPrice(lowestKgPriceOf(material));
+const packTextOf = (material: Material) => {
   const pack = priceOptions(material.id)[0];
   return pack ? `${pack.package_type} ${plainNumber(pack.content_amount)} ${pack.content_unit}・${yenText(pack.price_yen)} 円` : "登録なし";
 };
 
-function materialAnswer(materials, asksPrice) {
+function materialAnswer(materials: Material[], asksPrice: boolean): SearchAnswer {
   const ids = materials.map((material) => material.id);
   const names = materials.map(materialLabel);
   const steps = [
@@ -251,7 +271,7 @@ function materialAnswer(materials, asksPrice) {
     };
   }
 
-  const rows = [
+  const columns: [string, (material: Material) => string][] = [
     ["分類", (material) => material.category],
     ["比重（水=1）", (material) => (material.specific_gravity === null ? "—" : formatDensity(material.specific_gravity))],
     [
@@ -260,17 +280,18 @@ function materialAnswer(materials, asksPrice) {
     ],
     ["単価 (円/kg)", kgPriceTextOf],
     ["使っている配合", (material) => `${usedMixesOf(material).length} 件`],
-  ].map(([label, valueOf]) => [label, ...materials.map(valueOf)]);
+  ];
+  const rows = columns.map(([label, valueOf]) => [label, ...materials.map((material) => valueOf(material))]);
   const descriptions = createElement("dl", "search-notes");
   materials.forEach((material) =>
-    descriptions.append(createElement("dt", "", materialLabel(material)), createElement("dd", "", material.description)),
+    descriptions.append(createElement("dt", "", materialLabel(material)), createElement("dd", "", material.description ?? "")),
   );
   if (materials.length === 1) {
-    const [material] = materials;
+    const material = required(materials[0], "材料");
     return {
       ...answer,
       headline: material.category === material.name ? `${names[0]}の登録内容です。` : `${names[0]}は、${material.category}です。`,
-      detail: material.description,
+      detail: material.description ?? "",
       body: [compareTable("材料の登録内容", names, rows)],
     };
   }
@@ -282,9 +303,12 @@ function materialAnswer(materials, asksPrice) {
   };
 }
 
-function filterAnswer(target, condition, typeId) {
-  const limits = { conductivity: target.conductivity ?? null, strength: target.strength ?? null };
-  const plans = allPlansOf(condition, typeId).filter((plan) => !plan.interpolated && meetsAllTargets(plan, limits));
+// 登録の配合だけ
+const registeredOnly = (plans: Plan[]) => plans.filter((plan): plan is RegisteredPlan => !plan.interpolated);
+
+function filterAnswer(target: Partial<DesignTarget>, condition: ReportCondition, typeId: number | null): SearchAnswer {
+  const limits: PlanTarget = { conductivity: target.conductivity ?? null, strength: target.strength ?? null };
+  const plans = registeredOnly(allPlansOf(condition, typeId)).filter((plan) => meetsAllTargets(plan, limits));
   const conditions = [
     limits.conductivity !== null && `熱伝導率 ${limits.conductivity} 以下`,
     limits.strength !== null && `圧縮強度 ${limits.strength} 以上`,
@@ -303,8 +327,8 @@ function filterAnswer(target, condition, typeId) {
   };
 }
 
-function listAnswer(typeId, condition) {
-  const plans = allPlansOf(condition, typeId).filter((plan) => !plan.interpolated);
+function listAnswer(typeId: number | null, condition: ReportCondition): SearchAnswer {
+  const plans = registeredOnly(allPlansOf(condition, typeId));
   return {
     steps: [resultStep(condition, null)],
     headline: `${typeId === null ? "" : `${typeNameOf(typeId)}の`}登録の配合は ${plans.length} 件です。`,
@@ -317,7 +341,7 @@ function listAnswer(typeId, condition) {
 }
 
 // 読み取れなければ null。infoOnly は配合・材料・種類の質問だけに答える
-function searchAnswerOf(source, { infoOnly = false } = {}) {
+function searchAnswerOf(source: string, { infoOnly = false }: { infoOnly?: boolean } = {}): SearchAnswer | null {
   const text = source.normalize("NFKC");
   const found = parseRequest(text);
   const condition = {
@@ -342,21 +366,22 @@ function searchAnswerOf(source, { infoOnly = false } = {}) {
 const MAKE_INTENT =
   /(?:作り|つくり|打ち|打設し|施工し|断熱し|使い)たい|(?:作る|打つ)(?:には|場合|なら|予定)|(?:作ります|打ちます|施工します)|配合を(?:決め|考え|作り|提案して)|シミュレーション(?:し|を|で)|ガイドモード(?:で|に|を)/;
 
-const isMakeIntent = (text, found) => MAKE_INTENT.test(text) || Boolean(found.quantity);
+const isMakeIntent = (text: string, found: Found) => MAKE_INTENT.test(text) || Boolean(found.quantity);
 
 // 「それ」は、直前の回答の配合が 1 件のときだけ
-function carriedOf(text, found) {
-  if (!pickFrom(found) && /それ|これ|この配合|さっきの/.test(text) && lastSearchMixes.length === 1) {
-    return { ...found, mixId: lastSearchMixes[0].id };
+function carriedOf(text: string, found: Found): Found {
+  const only = lastSearchMixes[0];
+  if (!pickFrom(found) && /それ|これ|この配合|さっきの/.test(text) && lastSearchMixes.length === 1 && only) {
+    return { ...found, mixId: only.id };
   }
   return found;
 }
 
-function carriedLinesOf(text, found) {
-  const lines = [];
+function carriedLinesOf(text: string, found: Found) {
+  const lines: string[] = [];
   const pick = pickFrom(found);
-  if (pick?.mixId !== undefined) lines.push(`配合: ${shortMixName(MIXES.get(pick.mixId))}`);
-  else if (pick?.ratio !== undefined) lines.push(`配合: P:C=${plainNumber(pick.ratio)}:1`);
+  if (pick && "mixId" in pick) lines.push(`配合: ${shortMixName(required(MIXES.get(pick.mixId), `配合 ${pick.mixId}`))}`);
+  else if (pick && "ratio" in pick) lines.push(`配合: P:C=${plainNumber(pick.ratio)}:1`);
   if (found.typeId !== undefined) lines.push(`種類: ${typeNameOf(found.typeId)}`);
   const { quantity, target = {} } = found;
   if (quantity) {
@@ -372,7 +397,7 @@ function carriedLinesOf(text, found) {
 }
 
 // 内容を引き継いでガイドモードへ
-function carryToSimulation(found) {
+function carryToSimulation(found: Found) {
   setMode("sim", { resume: false });
   if (!design.field) {
     startRequest(found);
@@ -386,7 +411,7 @@ function carryToSimulation(found) {
   applyFound(found);
 }
 
-function suggestSimulation(text, found) {
+function suggestSimulation(text: string, found: Found) {
   const card = createElement("div", "mode-suggest");
   const lines = carriedLinesOf(text, found);
   const list = createElement("ul");
@@ -414,14 +439,14 @@ function suggestSimulation(text, found) {
 
 /* ---------- 会話の流れ ---------- */
 
-function showSearchAnswer(answer, { followUps = true } = {}) {
+function showSearchAnswer(answer: SearchAnswer, { followUps = true }: { followUps?: boolean } = {}) {
   const report = createElement("div", "report search-answer");
   report.append(createSummary(answer.headline, answer.detail), ...answer.body);
   if (answer.refs.length) report.append(createRefs(answer.refs, answer.measured));
   const message = addChatMessage("bot", report);
   if (followUps) {
     lastSearchMixes = answer.mixes;
-    const choices = [];
+    const choices: ChatChoice[] = [];
     if (answer.target) {
       choices.push({ label: "この条件で配合を決める（ガイドモードへ）", className: "chat-follow", onChoose: () => carryToSimulation({ target: answer.target }) });
     } else if (answer.mixes.length && answer.mixes.length <= 3) {
@@ -439,7 +464,7 @@ function showSearchAnswer(answer, { followUps = true } = {}) {
   statusLine.textContent = "回答を表示しました。";
 }
 
-async function runSearch(text, options) {
+async function runSearch(text: string, options?: { followUps?: boolean }) {
   const answer = searchAnswerOf(text);
   if (answer) {
     if (await showProcessing(answer.steps)) showSearchAnswer(answer, options);
@@ -453,7 +478,7 @@ async function runSearch(text, options) {
 }
 
 // 同じ内容を一度断られたら、案内しない
-function sendSearch(text) {
+function sendSearch(text: string) {
   dismissPending();
   addChatMessage("user", text);
   const found = carriedOf(text, parseRequest(text));
@@ -466,7 +491,7 @@ function sendSearch(text) {
 const ANOTHER_DESIGN = /(?:別|べつ)の(?:配合|設計|分野)|もう\s*(?:1|一)\s*(?:件|つ)|新しい(?:配合|設計)/;
 
 // 次の設計は新しい会話。直しがあれば、今の結果にも反映できる
-function offerNewDesign({ text = null, found = {} } = {}) {
+function offerNewDesign({ text = null, found = {} }: { text?: string | null; found?: Found } = {}) {
   dismissPending();
   const hasChange = Object.keys(found).length > 0 && !found.otherField;
   const message = addChatMessage(
@@ -491,7 +516,7 @@ function offerNewDesign({ text = null, found = {} } = {}) {
 }
 
 // 質問の答え → 直し → 通常の会話の順に読む
-function sendAfterDesign(text) {
+function sendAfterDesign(text: string) {
   if (chatPending?.classList.contains("chat-options")) {
     sendGuidedText(text);
     return;
@@ -520,7 +545,7 @@ const INFO_QUESTION = /[?？]\s*$|って(?:何|なに)|とは|違い|教えて|�
 const CHANGE_WORDS = /もっと|にして|にする|に変え|できる|(?:ほか|他)の|安く|強く/;
 
 // 答えたら元の質問に戻る（答えないときは false）
-function answerInSimulation(text) {
+function answerInSimulation(text: string) {
   if (!INFO_QUESTION.test(text) || CHANGE_WORDS.test(text) || isMakeIntent(text, parseRequest(text))) return false;
   const answer = searchAnswerOf(text, { infoOnly: true });
   if (!answer) return false;

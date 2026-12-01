@@ -22,10 +22,10 @@ export function LegacyScripts() {
     // 開発時の二重実行や再マウントで、入口を 2 回足さない（JS は 1 回しか実行されないが、読み込みのたびに最初の画面を出し直してしまう）
     if (window.mixsimLoading) return;
     window.mixsimLoading = true;
-    // 画面の JS（src/legacy。ES modules）の入口。import でたどる全部が、決まった順で 1 回だけ実行される（順は main.js を参照）。
+    // 画面の JS（src/legacy。ES modules）の入口。import でたどる全部が、決まった順で 1 回だけ実行される（順は main.ts を参照）。
     // Next が束ねた 1 つのまとまりを、ここで取りに行く。取れなかったとき、実行の途中で例外が出たときは、失敗の文を出す。
     // typeof window の分岐は、サーバー側（Worker）の束ねに画面の JS を入れないため（外すと Worker が大きくなる）。ブラウザーでは必ず通る
-    if (typeof window !== "undefined") import("../legacy/main.js").then(() => window.mixsimStart?.(), showLoadError);
+    if (typeof window !== "undefined") import("../legacy/main.ts").then(() => window.mixsimStart?.(), showLoadError);
   }, []);
   return null;
 }

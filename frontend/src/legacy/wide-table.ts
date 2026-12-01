@@ -1,14 +1,14 @@
-/* 物性データの「特性」の表（列名と名前の列を固定。全画面あり）。前半は保温材の表（insulation.js）と共通 */
+/* 物性データの「特性」の表（列名と名前の列を固定。全画面あり）。前半は保温材の表（insulation.ts）と共通 */
 
-import "./script.js"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.js を参照）
+import "./script.ts"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.ts を参照）
 import { DB } from "./data.ts";
 import {
   BATCHES, SPECIMENS, PROPERTIES, METHODS, mixTypeName, MEASUREMENTS, curingLabel, measureOf, airDryMoistureOf,
-  airDryGravityOf, createSortButton, sortItems, keepNoteTogether, mixOrderOf,
-} from "./script.js";
-import { metricText } from "./report.js";
+  airDryGravityOf, createSortButton, sortItems, keepNoteTogether, mixOrderOf, RESULTS, createGroupButton,
+  createTableBody, state,
+} from "./script.ts";
+import { metricText } from "./report.ts";
 import { createElement, find, required } from "./dom.ts";
-import { RESULTS, createGroupButton, createTableBody, state } from "./script-typed.ts";
 import type { Batch, Cell, Curing, MeasureKey, Mix, Result } from "./types.ts";
 
 /* ---------- 表と枠 ---------- */
@@ -95,7 +95,9 @@ const recordsOf = (result: Result) =>
     (row) => row.mix_id === result.mix.id && row.curing_condition_id === result.curing.id && row.age_days === result.age,
   );
 const batchesOfResult = (result: Result): Batch[] =>
-  [...new Set(recordsOf(result).map((row) => SPECIMENS.get(row.specimen_id).batch_id))].map((id) => BATCHES.get(id));
+  [...new Set(recordsOf(result).map((row) => required(SPECIMENS.get(row.specimen_id), `供試体 ${row.specimen_id}`).batch_id))].map((id) =>
+    required(BATCHES.get(id), `バッチ ${id}`),
+  );
 
 // 1 行は配合×養生。比重・含水率・熱伝導率は 4週の値
 const WEEKS = [
@@ -126,7 +128,7 @@ const rowAirDryGravityOf = (row: PropertyRow): number | null => airDryGravityOf(
 const freshValuesOf = (row: PropertyRow, property: string) => {
   const ids = new Set(batchesOfRow(row).map((batch) => batch.id));
   return DB.batch_results
-    .filter((result) => ids.has(result.batch_id) && PROPERTIES.get(METHODS.get(result.test_method_id).property_id).name === property)
+    .filter((result) => ids.has(result.batch_id) && required(PROPERTIES.get(required(METHODS.get(result.test_method_id), "試験方法").property_id), "物性").name === property)
     .map((result) => result.value);
 };
 

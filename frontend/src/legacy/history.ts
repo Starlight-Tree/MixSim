@@ -2,31 +2,45 @@
 
 /* 会話の履歴（localStorage だけに保存）。会話を進めた操作を残し、開くときは操作をたどって作り直す */
 
-import "./ask.js"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.js を参照）
-import { typeNameOf, state, $, statusLine, createElement, createIcon, switchView } from "./script.js";
-import { REPORT } from "./report.js";
-import { PLAN, quantityM3, plainNumber, quantityText, planOfPick } from "./plan.js";
-import { design, planParagraph, chooseListedCandidate, STEP_NAMES, redo } from "./propose.js";
+import "./ask.ts"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.ts を参照）
+import { typeNameOf, state, statusLine, createIcon, switchView } from "./script.ts";
+import { REPORT } from "./report.ts";
+import { PLAN, quantityM3, plainNumber, quantityText, planOfPick } from "./plan.ts";
+import type { Quantity } from "./plan.ts";
+import { closestOf, createElement, find, required } from "./dom.ts";
+import { design, planParagraph, chooseListedCandidate, STEP_NAMES, redo } from "./propose.ts";
 import {
   chatMode, designDone, chatSession, addChatMessage, setMode, carryIntoChat, sendChatText, startNewChat,
-} from "./simulate.js";
+} from "./simulate.ts";
 
 const HISTORY_KEY = "mixsim-chat-history";
 // 超えたら古いものから消す
 const HISTORY_LIMIT = 50;
-const HISTORY_TYPES = new Set(["text", "mode", "field", "choice", "other", "button", "candidate", "condition", "redo", "carry"]);
+const HISTORY_TYPES: ReadonlySet<unknown> = new Set(["text", "mode", "field", "choice", "other", "button", "candidate", "condition", "redo", "carry"]);
+
+// 会話を進めた操作（種類 t と値 v）と、1 つの会話の記録
+type HistoryAction = { t: string; v: string };
+type HistoryEntry = {
+  id: string;
+  title: string;
+  decided: string | null;
+  start: "search" | "sim";
+  actions: HistoryAction[];
+  updatedAt: number;
+};
 
 // 保存できないときの置き場
-let historyFallback = null;
+let historyFallback: HistoryEntry[] | null = null;
 // 今の会話の記録（最初の操作までは null）
-let chatRecord = null;
+let chatRecord: HistoryEntry | null = null;
 // 作り直し中は true
 let chatRestoring = false;
 // 削除を確認中の会話
-let confirmingId = null;
+let confirmingId: string | null = null;
 
-const isHistoryAction = (action) => HISTORY_TYPES.has(action?.t) && typeof action.v === "string";
-const isHistoryEntry = (entry) =>
+const isHistoryAction = (action: { t?: unknown; v?: unknown } | undefined): action is HistoryAction =>
+  HISTORY_TYPES.has(action?.t) && typeof action?.v === "string";
+const isHistoryEntry = (entry: Record<string, unknown> | null | undefined): entry is HistoryEntry =>
   typeof entry?.id === "string" &&
   typeof entry.title === "string" &&
   (entry.start === "search" || entry.start === "sim") &&
@@ -34,7 +48,7 @@ const isHistoryEntry = (entry) =>
   Array.isArray(entry.actions) &&
   entry.actions.every(isHistoryAction);
 
-function loadHistory() {
+function loadHistory(): HistoryEntry[] {
   if (historyFallback) return historyFallback;
   try {
     const saved = JSON.parse(window.localStorage.getItem(HISTORY_KEY) ?? "[]");
@@ -44,7 +58,7 @@ function loadHistory() {
   }
 }
 
-function storeHistory(entries) {
+function storeHistory(entries: HistoryEntry[]) {
   try {
     window.localStorage.setItem(HISTORY_KEY, JSON.stringify(entries));
     historyFallback = null;
@@ -55,9 +69,12 @@ function storeHistory(entries) {
 
 /* ---------- 記録 ---------- */
 
-const firstTextOf = () => $("#chat-log .chat-msg--user")?.lastChild.textContent.trim() ?? "";
+const firstTextOf = () => {
+  const message = document.querySelector("#chat-log .chat-msg--user");
+  return message ? required(required(message.lastChild, "最初の発言").textContent, "最初の発言").trim() : "";
+};
 
-const fieldOfText = (text) => REPORT.fields.find((field) => field.name === text);
+const fieldOfText = (text: string) => REPORT.fields.find((field) => field.name === text);
 
 // 最初の発言の題。準備中の分野は一語にしない
 function firstTitleOf() {
@@ -68,9 +85,9 @@ function firstTitleOf() {
 }
 
 // 供試体は寸法を省く
-function titleQuantityOf(quantity) {
-  if (quantityM3(quantity) === null) return null;
-  return quantity.method === "area" || quantity.method === "volume" ? quantityText(quantity) : `供試体 ${plainNumber(quantity.count)} 本`;
+function titleQuantityOf(quantity: Quantity | null) {
+  if (!quantity || quantityM3(quantity) === null) return null;
+  return quantity.method === "area" || quantity.method === "volume" ? quantityText(quantity) : `供試体 ${plainNumber(Number(quantity.count))} 本`;
 }
 
 // 決めた内容の題（なければ null）
@@ -96,28 +113,31 @@ function designTitleOf() {
 }
 
 // 操作を実行する前に呼ぶ
-function recordAction(t, v) {
+function recordAction(t: string, v: string) {
   if (chatRestoring) return;
-  chatRecord ??= {
+  const record = (chatRecord ??= {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     title: "",
     decided: null,
     start: chatMode,
     actions: [],
-  };
-  chatRecord.actions.push({ t, v });
-  chatRecord.updatedAt = Date.now();
-  storeHistory([chatRecord, ...loadHistory().filter((entry) => entry.id !== chatRecord.id)].slice(0, HISTORY_LIMIT));
+    // この後すぐ、操作の時刻にする
+    updatedAt: 0,
+  });
+  record.actions.push({ t, v });
+  record.updatedAt = Date.now();
+  storeHistory([record, ...loadHistory().filter((entry) => entry.id !== record.id)].slice(0, HISTORY_LIMIT));
   // 題は、結果が出てから決める
   setTimeout(syncHistory, 0);
 }
 
 // 並び順は変えない
 function syncHistory() {
-  if (!chatRecord || chatRestoring) return;
-  chatRecord.decided = designTitleOf() ?? chatRecord.decided;
-  chatRecord.title = chatRecord.decided || firstTitleOf() || chatRecord.title || "会話";
-  storeHistory(loadHistory().map((entry) => (entry.id === chatRecord.id ? chatRecord : entry)));
+  const record = chatRecord;
+  if (!record || chatRestoring) return;
+  record.decided = designTitleOf() ?? record.decided;
+  record.title = record.decided || firstTitleOf() || record.title || "会話";
+  storeHistory(loadHistory().map((entry) => (entry.id === record.id ? record : entry)));
   renderHistory();
 }
 
@@ -125,25 +145,25 @@ function syncHistory() {
 function leaveHistory() {
   chatRecord = null;
   chatRestoring = false;
-  $('[data-view="simulate"]').classList.remove("is-restoring");
+  find('[data-view="simulate"]').classList.remove("is-restoring");
 }
 
 /* ---------- 開き直し ---------- */
 
 // 同じ名前の、押せる最後のボタンを押す
-const REPLAY_BUTTONS = {
+const REPLAY_BUTTONS: Record<string, [string, (button: HTMLButtonElement) => string | null | undefined]> = {
   field: [".chat-entry__choices button", (button) => button.textContent],
-  choice: ["#chat-panel-slot button.chat-option", (button) => button.querySelector(".chat-option-text")?.firstChild.textContent],
+  choice: ["#chat-panel-slot button.chat-option", (button) => button.querySelector(".chat-option-text")?.firstChild?.textContent],
   button: ["#chat-log .chat-actions button, #chat-log .chat-follow-ups button", (button) => button.textContent],
   candidate: ["#chat-panel-slot button.chat-option", (button) => button.dataset.plan],
 };
 
 // 行えなければ false
-function replayAction({ t, v }) {
+function replayAction({ t, v }: HistoryAction) {
   // 古い記録の養生・材齢の切り替えは読み飛ばす
   if (t === "condition") return true;
   if (t === "text") {
-    $("#chat-input").value = v;
+    find<HTMLTextAreaElement>("#chat-input").value = v;
     sendChatText();
   } else if (t === "mode") setMode(v === "sim" ? "sim" : "search");
   else if (t === "carry") carryIntoChat(v);
@@ -151,20 +171,20 @@ function replayAction({ t, v }) {
     if (!Object.hasOwn(STEP_NAMES, v)) return false;
     redo(v);
   } else if (t === "other") {
-    const form = [...document.querySelectorAll("#chat-panel-slot .chat-other")].pop();
+    const form = [...document.querySelectorAll<HTMLFormElement>("#chat-panel-slot .chat-other")].pop();
     if (!form) return false;
-    form.querySelector("input").value = v;
+    required(form.querySelector("input"), "入力欄").value = v;
     form.requestSubmit();
   } else {
-    const [selector, valueOf] = REPLAY_BUTTONS[t];
-    const button = [...document.querySelectorAll(selector)].filter((item) => !item.disabled && valueOf(item) === v).pop();
+    const [selector, valueOf] = required(REPLAY_BUTTONS[t], `操作の種類「${t}」`);
+    const button = [...document.querySelectorAll<HTMLButtonElement>(selector)].filter((item) => !item.disabled && valueOf(item) === v).pop();
     if (!button) return t === "candidate" && chooseListedCandidate(v);
     button.click();
   }
   return true;
 }
 
-async function openHistory(id) {
+async function openHistory(id: string) {
   const saved = loadHistory().find((entry) => entry.id === id);
   if (!saved) {
     renderHistory();
@@ -177,7 +197,7 @@ async function openHistory(id) {
   startNewChat();
   chatRecord = structuredClone(saved);
   const session = chatSession;
-  const view = $('[data-view="simulate"]');
+  const view = find('[data-view="simulate"]');
   chatRestoring = true;
   view.classList.add("is-restoring");
   let done = 0;
@@ -207,7 +227,7 @@ async function openHistory(id) {
     syncHistory();
   }
   window.scrollTo(0, document.documentElement.scrollHeight);
-  $("#chat-input").focus({ preventScroll: true });
+  find<HTMLTextAreaElement>("#chat-input").focus({ preventScroll: true });
   statusLine.textContent = `「${saved.title}」を開きました。`;
 }
 
@@ -216,10 +236,10 @@ async function openHistory(id) {
 const TRASH_PATH =
   "M3.5 5.5h13M8 5.5V3.8c0-.7.5-1.3 1.2-1.3h1.6c.7 0 1.2.6 1.2 1.3v1.7M5.2 5.5l.7 10.2c0 .6.5 1.1 1.1 1.1h6c.6 0 1.1-.5 1.1-1.1l.7-10.2M8.3 9v4.5M11.7 9v4.5";
 
-const historyTimeOf = (time) =>
+const historyTimeOf = (time: number) =>
   new Date(time).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" });
 
-function createHistoryButton(className, label, action, id) {
+function createHistoryButton(className: string, label: string | undefined, action: string, id: string) {
   const button = createElement("button", className, label);
   button.type = "button";
   button.dataset.historyAction = action;
@@ -228,10 +248,10 @@ function createHistoryButton(className, label, action, id) {
 }
 
 // 数と単位の間などで折り返さない
-const wrapSafeTitleOf = (title) =>
+const wrapSafeTitleOf = (title: string) =>
   title.replace(/(\d) (?=m|N|L)|(\S) (?=以[上下])/g, "$1$2 ").replace("（準備中）", "（準⁠備⁠中）");
 
-function createHistoryItem(entry) {
+function createHistoryItem(entry: HistoryEntry) {
   const item = createElement("li", "side-history__item");
   const open = createHistoryButton("side-history__open", undefined, "open", entry.id);
   open.title = entry.title;
@@ -263,7 +283,7 @@ function createHistoryItem(entry) {
 }
 
 function renderHistory() {
-  const list = $("#side-history-list");
+  const list = find<HTMLElement>("#side-history-list");
   const entries = loadHistory();
   // 同じなら作り直さない（フォーカスを保つ）
   const key = JSON.stringify([entries.map((entry) => [entry.id, entry.title, historyTimeOf(entry.updatedAt)]), confirmingId, chatRecord?.id]);
@@ -271,15 +291,15 @@ function renderHistory() {
     list.replaceChildren(...entries.map(createHistoryItem));
     list.dataset.key = key;
   }
-  $("#side-history-empty").hidden = entries.length > 0;
+  find<HTMLElement>("#side-history-empty").hidden = entries.length > 0;
 }
 
 // 作り直した後にフォーカスを戻す
-function focusHistory(id, action) {
-  $("#side-history-list").querySelector(`[data-history-action="${action}"][data-history-id="${CSS.escape(id)}"]`)?.focus();
+function focusHistory(id: string, action: string) {
+  find("#side-history-list").querySelector<HTMLElement>(`[data-history-action="${action}"][data-history-id="${CSS.escape(id)}"]`)?.focus();
 }
 
-function setConfirming(id) {
+function setConfirming(id: string | null) {
   confirmingId = id;
   renderHistory();
 }
@@ -290,7 +310,7 @@ function cancelDelete() {
   if (id) focusHistory(id, "confirm");
 }
 
-function deleteHistory(id) {
+function deleteHistory(id: string) {
   const entries = loadHistory();
   const index = entries.findIndex((entry) => entry.id === id);
   if (index < 0) return;
@@ -302,14 +322,15 @@ function deleteHistory(id) {
   renderHistory();
   const next = rest[Math.min(index, rest.length - 1)];
   if (next) focusHistory(next.id, "open");
-  else $("#side-history").focus();
-  statusLine.textContent = `「${entries[index].title}」を削除しました。`;
+  else find<HTMLElement>("#side-history").focus();
+  statusLine.textContent = `「${required(entries[index], "削除する会話").title}」を削除しました。`;
 }
 
-$("#side-history-list").addEventListener("click", (event) => {
-  const button = event.target.closest("[data-history-action]");
+find<HTMLElement>("#side-history-list").addEventListener("click", (event) => {
+  const button = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-history-action]") : null;
   if (!button) return;
-  const { historyAction: action, historyId: id } = button.dataset;
+  const { historyAction: action } = button.dataset;
+  const id = required(button.dataset.historyId, "会話の id");
   if (action === "open") {
     setConfirming(null);
     openHistory(id);
@@ -320,7 +341,7 @@ $("#side-history-list").addEventListener("click", (event) => {
   else cancelDelete();
 });
 
-$("#side-history-list").addEventListener("keydown", (event) => {
+find<HTMLElement>("#side-history-list").addEventListener("keydown", (event) => {
   if (event.key !== "Escape" || !confirmingId) return;
   // 重ねたサイドパネルは閉じない
   event.preventDefault();
@@ -329,7 +350,7 @@ $("#side-history-list").addEventListener("keydown", (event) => {
 });
 
 document.addEventListener("mousedown", (event) => {
-  if (confirmingId && !event.target.closest("#side-history-list")) setConfirming(null);
+  if (confirmingId && !closestOf(event.target, "#side-history-list")) setConfirming(null);
 });
 
 // 別のタブの変更を反映する

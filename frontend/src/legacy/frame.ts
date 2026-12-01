@@ -2,16 +2,15 @@
 
 /* 画面の枠（サイドパネル・メニュー・テーマ） */
 
-import "./data.ts"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.js を参照）
+import "./data.ts"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.ts を参照）
+import { closestOf, find, isInside } from "./dom.ts";
 
 (() => {
-  const $ = (selector) => document.querySelector(selector);
-
   /* ---------- テーマ（ライト / ダーク / システム） ---------- */
 
   const THEME_KEY = "mixsim-theme"; // app/layout.tsx の THEME_SCRIPT と同じキー
-  const isTheme = (value) => value === "light" || value === "dark";
-  const themeButtons = document.querySelectorAll(".menu-theme-option");
+  const isTheme = (value: string | null | undefined): value is "light" | "dark" => value === "light" || value === "dark";
+  const themeButtons = document.querySelectorAll<HTMLElement>(".menu-theme-option");
 
   function storedTheme() {
     try {
@@ -34,7 +33,7 @@ import "./data.ts"; // 実行順: 1 つ前のファイル。必ず最初の impo
     });
   }
 
-  function selectTheme(value) {
+  function selectTheme(value: string | undefined) {
     if (isTheme(value)) document.documentElement.dataset.theme = value;
     else delete document.documentElement.dataset.theme;
     try {
@@ -54,12 +53,12 @@ import "./data.ts"; // 実行順: 1 つ前のファイル。必ず最初の impo
 
   // 1024px 以上は開閉と細い帯、未満は本文に重ねて開く
   const wideQuery = window.matchMedia("(min-width: 1024px)");
-  const sidebar = $(".app-sidebar");
-  const railOpen = $(".app-rail-open");
-  const closeButton = $("#sidebar-close");
-  const openButton = $("#sidebar-open");
-  const drawerOpener = $("#drawer-open");
-  const scrim = $(".app-scrim");
+  const sidebar = find<HTMLElement>(".app-sidebar");
+  const railOpen = find<HTMLElement>(".app-rail-open");
+  const closeButton = find<HTMLElement>("#sidebar-close");
+  const openButton = find<HTMLElement>("#sidebar-open");
+  const drawerOpener = find<HTMLElement>("#drawer-open");
+  const scrim = find<HTMLElement>(".app-scrim");
   let open = true;
   let drawerOpen = false;
 
@@ -76,7 +75,7 @@ import "./data.ts"; // 実行順: 1 つ前のファイル。必ず最初の impo
     drawerOpener.setAttribute("aria-expanded", String(drawerOpen));
   }
 
-  function toggle(next) {
+  function toggle(next: boolean) {
     open = next;
     renderSidebar();
     (open ? closeButton : openButton).focus();
@@ -88,7 +87,7 @@ import "./data.ts"; // 実行順: 1 つ前のファイル。必ず最初の impo
     closeButton.focus();
   }
 
-  function closeDrawer(refocus) {
+  function closeDrawer(refocus: boolean) {
     drawerOpen = false;
     renderSidebar();
     if (refocus) drawerOpener.focus();
@@ -104,38 +103,38 @@ import "./data.ts"; // 実行順: 1 つ前のファイル。必ず最初の impo
   scrim.addEventListener("click", () => closeDrawer(true));
   sidebar.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || !drawerOpen) return;
-    if (event.target.closest('[role="menu"]')) return;
+    if (closestOf(event.target, '[role="menu"]')) return;
     event.preventDefault();
     closeDrawer(true);
   });
   // 重ねたパネルで行き先を選んだら、閉じて本文へ移る
   sidebar.addEventListener("click", (event) => {
-    if (!drawerOpen || !event.target.closest('[data-section], .app-brand-link, #new-chat, .side-history__open')) return;
+    if (!drawerOpen || !closestOf(event.target, '[data-section], .app-brand-link, #new-chat, .side-history__open')) return;
     closeDrawer(false);
-    $("#main").focus();
+    find<HTMLElement>("#main").focus();
   });
   wideQuery.addEventListener("change", renderSidebar);
 
   /* ---------- 左下のメニュー（テーマ・ログイン） ---------- */
 
-  const menuButton = $(".menu-button");
-  const menu = $(".menu-popup");
-  const menuItems = () => [...menu.querySelectorAll('[role^="menuitem"]')];
+  const menuButton = find<HTMLElement>(".menu-button");
+  const menu = find<HTMLElement>(".menu-popup");
+  const menuItems = () => [...menu.querySelectorAll<HTMLElement>('[role^="menuitem"]')];
 
-  function setMenu(next) {
+  function setMenu(next: boolean) {
     menu.hidden = !next;
     menuButton.setAttribute("aria-expanded", String(next));
     if (next) menuItems()[0]?.focus();
   }
 
-  menuButton.addEventListener("click", () => setMenu(menu.hidden));
+  menuButton.addEventListener("click", () => setMenu(menu.hidden === true));
   document.addEventListener("mousedown", (event) => {
     if (menu.hidden) return;
-    if (!menu.contains(event.target) && !menuButton.contains(event.target)) setMenu(false);
+    if (!isInside(menu, event.target) && !isInside(menuButton, event.target)) setMenu(false);
   });
   menu.addEventListener("keydown", (event) => {
     const items = menuItems();
-    const index = items.indexOf(document.activeElement);
+    const index = items.findIndex((item) => item === document.activeElement);
     if (event.key === "Escape") {
       event.preventDefault();
       setMenu(false);
@@ -151,9 +150,9 @@ import "./data.ts"; // 実行順: 1 つ前のファイル。必ず最初の impo
 
   /* ---------- ログアウト（Better Auth の /api/auth/sign-out）。ログインは /login の画面 ---------- */
 
-  const logoutButton = menu.querySelector('[data-auth="logout"]');
+  const logoutButton = menu.querySelector<HTMLButtonElement>('[data-auth="logout"]');
   logoutButton?.addEventListener("click", async () => {
-    const authMessage = $("#menu-auth-message");
+    const authMessage = find<HTMLElement>("#menu-auth-message");
     logoutButton.disabled = true;
     authMessage.hidden = true;
     try {

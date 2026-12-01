@@ -2,22 +2,28 @@
 
 /* チャットの部品（モック）: 吹き出し・選択肢・処理の表示・入力欄・ガイドモード。SQL は実行しない */
 
-import "./history.js"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.js を参照）
+import "./history.ts"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.ts を参照）
 import { DB } from "./data.ts";
 import {
   MEASURES, MATERIALS, MIXES, CURINGS, mixTypeName, curingLabel, RESULTS, recipeOf, unitAmountOf, PACKAGE_KEY_COLUMNS,
-  latestPricesOf, state, $, statusLine, createElement, materialsUsedOf, switchView,
-} from "./script.js";
-import { REPORT } from "./report.js";
-import { parseRequest, absorbedWaterOf } from "./plan.js";
-import { dismissPending, chooseField, resetPlan, resumeSimulation, renderTrail } from "./propose.js";
+  latestPricesOf, state, statusLine, materialsUsedOf, switchView,
+} from "./script.ts";
+import { REPORT } from "./report.ts";
+import type { ReportCondition } from "./report.ts";
+import { parseRequest, absorbedWaterOf } from "./plan.ts";
+import type { Found } from "./plan.ts";
+import { cloneOf, createElement, find, required } from "./dom.ts";
+import type { Cell, Mix } from "./types.ts";
+import { dismissPending, chooseField, resetPlan, resumeSimulation, renderTrail } from "./propose.ts";
 import {
   SEARCH_TITLE, carryToSimulation, sendSearch, sendAfterDesign, answerInSimulation, setLastSearchMixes,
   setDeclinedSuggestion,
-} from "./ask.js";
-import { chatRestoring, recordAction, leaveHistory, renderHistory } from "./history.js";
+} from "./ask.ts";
+import { chatRestoring, recordAction, leaveHistory, renderHistory } from "./history.ts";
 
-const CHAT_MODES = {
+// search は通常の会話、sim はガイドモード
+type ChatMode = "search" | "sim";
+const CHAT_MODES: Record<ChatMode, { placeholder: string; divider: string }> = {
   search: {
     placeholder: "質問してみましょう…",
     divider: "ガイドモードを終了しました。自由に聞いてください。",
@@ -27,8 +33,7 @@ const CHAT_MODES = {
     divider: "ガイドモードを開始しました。",
   },
 };
-// search は通常の会話、sim はガイドモード
-let chatMode = "search";
+let chatMode: ChatMode = "search";
 // 設計が完了した会話は、ガイドモードに切り替えない
 let designDone = false;
 const DONE_PLACEHOLDER = "結果について聞く・直す…";
@@ -36,20 +41,21 @@ const DONE_PLACEHOLDER = "結果について聞く・直す…";
 const CHAT_LINE_MS = 45;
 const CHAT_STEP_MS = 450;
 
-// 返事を待つ部品と、質問を出し直す関数
-let chatPending = null;
-let chatRepeat = null;
+// 返事を待つ部品（followUps は、出し直す質問の前の候補の表。questionMessage は、質問の吹き出し）と、質問を出し直す関数
+type ChatPart = HTMLElement & { followUps?: ChatPart; questionMessage?: HTMLElement };
+let chatPending: ChatPart | null = null;
+let chatRepeat: (() => void) | null = null;
 // 入力を読み取る関数（null なら同じ質問に戻る）
-let chatTextHandler = null;
+let chatTextHandler: ((text: string) => void) | null = null;
 
 // ほかのファイルは、import した名前に代入できない。書き換えは、次の関数で行う
-function setChatPending(value) {
+function setChatPending(value: ChatPart | null) {
   chatPending = value;
 }
-function setChatRepeat(value) {
+function setChatRepeat(value: (() => void) | null) {
   chatRepeat = value;
 }
-function setChatTextHandler(value) {
+function setChatTextHandler(value: ((text: string) => void) | null) {
   chatTextHandler = value;
 }
 
@@ -58,21 +64,21 @@ let chatBusy = false;
 let chatSession = 0;
 
 // 作り直し中は待たない
-const chatPause = (ms) =>
+const chatPause = (ms: number) =>
   chatRestoring
     ? Promise.resolve()
     : new Promise((resolve) => setTimeout(resolve, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : ms));
 
 /* ---------- 吹き出し ---------- */
 
-function addChatMessage(from, ...content) {
+function addChatMessage(from: "bot" | "user", ...content: Cell[]) {
   const message = createElement("div", `chat-msg chat-msg--${from}`);
   message.append(createElement("span", "visually-hidden", from === "bot" ? "MixSim: " : "あなた: "), ...content);
-  $("#chat-log").append(message);
+  find("#chat-log").append(message);
   return message;
 }
 
-const revealChat = (element, block = "nearest") => {
+const revealChat = (element: Element, block: ScrollLogicalPosition = "nearest") => {
   if (!chatRestoring) element.scrollIntoView({ block });
 };
 
@@ -81,7 +87,7 @@ const revealChatEnd = () => {
   if (!chatRestoring) window.scrollTo(0, document.documentElement.scrollHeight);
 };
 
-function createChatButton(label, className, onClick) {
+function createChatButton(label: string, className: string, onClick: () => void) {
   const button = createElement("button", className, label);
   button.type = "button";
   button.addEventListener("click", onClick);
@@ -89,13 +95,14 @@ function createChatButton(label, className, onClick) {
 }
 
 // 選んだら、内容を自分の吹き出しにする
-function askButtons(message, choices, listClass = "chat-actions") {
+type ChatChoice = { label: string; className?: string; onChoose: () => void; record?: boolean };
+function askButtons(message: Element, choices: ChatChoice[], listClass = "chat-actions") {
   const actions = createElement("div", listClass);
   choices.forEach(({ label, className = "chip", onChoose, record = true }) => {
     actions.append(
       createChatButton(label, className, () => {
         actions.remove();
-        $("#chat-panel-slot").replaceChildren();
+        find("#chat-panel-slot").replaceChildren();
         chatPending = null;
         if (record) recordAction("button", label);
         addChatMessage("user", label);
@@ -109,7 +116,7 @@ function askButtons(message, choices, listClass = "chat-actions") {
 }
 
 // 読み取れなければ、書き方を出す
-function createOtherOption(placeholder, hint, submit) {
+function createOtherOption(placeholder: string, hint: string, submit: (text: string) => boolean) {
   const form = createElement("form", "chat-other");
   const row = createElement("label", "chat-option chat-option--other");
   const input = createElement("input");
@@ -136,7 +143,7 @@ function createOtherOption(placeholder, hint, submit) {
   return form;
 }
 
-function createPanelHead(question, body) {
+function createPanelHead(question: string, body: HTMLElement) {
   const head = createChatButton(question, "chat-panel__head", () => {
     body.hidden = !body.hidden;
     head.setAttribute("aria-expanded", String(!body.hidden));
@@ -147,7 +154,7 @@ function createPanelHead(question, body) {
   return head;
 }
 
-function createChoicePanel(question, content) {
+function createChoicePanel(question: string, content: Node[]) {
   const panel = createElement("div", "chat-panel");
   panel.setAttribute("role", "group");
   panel.setAttribute("aria-label", question);
@@ -157,7 +164,7 @@ function createChoicePanel(question, content) {
   return panel;
 }
 
-function createPanelOption(label, sub, onClick) {
+function createPanelOption(label: string, sub: string | null | undefined, onClick: () => void) {
   const button = createChatButton("", "chat-option", onClick);
   const text = createElement("span", "chat-option-text", label);
   if (sub) text.append(createElement("span", "chat-option-sub", sub));
@@ -165,16 +172,26 @@ function createPanelOption(label, sub, onClick) {
   return button;
 }
 
-function showPanel(panel) {
-  $("#chat-panel-slot").replaceChildren(panel);
-  (panel.querySelector("button.chat-option") ?? panel.querySelector("input")).focus({ preventScroll: true });
+function showPanel(panel: HTMLElement) {
+  find("#chat-panel-slot").replaceChildren(panel);
+  required(panel.querySelector<HTMLElement>("button.chat-option") ?? panel.querySelector<HTMLElement>("input"), "選択肢").focus({
+    preventScroll: true,
+  });
 }
 
 // 選択肢は入力欄の上に一時的に出す。before・after は前後の部品、onText は入力を読んで続きの関数を返す（読めなければ null）、other は自由入力の例
-function askChoice(question, options, onChoose, settings = {}) {
+type ChoiceOption<Value> = { label: string; sub?: string | null; value: Value };
+type ChoiceSettings = {
+  before?: () => Node[];
+  after?: () => Node[];
+  onText?: ((text: string) => (() => void) | null | undefined) | null;
+  other?: string | null;
+  hint?: string;
+};
+function askChoice<Value>(question: string, options: ChoiceOption<Value>[], onChoose: (value: Value) => void, settings: ChoiceSettings = {}) {
   const { before = () => [], after = () => [], onText = null, other = null, hint = "選択肢から選んでください。" } = settings;
-  let group = null;
-  const answer = (label, run) => {
+  let group: ChatPart;
+  const answer = (label: string, run: () => void) => {
     group.remove();
     chatPending = null;
     addChatMessage("user", label);
@@ -192,7 +209,7 @@ function askChoice(question, options, onChoose, settings = {}) {
   if (other) {
     content.push(
       createOtherOption(other, hint, (text) => {
-        const run = onText(text);
+        const run = onText?.(text);
         if (run) {
           recordAction("other", text);
           answer(text, run);
@@ -218,7 +235,7 @@ function askChoice(question, options, onChoose, settings = {}) {
       run ??
         (() => {
           addChatMessage("bot", createElement("p", "", `読み取れませんでした。${hint}`));
-          chatRepeat();
+          chatRepeat?.();
         }),
     );
   };
@@ -228,15 +245,16 @@ function askChoice(question, options, onChoose, settings = {}) {
 
 /* ---------- 最初の画面 ---------- */
 
-const chatConditionLabel = ({ curingId, age }) => `${curingLabel(CURINGS.get(curingId))}・材齢 ${age} 日`;
-const chatMaterialsOf = (mix) => materialsUsedOf(mix).replace("\n", "／");
+const chatConditionLabel = ({ curingId, age }: ReportCondition) =>
+  `${curingLabel(required(CURINGS.get(curingId), `養生 ${curingId}`))}・材齢 ${age} 日`;
+const chatMaterialsOf = (mix: Mix) => materialsUsedOf(mix).replace("\n", "／");
 
 const CHAT_ENTRY_TITLE = "今日は何を配合しますか？";
 
-function showChatEntry(focus) {
+function showChatEntry(focus: boolean) {
   const search = chatMode === "search";
   const entry = createElement("div", search ? "chat-entry" : "chat-entry chat-entry--choose");
-  const icon = $(".app-brand-icon").cloneNode(true);
+  const icon = cloneOf(find<SVGElement>(".app-brand-icon"));
   icon.setAttribute("class", "chat-entry__icon");
   icon.setAttribute("width", "32");
   icon.setAttribute("height", "32");
@@ -244,13 +262,14 @@ function showChatEntry(focus) {
   title.id = "chat-entry-title";
   entry.append(icon, title);
 
-  let choices = null;
+  let choices: HTMLElement | null = null;
   if (!search) {
-    choices = createElement("div", "chat-entry__choices");
-    choices.setAttribute("role", "group");
-    choices.setAttribute("aria-labelledby", title.id);
+    const list = createElement("div", "chat-entry__choices");
+    choices = list;
+    list.setAttribute("role", "group");
+    list.setAttribute("aria-labelledby", title.id);
     REPORT.fields.forEach((field) => {
-      choices.append(
+      list.append(
         createChatButton(field.name, "chip", () => {
           recordAction("field", field.name);
           entry.remove();
@@ -263,27 +282,28 @@ function showChatEntry(focus) {
     });
     entry.append(choices);
   }
-  $("#chat-log").append(entry);
+  find("#chat-log").append(entry);
   chatPending = entry;
   chatRepeat = null;
   chatTextHandler = null;
-  if (focus) (choices?.firstElementChild ?? $("#chat-input")).focus({ preventScroll: true });
+  const first = choices?.firstElementChild;
+  if (focus) (first instanceof HTMLElement ? first : find<HTMLElement>("#chat-input")).focus({ preventScroll: true });
 }
 
 /* ---------- ガイドモードの開始と終了 ---------- */
 
 function renderMode() {
-  const toggle = $("#guide-toggle");
+  const toggle = find<HTMLElement>("#guide-toggle");
   toggle.hidden = designDone;
   toggle.setAttribute("aria-pressed", String(chatMode === "sim"));
   toggle.dataset.tip = chatMode === "sim" ? "ガイドモードを終了" : "ガイドモードを開始";
-  $("#chat-input").placeholder = designDone ? DONE_PLACEHOLDER : CHAT_MODES[chatMode].placeholder;
+  find<HTMLTextAreaElement>("#chat-input").placeholder = designDone ? DONE_PLACEHOLDER : CHAT_MODES[chatMode].placeholder;
   renderTrail();
 }
 
 // 続けて切り替えたら、前の区切りを置き換える
-function addChatDivider(text) {
-  const log = $("#chat-log");
+function addChatDivider(text: string) {
+  const log = find("#chat-log");
   if (log.lastElementChild?.classList.contains("chat-divider")) log.lastElementChild.remove();
   log.append(createElement("p", "chat-divider", text));
 }
@@ -304,11 +324,11 @@ function dismissQuestion() {
 }
 
 // resume は、ガイドモードに戻したとき続きの質問を出すか
-function setMode(mode, { resume = true } = {}) {
+function setMode(mode: ChatMode, { resume = true }: { resume?: boolean } = {}) {
   if (chatBusy || designDone || mode === chatMode) return;
   chatMode = mode;
   renderMode();
-  const log = $("#chat-log");
+  const log = find("#chat-log");
   if (log.querySelector(".chat-entry")) {
     log.replaceChildren();
     chatPending = null;
@@ -321,7 +341,7 @@ function setMode(mode, { resume = true } = {}) {
   chatTextHandler = null;
   addChatDivider(CHAT_MODES[mode].divider);
   if (mode === "sim" && resume) resumeSimulation();
-  else revealChat(log.lastElementChild);
+  else revealChat(required(log.lastElementChild, "最後の発言"));
   statusLine.textContent = CHAT_MODES[mode].divider;
 }
 
@@ -335,15 +355,16 @@ function completeDesign() {
 }
 
 // 完了した会話の内容があれば引き継ぐ
-function startDesignChat({ text = null, found = {} } = {}) {
+function startDesignChat({ text = null, found = {} }: { text?: string | null; found?: Found } = {}) {
   startNewChat();
   setMode("sim");
   if (!Object.keys(found).length) return;
-  recordAction("carry", text);
-  carryIntoChat(text);
+  const carried = required(text, "引き継ぐ文");
+  recordAction("carry", carried);
+  carryIntoChat(carried);
 }
 
-function carryIntoChat(text) {
+function carryIntoChat(text: string) {
   dismissPending();
   addChatMessage("user", text);
   carryToSimulation(parseRequest(text));
@@ -351,8 +372,17 @@ function carryIntoChat(text) {
 
 /* ---------- 処理の表示 ---------- */
 
+// 画面に出す SQL の引数（typeId と mixIds は、candidates だけで、指定があるときだけ）
+type ChatQueries = {
+  unitAmounts: [mixIds: number[]];
+  packages: [materialIds: number[]];
+  absorbedWater: [mixIds: number[]];
+  materials: [materialIds: number[]];
+  descriptions: [materialIds: number[]];
+  candidates: [condition: ReportCondition, typeId: number | null, mixIds?: number[] | null];
+};
 // 画面に出す SQL
-const CHAT_SQL = {
+const CHAT_SQL: { [Name in keyof ChatQueries]: (...args: ChatQueries[Name]) => string } = {
   unitAmounts: (mixIds) => `SELECT m.name, mt.name AS material,
        ROUND(u.unit_kg_per_m3, 3) AS unit_kg_per_m3,
        mt.specific_gravity, mt.bulk_density_kg_per_l
@@ -418,19 +448,22 @@ ORDER BY m.id, pr.name;`,
 };
 
 // 実行はせず、同じ列と並びを画面のデータから作る（CHAT_SQL と合わせる）
-const sqlNumber = (value, digits) => value?.toFixed(digits) ?? null;
-// 文字は文字コードの順
-const sqlCompare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-const materialRowsOf = (ids) => DB.materials.filter((material) => ids.includes(material.id)).sort((a, b) => a.id - b.id);
+const sqlNumber = (value: number | null | undefined, digits: number) => value?.toFixed(digits) ?? null;
+// 文字は文字コードの順。比べる値は、列ごとに同じ型（文字か数）
+const sqlCompare = (a: unknown, b: unknown) => ((a as number) < (b as number) ? -1 : (a as number) > (b as number) ? 1 : 0);
+const materialRowsOf = (ids: number[]) => DB.materials.filter((material) => ids.includes(material.id)).sort((a, b) => a.id - b.id);
 
-const CHAT_RESULTS = {
+// 表の 1 行は、列の順の文字（なければ null）
+type ChatRecord = (string | null)[];
+type ChatResult = { columns: string[]; records: ChatRecord[] };
+const CHAT_RESULTS: { [Name in keyof ChatQueries]: (...args: ChatQueries[Name]) => ChatResult } = {
   unitAmounts: (mixIds) => ({
     columns: ["name", "material", "unit_kg_per_m3", "specific_gravity", "bulk_density_kg_per_l"],
     records: [...mixIds]
       .sort((a, b) => a - b)
       .flatMap((mixId) =>
         recipeOf(mixId).map(({ material }) => [
-          MIXES.get(mixId).name,
+          required(MIXES.get(mixId), `配合 ${mixId}`).name,
           material.name,
           sqlNumber(unitAmountOf(mixId, material.id), 3),
           sqlNumber(material.specific_gravity, 3),
@@ -444,7 +477,7 @@ const CHAT_RESULTS = {
     records: latestPricesOf(DB.material_packages.filter((row) => materialIds.includes(row.material_id)))
       .sort((a, b) => PACKAGE_KEY_COLUMNS.reduce((order, column) => order || sqlCompare(a[column], b[column]), 0))
       .map((row) => [
-        MATERIALS.get(row.material_id).name,
+        required(MATERIALS.get(row.material_id), `材料 ${row.material_id}`).name,
         row.package_type,
         sqlNumber(row.content_amount, 2),
         row.content_unit,
@@ -458,7 +491,7 @@ const CHAT_RESULTS = {
     records: [...mixIds]
       .sort((a, b) => a - b)
       .filter((mixId) => absorbedWaterOf(mixId) !== null)
-      .map((mixId) => [MIXES.get(mixId).name, sqlNumber(absorbedWaterOf(mixId), 1)]),
+      .map((mixId) => [required(MIXES.get(mixId), `配合 ${mixId}`).name, sqlNumber(absorbedWaterOf(mixId), 1)]),
   }),
 
   materials: (materialIds) => ({
@@ -499,7 +532,10 @@ const CHAT_RESULTS = {
   }),
 };
 
-const chatQuery = (name, ...args) => ({ sql: CHAT_SQL[name](...args), ...CHAT_RESULTS[name](...args) });
+const chatQuery = <Name extends keyof ChatQueries>(name: Name, ...args: ChatQueries[Name]) => ({
+  sql: CHAT_SQL[name](...args),
+  ...CHAT_RESULTS[name](...args),
+});
 
 const CHAT_NUMERIC_COLUMNS = new Set([
   "id",
@@ -515,7 +551,7 @@ const CHAT_NUMERIC_COLUMNS = new Set([
 // 先頭 3 行だけ出す（隠れるのが 1 行なら全部）
 const CHAT_PREVIEW_ROWS = 3;
 
-function createResultOf({ title, columns, records }) {
+function createResultOf({ title, columns, records }: { title: string } & ChatResult) {
   const shown = records.length > CHAT_PREVIEW_ROWS + 1 ? records.slice(0, CHAT_PREVIEW_ROWS) : records;
   const hidden = records.length - shown.length;
   const label = `✓ ${records.length} 行（モック${hidden ? `・先頭 ${shown.length} 行を表示` : ""}）`;
@@ -526,7 +562,7 @@ function createResultOf({ title, columns, records }) {
   table.setAttribute("aria-label", `${title}の結果の例`);
   const headRow = createElement("tr");
   const body = createElement("tbody");
-  const alignOf = (index) => (CHAT_NUMERIC_COLUMNS.has(columns[index]) ? "is-number" : "");
+  const alignOf = (index: number) => (CHAT_NUMERIC_COLUMNS.has(columns[index] ?? "") ? "is-number" : "");
   columns.forEach((column, index) => headRow.append(createElement("th", alignOf(index), column)));
   shown.forEach((record) => {
     const row = createElement("tr");
@@ -548,7 +584,9 @@ function createResultOf({ title, columns, records }) {
 }
 
 // 処理を 1 行ずつ出す。途中で会話が作り直されたら false
-async function showProcessing(steps) {
+// 処理 1 件: SQL を実行する処理（結果の表つき）か、計算の処理
+type ProcessingStep = ({ title: string; sql: string; code?: undefined } & ChatResult) | { title: string; code: string; sql?: undefined };
+async function showProcessing(steps: ProcessingStep[]) {
   const session = chatSession;
   chatBusy = true;
   chatRepeat = null;
@@ -597,18 +635,18 @@ async function showProcessing(steps) {
 /* ---------- 入力欄と新しい会話 ---------- */
 
 function updateChatSend() {
-  $("#chat-send").disabled = chatBusy || $("#chat-input").value.trim() === "";
-  document.querySelectorAll(".chat-trail__item, .guide-toggle").forEach((button) => (button.disabled = chatBusy));
+  find<HTMLButtonElement>("#chat-send").disabled = chatBusy || find<HTMLTextAreaElement>("#chat-input").value.trim() === "";
+  document.querySelectorAll<HTMLButtonElement>(".chat-trail__item, .guide-toggle").forEach((button) => (button.disabled = chatBusy));
 }
 
 function resizeChatInput() {
-  const input = $("#chat-input");
+  const input = find<HTMLTextAreaElement>("#chat-input");
   input.style.height = "auto";
   if (input.scrollHeight > 0) input.style.height = `${input.scrollHeight}px`;
 }
 
 // 読み取れない場面では、同じ質問に戻る
-function sendGuidedText(text) {
+function sendGuidedText(text: string) {
   if (answerInSimulation(text)) return;
   if (chatTextHandler) {
     chatTextHandler(text);
@@ -621,7 +659,7 @@ function sendGuidedText(text) {
 }
 
 function sendChatText() {
-  const input = $("#chat-input");
+  const input = find<HTMLTextAreaElement>("#chat-input");
   const text = input.value.trim();
   if (chatBusy || !text) return;
   recordAction("text", text);
@@ -635,7 +673,7 @@ function sendChatText() {
 }
 
 // stay は画面を変えない
-function startNewChat({ stay = false } = {}) {
+function startNewChat({ stay = false }: { stay?: boolean } = {}) {
   leaveHistory();
   chatSession += 1;
   chatBusy = false;
@@ -646,9 +684,9 @@ function startNewChat({ stay = false } = {}) {
   setDeclinedSuggestion(null);
   resetPlan();
   renderMode();
-  $("#chat-log").replaceChildren();
-  $("#chat-panel-slot").replaceChildren();
-  $("#chat-input").value = "";
+  find("#chat-log").replaceChildren();
+  find("#chat-panel-slot").replaceChildren();
+  find<HTMLTextAreaElement>("#chat-input").value = "";
   resizeChatInput();
   updateChatSend();
   if (state.section === "simulate") showChatEntry(!stay);
@@ -658,45 +696,46 @@ function startNewChat({ stay = false } = {}) {
 }
 
 // 会話の途中の切り替えは、履歴に残す
-function switchModeByUser(mode) {
-  const talking = $("#chat-log").children.length && !$("#chat-log .chat-entry");
+function switchModeByUser(mode: ChatMode) {
+  const talking = find("#chat-log").children.length && !document.querySelector("#chat-log .chat-entry");
   if (talking && !chatBusy && !designDone && mode !== chatMode) recordAction("mode", mode);
   setMode(mode);
 }
 
-$("#chat-composer").addEventListener("submit", (event) => {
+find<HTMLFormElement>("#chat-composer").addEventListener("submit", (event) => {
   event.preventDefault();
   sendChatText();
 });
 
-$("#chat-input").addEventListener("input", () => {
+find<HTMLTextAreaElement>("#chat-input").addEventListener("input", () => {
   resizeChatInput();
   updateChatSend();
 });
 
 // Enter で送信、Shift+Enter で改行（変換の確定は除く）
-$("#chat-input").addEventListener("keydown", (event) => {
+find<HTMLTextAreaElement>("#chat-input").addEventListener("keydown", (event) => {
   if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
   event.preventDefault();
   sendChatText();
 });
 
-$("#new-chat").addEventListener("click", () => startNewChat());
+find<HTMLElement>("#new-chat").addEventListener("click", () => startNewChat());
 
-$("#guide-toggle").addEventListener("click", () => switchModeByUser(chatMode === "sim" ? "search" : "sim"));
+find<HTMLElement>("#guide-toggle").addEventListener("click", () => switchModeByUser(chatMode === "sim" ? "search" : "sim"));
 
-$("#guide-start").addEventListener("click", () => {
+find<HTMLElement>("#guide-start").addEventListener("click", () => {
   switchModeByUser("sim");
-  $(".chat-entry__choices button")?.focus({ preventScroll: true });
+  document.querySelector<HTMLElement>(".chat-entry__choices button")?.focus({ preventScroll: true });
 });
 
 renderMode();
 
 // 会話は、画面を切り替えても残る
 function renderSimulate() {
-  if (!$("#chat-log").children.length) showChatEntry(false);
+  if (!find("#chat-log").children.length) showChatEntry(false);
 }
 
+export type { ChatChoice, ChatMode, ChatPart, ChoiceOption, ChoiceSettings, ProcessingStep };
 export {
   chatMode, designDone, chatPending, chatRepeat, chatBusy, chatSession, addChatMessage, revealChat, revealChatEnd,
   createChatButton, askButtons, createOtherOption, createChoicePanel, createPanelOption, showPanel, askChoice,

@@ -2,25 +2,38 @@
 
 /* チャットの回答の部品: 数値の書き方・結論の文・グラフ（強度の伸び方と配合の位置）。値はすべて架空 */
 
-import "./detail.ts"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.js を参照）
+import "./detail.ts"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.ts を参照）
 import { DB } from "./data.ts";
 import {
   CONDUCTIVITY_UNIT, CONDUCTIVITY_TEMPERATURE, CONDUCTIVITY_HEADING, HIT_RADIUS, CURINGS, mixTypeName, curingLabel,
-  RESULTS, unitsOf, airDryMoistureOf, airDryGravityOf, costPerM3Of, createElement, createSvg, fillTable, niceStep,
+  RESULTS, unitsOf, airDryMoistureOf, airDryGravityOf, costPerM3Of, createSvg, fillTable, niceStep,
   nearestIndex, bindChartReader,
-} from "./script.js";
-import { failedTargetsOf } from "./plan.js";
-import { createChatButton, chatConditionLabel } from "./simulate.js";
+} from "./script.ts";
+import { failedTargetsOf } from "./plan.ts";
+import { createChatButton, chatConditionLabel } from "./simulate.ts";
+import { createElement, required } from "./dom.ts";
+import type { Cell, Column, Mix, ReportMix } from "./types.ts";
 
 const REPORT = DB.chat_settings;
-const reportSettingsOf = (typeId) => REPORT.by_type[typeId] ?? REPORT.other_type;
+const REPORT_BY_TYPE: Record<number, { axes: string[] }> = REPORT.by_type;
+const reportSettingsOf = (typeId: number) => REPORT_BY_TYPE[typeId] ?? REPORT.other_type;
 
-const formatFixed = (digits) => (value) =>
+// 回答に出す項目と、その値。cost は材料費
+type ReportKey = "strength" | "conductivity" | "gravity" | "airDryGravity" | "cost";
+type ReportValues = { mix: ReportMix } & Record<ReportKey, number | null>;
+// 目標。強度と熱伝導率だけが目標になる。未回答・条件なしは null
+type ReportTarget = { strength: number | null; conductivity: number | null } & Partial<Record<ReportKey, number | null>>;
+// 結果を出す養生と材齢
+type ReportCondition = { curingId: number; age: number };
+type ReportMetric = { label: string; unit: string; heading?: string; spoken?: string; format: (value: number) => string };
+
+const formatFixed = (digits: number) => (value: number) =>
   value.toLocaleString("ja-JP", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
 // 値の大きさで桁を変える
-const formatBySize = (limit, small, large) => (value) => formatFixed(value < limit ? small : large)(value);
-const REPORT_METRICS = {
+const formatBySize = (limit: number, small: number, large: number) => (value: number) =>
+  formatFixed(value < limit ? small : large)(value);
+const REPORT_METRICS: Record<ReportKey, ReportMetric> = {
   strength: { label: "圧縮強度", unit: "N/mm²", format: formatBySize(10, 2, 1) },
   // label は文の呼び名、heading は列と軸の名前、spoken は値を 1 つ答える文の名前
   conductivity: {
@@ -34,13 +47,18 @@ const REPORT_METRICS = {
   airDryGravity: { label: "気乾比重", unit: "−", format: formatBySize(1, 3, 2) },
   cost: { label: "材料費", unit: "円/m³", format: formatFixed(0) },
 };
-const metricText = (key, value) => (value === null ? "—" : REPORT_METRICS[key].format(value));
-const headingOf = (key) => REPORT_METRICS[key].heading ?? REPORT_METRICS[key].label;
+const REPORT_KEYS = Object.keys(REPORT_METRICS) as ReportKey[];
+// 文字の名前から、回答に出す項目へ（ない名前なら止める）
+const reportKeyOf = (key: string) => required(REPORT_KEYS.find((name) => name === key), `回答の項目「${key}」`);
+const isReportKey = (key: string): key is ReportKey => REPORT_KEYS.some((name) => name === key);
+const metricOf = (key: string) => REPORT_METRICS[reportKeyOf(key)];
+const metricText = (key: string, value: number | null) => (value === null ? "—" : metricOf(key).format(value));
+const headingOf = (key: string) => metricOf(key).heading ?? metricOf(key).label;
 
 /* ---------- 値 ---------- */
 
 // その養生と材齢の測定値（なければ null）
-function reportValuesOf(mix, { curingId, age }) {
+function reportValuesOf(mix: Mix, { curingId, age }: ReportCondition): ReportValues | null {
   const measured = RESULTS.find((result) => result.mix.id === mix.id && result.curing.id === curingId && result.age === age);
   if (!measured) return null;
   return {
@@ -55,19 +73,19 @@ function reportValuesOf(mix, { curingId, age }) {
 }
 
 // かっこの中だけを点の名前にする
-const shortMixName = (mix) => mix.name.match(/（([^（）]+)）$/)?.[1] ?? mix.name;
+const shortMixName = (mix: ReportMix) => mix.name.match(/（([^（）]+)）$/)?.[1] ?? mix.name;
 
 /* ---------- 部品 ---------- */
 
-function createReportSection(title, ...content) {
+function createReportSection(title: string, ...content: Node[]) {
   const section = createElement("section", "report-section");
   section.append(createElement("h3", "report-title", title), ...content);
   return section;
 }
 
-const createNote = (text) => createElement("p", "report-note", text);
+const createNote = (text: string) => createElement("p", "report-note", text);
 
-function createReportTable(label, columns, rows, className = "") {
+function createReportTable(label: string, columns: Column[], rows: Cell[][], className = "") {
   const scroll = createElement("div", "table-scroll");
   const table = createElement("table", `ranking report-table ${className}`.trim());
   table.setAttribute("aria-label", label);
@@ -76,14 +94,14 @@ function createReportTable(label, columns, rows, className = "") {
   return scroll;
 }
 
-function createTableView(label, columns, rows) {
+function createTableView(label: string, columns: Column[], rows: Cell[][]) {
   const details = createElement("details", "table-view");
   details.append(createElement("summary", "", "値を表で見る"), createReportTable(label, columns, rows));
   return details;
 }
 
 // mark は見本の形（CSS の report-key--*）
-function createKeys(items) {
+function createKeys(items: { mark: string; text: string }[]) {
   const list = createElement("ul", "report-keys");
   items.forEach(({ mark, text }) => {
     const item = createElement("li");
@@ -97,27 +115,28 @@ function createKeys(items) {
 
 /* ---------- 結論の文 ---------- */
 
-const targetLabelOf = (key) => (key === "strength" ? "強度" : REPORT_METRICS[key].label);
+const targetLabelOf = (key: string) => (key === "strength" ? "強度" : metricOf(key).label);
 
 // 目標に届かないときの文（届けば空）
-function failedSentenceOf(subject, plan, target) {
+function failedSentenceOf(subject: string, plan: ReportValues, target: ReportTarget) {
   const failed = failedTargetsOf(plan, target);
   if (!failed.length) return "";
   const names = failed.map(({ key }) => targetLabelOf(key)).join("と");
   const details = failed.map(
-    ({ key, sense }) => `${targetLabelOf(key)}は ${metricText(key, plan[key])}（目標 ${target[key].toLocaleString("ja-JP")} ${sense}）`,
+    ({ key, sense }) =>
+      `${targetLabelOf(key)}は ${metricText(key, plan[reportKeyOf(key)])}（目標 ${required(target[reportKeyOf(key)], "目標の値").toLocaleString("ja-JP")} ${sense}）`,
   );
   return `${subject}は、目標の${names}に届きません。${details.join("、")}です。`;
 }
 
 // 結論を太字にする
-function createSummary(headline, detail = "") {
+function createSummary(headline: string, detail = "") {
   const summary = createElement("p", "report-summary");
   summary.append(createElement("strong", "", headline), detail);
   return summary;
 }
 
-const formatSmall = (value) => (value === null ? "—" : value < 1 ? formatFixed(2)(value) : formatFixed(0)(value));
+const formatSmall = (value: number | null) => (value === null ? "—" : value < 1 ? formatFixed(2)(value) : formatFixed(0)(value));
 
 /* ---------- グラフの共通 ---------- */
 
@@ -127,7 +146,8 @@ const REPORT_CHART_HEIGHT = 280;
 const REPORT_MARGIN = { top: 34, right: 24, bottom: 44, left: 48 };
 
 // low〜high を含む目盛り
-function niceScale(low, high) {
+type Scale = { min: number; max: number; ticks: number[]; format: (value: number) => string };
+function niceScale(low: number, high: number): Scale {
   const { step, digits } = niceStep(high - low || Math.abs(high) || 1);
   const first = Math.floor(low / step + 1e-9);
   const last = Math.ceil(high / step - 1e-9);
@@ -135,13 +155,13 @@ function niceScale(low, high) {
   return { min: first * step, max: last * step, ticks, format: formatFixed(digits) };
 }
 
-function createPlot(label, xScale, yScale, xTitle, yTitle) {
+function createPlot(label: string, xScale: Scale, yScale: Scale, xTitle: string, yTitle: string) {
   const width = REPORT_CHART_WIDTH;
   const height = REPORT_CHART_HEIGHT;
   const plotWidth = width - REPORT_MARGIN.left - REPORT_MARGIN.right;
   const plotHeight = height - REPORT_MARGIN.top - REPORT_MARGIN.bottom;
-  const x = (value) => REPORT_MARGIN.left + (plotWidth * (value - xScale.min)) / (xScale.max - xScale.min);
-  const y = (value) => REPORT_MARGIN.top + plotHeight * (1 - (value - yScale.min) / (yScale.max - yScale.min));
+  const x = (value: number) => REPORT_MARGIN.left + (plotWidth * (value - xScale.min)) / (xScale.max - xScale.min);
+  const y = (value: number) => REPORT_MARGIN.top + plotHeight * (1 - (value - yScale.min) / (yScale.max - yScale.min));
   const svg = createSvg("svg", { viewBox: `0 0 ${width} ${height}`, tabindex: 0, role: "img", "aria-label": label });
 
   const grid = createSvg("g");
@@ -163,7 +183,8 @@ function createPlot(label, xScale, yScale, xTitle, yTitle) {
 }
 
 // 吹き出し付きのグラフ。byX は横の位置だけで点を選ぶ
-function withChartTip(svg, points, byX = false) {
+type TipPoint = { cx: number; cy: number; lines: string[] };
+function withChartTip(svg: SVGSVGElement, points: TipPoint[], byX = false) {
   const container = createElement("div", "chart report-chart");
   const tip = createElement("div", "chart-tip");
   tip.hidden = true;
@@ -183,9 +204,9 @@ function withChartTip(svg, points, byX = false) {
         : nearestIndex(points, (point) => Math.hypot(point.cx - px, point.cy - py), HIT_RADIUS);
     },
     show(index) {
-      const point = points[index];
-      cursor.setAttribute("cx", point.cx);
-      cursor.setAttribute("cy", point.cy);
+      const point = required(points[index], "点");
+      cursor.setAttribute("cx", String(point.cx));
+      cursor.setAttribute("cy", String(point.cy));
       cursor.setAttribute("visibility", "visible");
       tip.replaceChildren(...point.lines.map((line) => createElement("span", "", line)));
       tip.hidden = false;
@@ -209,32 +230,35 @@ function withChartTip(svg, points, byX = false) {
 /* ---------- 強度の伸び方 ---------- */
 
 // 材齢 7 日と 28 日の 2 点を通る曲線 S(t) = t / (a + b t)。予測モデルではない
-function strengthCurveOf(early, late) {
+type StrengthPoint = { age: number; value: number };
+function strengthCurveOf(early: StrengthPoint, late: StrengthPoint) {
   const b = (late.age / late.value - early.age / early.value) / (late.age - early.age);
   const a = early.age / early.value - b * early.age;
-  return (age) => age / (a + b * age);
+  return (age: number) => age / (a + b * age);
 }
 
-function strengthPointsOf(mix, curingId) {
-  return RESULTS.filter(
-    (result) => result.mix.id === mix.id && result.curing.id === curingId && result.strength !== null,
-  ).map((result) => ({ age: result.age, value: result.strength }));
+function strengthPointsOf(mix: ReportMix, curingId: number): StrengthPoint[] {
+  return RESULTS.flatMap((result) =>
+    result.mix.id === mix.id && result.curing.id === curingId && result.strength !== null
+      ? [{ age: result.age, value: result.strength }]
+      : [],
+  );
 }
 
 // override は、提案の配合の材齢ごとの強度
-function createStrengthSection(mix, condition, target, override = null) {
+function createStrengthSection(mix: ReportMix, condition: ReportCondition, target: ReportTarget, override: StrengthPoint[] | null = null) {
   const known = override ?? strengthPointsOf(mix, condition.curingId);
-  const curing = curingLabel(CURINGS.get(condition.curingId));
+  const curing = curingLabel(required(CURINGS.get(condition.curingId), `養生 ${condition.curingId}`));
   const title = `強度の伸び方（${curing}）`;
   if (known.length < 2) return createReportSection(title, createNote("曲線を引くには、2 つの材齢の値が必要です。"));
 
-  const predict = strengthCurveOf(known[0], known[known.length - 1]);
+  const predict = strengthCurveOf(required(known[0], "最初の点"), required(known[known.length - 1], "最後の点"));
   const days = Array.from({ length: 28 }, (_, index) => index + 1);
-  const upper = (age) => predict(age) * (1 + REPORT.strength_band);
-  const lower = (age) => predict(age) * (1 - REPORT.strength_band);
+  const upper = (age: number) => predict(age) * (1 + REPORT.strength_band);
+  const lower = (age: number) => predict(age) * (1 - REPORT.strength_band);
   const limit = target.strength;
   const format = REPORT_METRICS.strength.format;
-  const xScale = { min: 0, max: 28, ticks: [1, 3, 7, 14, 21, 28], format: String };
+  const xScale: Scale = { min: 0, max: 28, ticks: [1, 3, 7, 14, 21, 28], format: String };
   const yScale = niceScale(0, Math.max(upper(28), ...known.map((point) => point.value), limit ?? 0));
   const { svg, x, y } = createPlot(
     `${mix.name}の圧縮強度の伸び方。左右の矢印キーで材齢ごとの値を読みます。値は下の表にもあります。`,
@@ -245,7 +269,7 @@ function createStrengthSection(mix, condition, target, override = null) {
   );
 
   const ages = [0, ...days];
-  const line = (of, list) => list.map((age) => `${x(age)},${y(age === 0 ? 0 : of(age))}`);
+  const line = (of: (age: number) => number, list: number[]) => list.map((age) => `${x(age)},${y(age === 0 ? 0 : of(age))}`);
   svg.append(
     createSvg("polygon", { class: "report-band", points: [...line(upper, ages), ...line(lower, [...ages].reverse())].join(" ") }),
     createSvg("polyline", { class: "report-line", points: line(predict, ages).join(" ") }),
@@ -263,16 +287,19 @@ function createStrengthSection(mix, condition, target, override = null) {
     );
   });
 
-  const knownAt = (age) => known.find((point) => point.age === age);
-  const tips = days.map((age) => ({
-    cx: x(age),
-    cy: y(predict(age)),
-    lines: [
-      `材齢 ${age} 日`,
-      ...(knownAt(age) ? [`値 ${format(knownAt(age).value)} N/mm²`] : []),
-      `曲線 ${format(predict(age))}（${format(lower(age))}〜${format(upper(age))}）`,
-    ],
-  }));
+  const knownAt = (age: number) => known.find((point) => point.age === age);
+  const tips = days.map((age) => {
+    const value = knownAt(age);
+    return {
+      cx: x(age),
+      cy: y(predict(age)),
+      lines: [
+        `材齢 ${age} 日`,
+        ...(value ? [`値 ${format(value.value)} N/mm²`] : []),
+        `曲線 ${format(predict(age))}（${format(lower(age))}〜${format(upper(age))}）`,
+      ],
+    };
+  });
 
   const band = `±${Math.round(REPORT.strength_band * 100)}%`;
   return createReportSection(
@@ -293,12 +320,15 @@ function createStrengthSection(mix, condition, target, override = null) {
         { label: "曲線", className: "num" },
         { label: "幅", className: "num" },
       ],
-      [1, 3, 7, 14, 28].map((age) => [
-        String(age),
-        knownAt(age) ? format(knownAt(age).value) : "—",
-        format(predict(age)),
-        `${format(lower(age))}〜${format(upper(age))}`,
-      ]),
+      [1, 3, 7, 14, 28].map((age) => {
+        const value = knownAt(age);
+        return [
+          String(age),
+          value ? format(value.value) : "—",
+          format(predict(age)),
+          `${format(lower(age))}〜${format(upper(age))}`,
+        ];
+      }),
     ),
   );
 }
@@ -306,7 +336,9 @@ function createStrengthSection(mix, condition, target, override = null) {
 /* ---------- 配合の位置 ---------- */
 
 // パレート: 横の値がより低く、強度もより高い配合がほかにない点
-const frontOf = (points, key) =>
+// 横の値と強度の両方がある点
+type Shown<Key extends ReportKey> = ReportValues & Record<Key | "strength", number>;
+const frontOf = <Key extends ReportKey>(points: Shown<Key>[], key: Key) =>
   points
     .filter(
       (point) =>
@@ -321,26 +353,30 @@ const frontOf = (points, key) =>
     .sort((a, b) => a[key] - b[key]);
 
 // 文字が占める範囲の目安
-function textBoxOf(x, baseline, text, anchor = "start") {
+type Anchor = "start" | "middle" | "end";
+type Box = { left: number; right: number; top: number; bottom: number };
+function textBoxOf(x: number, baseline: number, text: string, anchor: Anchor = "start"): Box {
   const width = [...text].reduce((sum, letter) => sum + (letter.charCodeAt(0) < 128 ? 7 : 12), 0);
   const left = x - width * { start: 0, middle: 0.5, end: 1 }[anchor];
   return { left, right: left + width, top: baseline - 12, bottom: baseline + 4 };
 }
 
-const boxesOverlap = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-const boxCoversDot = (box, { cx, cy, r }) => cx + r > box.left && cx - r < box.right && cy + r > box.top && cy - r < box.bottom;
+const boxesOverlap = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+const boxCoversDot = (box: Box, { cx, cy, r }: { cx: number; cy: number; r: number }) => cx + r > box.left && cx - r < box.right && cy + r > box.top && cy - r < box.bottom;
 
 // 点の名前は、ほかの名前・点・目盛りに重ならない最初の候補に置く（選んだ配合は上を先に試す）
-function placePointLabels(marks, taken, plotBottom) {
+type Mark = { point: ReportValues; chosen: boolean; cx: number; cy: number; r: number; text: string };
+type LabelPlace = { attributes: { x: number; y: number; "text-anchor": Anchor }; box: Box };
+function placePointLabels(marks: Mark[], taken: Box[], plotBottom: number) {
   const placed = [...taken];
-  const labels = new Map();
+  const labels = new Map<Mark, LabelPlace["attributes"]>();
   [...marks]
-    .sort((a, b) => a.chosen - b.chosen || a.cx - b.cx)
+    .sort((a, b) => Number(a.chosen) - Number(b.chosen) || a.cx - b.cx)
     .forEach((mark) => {
       const offsets = mark.chosen ? [-11, 18, -25, 32, -39] : [18, -11, 32, -25, -39];
       // 左右に加え、近い上下は真上・真下も試す
-      const candidates = offsets.flatMap((offset) => {
-        const sides = [["start", 10, offset], ["end", -10, offset]];
+      const candidates = offsets.flatMap((offset): LabelPlace[] => {
+        const sides: [Anchor, number, number][] = [["start", 10, offset], ["end", -10, offset]];
         if (offset === -11) sides.push(["middle", 0, -14]);
         if (offset === 18) sides.push(["middle", 0, 22]);
         return sides.map(([anchor, dx, dy]) => {
@@ -350,13 +386,13 @@ function placePointLabels(marks, taken, plotBottom) {
         });
       });
       // 左は目盛りとのすき間まで使う
-      const inside = ({ box }) =>
+      const inside = ({ box }: LabelPlace) =>
         box.left >= REPORT_MARGIN.left - 6 && box.right <= REPORT_CHART_WIDTH && box.top >= 0 && box.bottom <= plotBottom + 4;
-      const clear = ({ box }) => !placed.some((other) => boxesOverlap(box, other));
+      const clear = ({ box }: LabelPlace) => !placed.some((other) => boxesOverlap(box, other));
       const chosenPlace =
         candidates.find((item) => inside(item) && clear(item) && !marks.some((other) => boxCoversDot(item.box, other))) ??
         candidates.find((item) => inside(item) && clear(item)) ??
-        candidates[0];
+        required(candidates[0], "名前の置き場");
       placed.push(chosenPlace.box);
       labels.set(mark, chosenPlace.attributes);
     });
@@ -365,8 +401,8 @@ function placePointLabels(marks, taken, plotBottom) {
 
 const CHOSEN_NOTE = "選んだ配合";
 
-function createPositionChart(points, selected, key, target) {
-  const shown = points.filter((point) => point[key] !== null && point.strength !== null);
+function createPositionChart<Key extends ReportKey>(points: ReportValues[], selected: ReportMix, key: Key, target: ReportTarget) {
+  const shown = points.filter((point): point is Shown<Key> => point[key] !== null && point.strength !== null);
   const { unit } = REPORT_METRICS[key];
   const label = headingOf(key);
   // 材料費と比重は目標にできない
@@ -396,11 +432,11 @@ function createPositionChart(points, selected, key, target) {
   const front = frontOf(shown, key);
   // 階段の形
   const steps = front.flatMap((point, index) =>
-    index === 0 ? [`${x(point[key])},${y(point.strength)}`] : [`${x(point[key])},${y(front[index - 1].strength)}`, `${x(point[key])},${y(point.strength)}`],
+    index === 0 ? [`${x(point[key])},${y(point.strength)}`] : [`${x(point[key])},${y(required(front[index - 1], "前の点").strength)}`, `${x(point[key])},${y(point.strength)}`],
   );
   svg.append(createSvg("polyline", { class: "report-front", points: steps.join(" ") }));
 
-  const marks = shown.map((point) => {
+  const marks: Mark[] = shown.map((point) => {
     const chosen = point.mix.id === selected.id;
     return {
       point,
@@ -415,8 +451,8 @@ function createPositionChart(points, selected, key, target) {
   const labels = placePointLabels(marks, area, y(yScale.min));
 
   // 選んだ配合は最後（上）に描く
-  [...marks].sort((a, b) => a.chosen - b.chosen).forEach((mark) => {
-    const { point, chosen, cx, cy, r, text } = mark;
+  [...marks].sort((a, b) => Number(a.chosen) - Number(b.chosen)).forEach((mark) => {
+    const { chosen, cx, cy, r, text } = mark;
     svg.append(createSvg("circle", { class: chosen ? "report-dot is-selected" : "report-dot", cx, cy, r }));
     svg.append(createSvg("text", { class: chosen ? "point-label" : "", ...labels.get(mark) }, text));
   });
@@ -436,23 +472,22 @@ function createPositionChart(points, selected, key, target) {
 }
 
 // proposed は提案の配合の点
-function createPositionSection(mix, condition, target, proposed = null) {
+function createPositionSection(mix: ReportMix, condition: ReportCondition, target: ReportTarget, proposed: ReportValues | null = null) {
   const points = [
     ...DB.mixes
       .filter((item) => item.mix_type_id === mix.mix_type_id)
-      .map((item) => reportValuesOf(item, condition))
-      .filter(Boolean),
+      .flatMap((item) => reportValuesOf(item, condition) ?? []),
     ...(proposed ? [proposed] : []),
   ];
   const holder = createElement("div");
-  const axes = reportSettingsOf(mix.mix_type_id).axes;
+  const axes = reportSettingsOf(mix.mix_type_id).axes.filter(isReportKey);
   const choices = createElement("div", "report-axes");
   choices.setAttribute("role", "group");
   choices.setAttribute("aria-label", "横軸");
   choices.append(createElement("span", "report-axes__label", "横軸"));
-  const draw = (key) => {
+  const draw = (key: ReportKey) => {
     holder.replaceChildren(createPositionChart(points, mix, key, target));
-    choices.querySelectorAll("button").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.key === key)));
+    choices.querySelectorAll<HTMLElement>("button").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.key === key)));
   };
   axes.forEach((key) => {
     const button = createChatButton(REPORT_METRICS[key].label, "chip report-axis", () => draw(key));
@@ -461,7 +496,7 @@ function createPositionSection(mix, condition, target, proposed = null) {
   });
   // 目標の範囲は、目標があるときだけ
   const legend = createElement("div");
-  const drawLegend = (key) => {
+  const drawLegend = (key: ReportKey) => {
     const hasArea = target.strength !== null || (target[key] ?? null) !== null;
     legend.replaceChildren(
       createKeys([
@@ -472,15 +507,17 @@ function createPositionSection(mix, condition, target, proposed = null) {
       ]),
     );
   };
-  const drawAll = (key) => {
+  const drawAll = (key: ReportKey) => {
     draw(key);
     drawLegend(key);
   };
-  choices.querySelectorAll("button").forEach((button) => button.addEventListener("click", () => drawLegend(button.dataset.key)));
-  drawAll(axes[0]);
+  choices.querySelectorAll<HTMLElement>("button").forEach((button) =>
+    button.addEventListener("click", () => drawLegend(reportKeyOf(required(button.dataset.key, "横軸の名前")))),
+  );
+  drawAll(required(axes[0], "横軸"));
 
   // 表は全部の値を出す
-  const columns = ["strength", "conductivity", "cost", "gravity"];
+  const columns: ReportKey[] = ["strength", "conductivity", "cost", "gravity"];
   return createReportSection(
     `同じ種類の中の位置（${mixTypeName(mix)}・${chatConditionLabel(condition)}）`,
     // 横軸が 1 つなら切り替えを出さない
@@ -506,9 +543,9 @@ function createPositionSection(mix, condition, target, proposed = null) {
 /* ---------- 前の結果との差 ---------- */
 
 // 表の桁で丸めてから引く
-function differenceCells(from, to, format) {
+function differenceCells(from: number | null, to: number | null, format: (value: number) => string) {
   if (from === null || to === null) return "—";
-  const rounded = (value) => Number(format(value).replaceAll(",", ""));
+  const rounded = (value: number) => Number(format(value).replaceAll(",", ""));
   const diff = rounded(to) - rounded(from);
   if (Math.abs(diff) < 1e-9) return "±0";
   // 1% 未満は割合を出さない
@@ -517,6 +554,7 @@ function differenceCells(from, to, format) {
   return `${diff > 0 ? "+" : "−"}${format(Math.abs(diff))}${percent}`;
 }
 
+export type { ReportCondition, ReportKey, ReportTarget, ReportValues };
 export {
   REPORT, formatFixed, REPORT_METRICS, metricText, headingOf, reportValuesOf, shortMixName, createReportSection,
   createNote, createReportTable, failedSentenceOf, createSummary, formatSmall, createStrengthSection,

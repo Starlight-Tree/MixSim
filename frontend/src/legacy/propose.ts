@@ -1,78 +1,90 @@
 "use strict";
 
-/* ガイドモードの流れ（モック）: 分野 → 性能 → 候補 → 作る量 → 結果。計算は plan.js */
+/* ガイドモードの流れ（モック）: 分野 → 性能 → 候補 → 作る量 → 結果。計算は plan.ts */
 
-import "./plan.js"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.js を参照）
+import "./plan.ts"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.ts を参照）
 import { DB } from "./data.ts";
 import {
   CONDUCTIVITY_UNIT, CONDUCTIVITY_TEMPERATURE, CONDUCTIVITY_HEADING, materialLabel, typeNameOf, shortTypeNameOf,
-  recipeOf, formatYen, $, statusLine, createElement, isCement, isLightweight, amountUnitOf, amountFromKg,
+  recipeOf, formatYen, statusLine, isCement, isLightweight, amountUnitOf, amountFromKg,
   formatAmount, lightKindOf, LIGHT_SYMBOLS, volumeRatioOf, formatLightToCement,
-} from "./script.js";
+} from "./script.ts";
 import {
   REPORT, formatFixed, REPORT_METRICS, metricText, reportValuesOf, shortMixName, createReportSection, createNote,
   createReportTable, failedSentenceOf, createSummary, formatSmall, createStrengthSection, createPositionSection,
   differenceCells,
-} from "./report.js";
+} from "./report.ts";
 import {
   PLAN, PLAN_EPSILON, PLAN_TARGETS, emptyDesign, targetOf, parseRequest, mergeFound, quantityM3, plainNumber,
-  quantityText, volumeText, batchTotalOf, planAnchors, planRangeText, absorbedWaterOf, registeredPlan, planAt,
+  quantityText, volumeText, batchTotalOf, planAnchors, planEnds, planRangeText, absorbedWaterOf, registeredPlan, planAt,
   pickFrom, pickOf, planKeyOf, planOfPick, allPlansOf, meetsAllTargets, failedTargetsOf, feasibleOf, orderOf,
   INSULATING_MAX, isInsulating, meritOf, bestOf, listPoolOf, representativesOf, rankedOf, relaxationsOf,
-} from "./plan.js";
-import { offerNewDesign } from "./ask.js";
-import { recordAction, syncHistory } from "./history.js";
+} from "./plan.ts";
+import type { Design, Found, Plan } from "./plan.ts";
+import { offerNewDesign } from "./ask.ts";
+import { recordAction, syncHistory } from "./history.ts";
 import {
   chatMode, designDone, chatPending, chatRepeat, chatBusy, addChatMessage, revealChat, revealChatEnd,
   createChatButton, askButtons, createOtherOption, createChoicePanel, createPanelOption, showPanel, askChoice,
   chatConditionLabel, chatMaterialsOf, addChatDivider, setMode, completeDesign, chatQuery, showProcessing,
   setChatPending, setChatRepeat, setChatTextHandler,
-} from "./simulate.js";
+} from "./simulate.ts";
+import type { ChatChoice, ChatPart, ChoiceOption, ChoiceSettings, ProcessingStep } from "./simulate.ts";
+import { compact, createElement, find, required } from "./dom.ts";
+import type { Material } from "./types.ts";
+import type { ReportKey } from "./report.ts";
 
-// 形は plan.js の emptyDesign
-let design = emptyDesign();
-// 直前の結果 { plan, design }（変わる点の比較用）
-let designLast = null;
+// 結果: 選んだ配合と、そのときの設計（変わる点の比較用に残す）
+type ProposalResult = { plan: Plan; design: Design };
+type Order = ReturnType<typeof orderOf>;
+type Purchase = NonNullable<Order["rows"][number]["purchase"]>;
+type Field = (typeof REPORT.fields)[number];
+
+// 形は plan.ts の emptyDesign
+let design: Design = emptyDesign();
+// 直前の結果（変わる点の比較用）
+let designLast: ProposalResult | null = null;
 // 直前の候補と、出し終えた配合
-let candidateShown = [];
-let candidateSeen = new Set();
+let candidateShown: Plan[] = [];
+let candidateSeen = new Set<string>();
 // 選べる候補の検索（選んだ後は null）
-let candidateKey = null;
+let candidateKey: string | null = null;
 // 処理の表示を出し終えたもの（同じ処理は出し直さない）
-let searchedKey = null;
-let computedKey = null;
-let calculatedKey = null;
+let searchedKey: string | null = null;
+let computedKey: string | null = null;
+let calculatedKey: string | null = null;
 
-const planParagraph = (text) => createElement("p", "", text);
-const typeIdsOf = (plans) => [...new Set(plans.map((plan) => plan.mix.mix_type_id))].sort((a, b) => a - b);
-const planNameOf = (plan) => (plan.interpolated ? `提案の配合（${plan.label}）` : plan.mix.name);
+const planParagraph = (text: string) => createElement("p", "", text);
+const typeIdsOf = (plans: Plan[]) => [...new Set(plans.map((plan) => plan.mix.mix_type_id))].sort((a, b) => a - b);
+const planNameOf = (plan: Plan) => (plan.interpolated ? `提案の配合（${plan.label}）` : plan.mix.name);
 // 2 配合の間の配合の主材料は、元の配合と同じ
-const planMaterialsOf = (plan) => chatMaterialsOf(plan.interpolated ? planAnchors()[0].mix : plan.mix);
+const planMaterialsOf = (plan: Plan) =>
+  chatMaterialsOf(plan.interpolated ? required(planAnchors()[0], "提案の配合の下端").mix : plan.mix);
 
-const formatAmountBySize = (value) => formatFixed(value >= 100 ? 0 : value >= 1 ? 1 : 2)(value);
-function planAmountOf(material, kg, unitMixId) {
+const formatAmountBySize = (value: number) => formatFixed(value >= 100 ? 0 : value >= 1 ? 1 : 2)(value);
+function planAmountOf(material: Material, kg: number, unitMixId: number) {
   const unit = amountUnitOf(material, unitMixId);
   return { value: amountFromKg(kg, material, unit), unit };
 }
-const planAmountText = (material, kg, unitMixId) => {
+const planAmountText = (material: Material, kg: number, unitMixId: number) => {
   const { value, unit } = planAmountOf(material, kg, unitMixId);
   return `${formatAmountBySize(value)} ${unit}`;
 };
-const yenText = (value) => formatYen(Math.round(value));
+const yenText = (value: number | null) => formatYen(Math.round(Number(value)));
 
 /* ---------- まとめの文 ---------- */
 
 // 材料名は短くする（パーライトが 2 種類なら区別する）
-function summaryNameOf(material, rows) {
+function summaryNameOf(material: Material, rows: { material: Material }[]) {
   if (isCement(material)) return "セメント";
-  const isPerlite = (item) => item.name.endsWith("パーライト");
+  const isPerlite = (item: Material) => item.name.endsWith("パーライト");
   return isPerlite(material) && rows.filter((row) => isPerlite(row.material)).length === 1 ? "パーライト" : materialLabel(material);
 }
 
-const usedCostSentenceOf = (order) => `使う分の材料費は約 ${yenText(order.usedYen)} 円です。`;
+const usedCostSentenceOf = (order: Order) => `使う分の材料費は約 ${yenText(order.usedYen)} 円です。`;
 
 // 先頭の文は何をどれだけ練るか。目標に届かなければ続け、費用は聞かれたときだけ
-function resultSentencesOf(result, order, total) {
+function resultSentencesOf(result: ProposalResult, order: Order, total: number): [string, string] {
   const { plan } = result;
   const { mixer, wantsCost } = result.design;
   const subject = /[0-9A-Za-z]$/.test(plan.label) ? `${plan.label} ` : plan.label;
@@ -87,43 +99,49 @@ function resultSentencesOf(result, order, total) {
 const GUIDE_CONDITION_TEXT = "水中養生・4週";
 
 // 前提条件は、回答を出した時点の内容
-function createLabelRow(label, ...content) {
+function createLabelRow(label: string, ...content: Node[]) {
   const row = createElement("div", "report-axes");
   row.append(createElement("span", "report-axes__label", label), ...content);
   return row;
 }
 
-const createPremiseRow = (items) =>
+const createPremiseRow = (items: string[]) =>
   createLabelRow("前提条件", createElement("span", "report-premise-line", items.join("／")));
 
-function candidatePremiseOf(design) {
+function candidatePremiseOf(design: Design) {
   const { conductivity, strength } = targetOf(design);
-  const targets = [
+  const targets = compact([
     conductivity !== null && `熱伝導率 ${conductivity} ${CONDUCTIVITY_UNIT} 以下`,
     strength !== null && `4週強度 ${strength} N/mm² 以上`,
-  ].filter(Boolean);
+  ]);
   return [...(targets.length ? targets : ["目標は指定なし"]), "水中養生"];
 }
 
-function resultPremiseOf({ design }) {
-  const { quantity, spare } = design;
+function resultPremiseOf({ design }: ProposalResult) {
+  const { spare } = design;
+  const quantity = required(design.quantity, "作る量");
   const need =
-    quantity.method === "volume" ? quantityText(quantity) : `${quantityText(quantity)}（${volumeText(quantityM3(quantity))}）`;
+    quantity.method === "volume" ? quantityText(quantity) : `${quantityText(quantity)}（${volumeText(Number(quantityM3(quantity)))}）`;
   const { conductivity, strength } = targetOf(design);
-  const targets = [conductivity !== null && `熱伝導率 ${conductivity} 以下`, strength !== null && `4週強度 ${strength} 以上`].filter(Boolean);
+  const targets = compact([conductivity !== null && `熱伝導率 ${conductivity} 以下`, strength !== null && `4週強度 ${strength} 以上`]);
   return [`${need} ＋ 割増 ${spare}%`, ...(targets.length ? targets : ["目標は指定なし"])];
 }
 
-const batchCountOf = (total, mixer) => Math.max(1, Math.ceil((total * 1000) / mixer - PLAN_EPSILON));
+const batchCountOf = (total: number, mixer: number) => Math.max(1, Math.ceil((total * 1000) / mixer - PLAN_EPSILON));
 
 /* ---------- 結果の回答 ---------- */
 
-function createChangeSection(previous, current) {
+function createChangeSection(previous: ProposalResult, current: ProposalResult) {
   const totals = [previous, current].map((result) => batchTotalOf(result.design));
-  const orders = [previous, current].map((result, index) => orderOf(result.plan, totals[index]));
-  const row = (label, values, format) => [label, ...values.map(format), differenceCells(values[0], values[1], format)];
+  const orders = [previous, current].map((result, index) => orderOf(result.plan, required(totals[index], "練る量")));
+  const row = (label: string, values: (number | null)[], format: (value: number) => string) => [
+    label,
+    ...values.map((value) => format(required(value, "値"))),
+    differenceCells(values[0] ?? null, values[1] ?? null, format),
+  ];
   // 量と金額は差だけを出す（割合は出さない）
-  const plainRow = (label, values, format) => row(label, values, format).map((cell) => cell.replace(/（[+−]\d+%）$/, ""));
+  const plainRow = (label: string, values: number[], format: (value: number) => string) =>
+    row(label, values, format).map((cell) => cell.replace(/（[+−]\d+%）$/, ""));
   const same = previous.plan.label === current.plan.label;
   return createReportSection(
     "変わる点",
@@ -148,8 +166,8 @@ function createChangeSection(previous, current) {
 }
 
 // 軽量骨材がなければ light は null
-function planFactsOf(plan) {
-  const sumRatio = (matches) => plan.ratios.reduce((sum, item) => sum + (matches(item.material) ? item.ratio : 0), 0);
+function planFactsOf(plan: Plan) {
+  const sumRatio = (matches: (material: Material) => boolean) => plan.ratios.reduce((sum, item) => sum + (matches(item.material) ? item.ratio : 0), 0);
   const first = plan.ratios.find((item) => isLightweight(item.material));
   return {
     light: first
@@ -163,11 +181,11 @@ function planFactsOf(plan) {
   };
 }
 
-const packAmountText = ({ pack, count }) =>
+const packAmountText = ({ pack, count }: Purchase) =>
   `${plainNumber(pack.content_amount)} ${pack.content_unit} ${pack.package_type} × ${count.toLocaleString("ja-JP")}`;
 
 // 使う材料と量。水は吸水分を足した「量る水」
-function createWeighSection(result, order, total) {
+function createWeighSection(result: ProposalResult, order: Order, total: number) {
   const { plan } = result;
   const batches = batchCountOf(total, result.design.mixer);
   const { absorbed } = plan;
@@ -175,7 +193,7 @@ function createWeighSection(result, order, total) {
   const rows = order.rows.map(({ material, kg, purchase }) => {
     const isWater = material.category === "水";
     const weighed = isWater ? kg + (absorbed ?? 0) * total : kg;
-    const amount = (value) => planAmountText(material, value, plan.unitMixId);
+    const amount = (value: number) => planAmountText(material, value, plan.unitMixId);
     let name = materialLabel(material);
     if (isWater) name = absorbed === null ? "水（有効水量）" : "水（量る量）";
     return [name, ...(split ? [amount(weighed / batches)] : []), amount(weighed), purchase ? packAmountText(purchase) : "—"];
@@ -188,7 +206,7 @@ function createWeighSection(result, order, total) {
   const notes = [
     lightNames && `${lightNames}はかさ容積です。`,
     absorbed === null && "水は有効水量です（骨材が吸う水は足していません）。",
-    absorbed > 0 && `水は、乾いた${lightNames}が吸う分を含みます。`,
+    (absorbed ?? 0) > 0 && `水は、乾いた${lightNames}が吸う分を含みます。`,
     absorbed === 0 && lightNames && `${lightNames}が吸う水は足しません。`,
     absorbed === 0 && hasSand && "砂と砕石は、表乾（表面が乾き、中が水で満ちた状態）の質量です。",
   ];
@@ -211,7 +229,7 @@ function createWeighSection(result, order, total) {
   );
 }
 
-function createPropertyRow(result) {
+function createPropertyRow(result: ProposalResult) {
   const { plan } = result;
   const target = targetOf(result.design);
   const values = [
@@ -227,16 +245,17 @@ function createPropertyRow(result) {
   return row;
 }
 
-function createOrderCostSection(result, order, total) {
+function createOrderCostSection(result: ProposalResult, order: Order, total: number) {
   const { plan } = result;
   const unpriced = order.rows.filter((row) => !row.purchase).map((row) => materialLabel(row.material));
   // 半分も使わない材料は、注記する
-  const leftovers = order.rows
-    .filter((row) => row.purchase && row.purchase.usedYen < row.purchase.yen / 2)
-    .map(
-      (row) =>
-        `${materialLabel(row.material)}の${row.purchase.pack.package_type}（${yenText(row.purchase.pack.price_yen)} 円）は、今回使うのが ${planAmountText(row.material, row.kg, plan.unitMixId)} です。`,
-    );
+  const leftovers = order.rows.flatMap((row) =>
+    row.purchase && row.purchase.usedYen < row.purchase.yen / 2
+      ? [
+          `${materialLabel(row.material)}の${row.purchase.pack.package_type}（${yenText(row.purchase.pack.price_yen)} 円）は、今回使うのが ${planAmountText(row.material, row.kg, plan.unitMixId)} です。`,
+        ]
+      : [],
+  );
 
   return createReportSection(
     `金額（${volumeText(total)}）`,
@@ -264,14 +283,15 @@ function createOrderCostSection(result, order, total) {
   );
 }
 
-function createPlanRecipeSection(plan) {
+function createPlanRecipeSection(plan: Plan) {
   const { light, waterCement, air } = planFactsOf(plan);
   const facts = createElement("dl", "report-facts");
-  [
-    ...(light ? [[`${light.symbol}:C比（かさ容積）`, light.ratio]] : []),
+  const pairs: [string, string][] = [
+    ...(light ? [[`${light.symbol}:C比（かさ容積）`, light.ratio] as [string, string]] : []),
     ["水セメント比（有効水量）", waterCement],
     [light ? "目標空気量（気泡とすき間の合計）" : "目標空気量", air],
-  ].forEach(([term, value]) => {
+  ];
+  pairs.forEach(([term, value]) => {
     const pair = createElement("div");
     pair.append(createElement("dt", "", term), createElement("dd", "", value));
     facts.append(pair);
@@ -297,7 +317,7 @@ function createPlanRecipeSection(plan) {
 }
 
 // 根拠は、2 配合の間の配合にだけ出す
-function createBasisSection(result) {
+function createBasisSection(result: ProposalResult) {
   const { plan } = result;
   if (!plan.interpolated) return null;
   const [low, high] = planAnchors().map((anchor) => registeredPlan(anchor.mix, result.design.condition));
@@ -322,21 +342,21 @@ function createBasisSection(result) {
 }
 
 // 提案の配合の、7 日と 28 日の強度
-function planStrengthOf(plan, curingId) {
+function planStrengthOf(plan: Plan, curingId: number) {
   if (!plan.interpolated) return null;
-  return [7, 28].map((age) => ({ age, value: planAt(plan.ratio, { curingId, age }).strength }));
+  return [7, 28].map((age) => ({ age, value: Number(required(planAt(plan.ratio, { curingId, age }), `提案の配合の ${age} 日`).strength) }));
 }
 
-function createMoreSection(sections) {
+function createMoreSection(sections: (Node | null | false | undefined)[]) {
   const details = createElement("details", "report-more");
   const body = createElement("div", "report");
-  body.append(...sections.filter(Boolean));
+  body.append(...compact(sections));
   details.append(createElement("summary", "", "詳しく見る（金額・1 m³ の配合・強度の図・ほかの配合との比較）"), body);
   return details;
 }
 
 // 主役は、使う材料と量
-function createProposal(result, previous) {
+function createProposal(result: ProposalResult, previous: ProposalResult | null) {
   const { plan } = result;
   const total = batchTotalOf(result.design);
   const order = orderOf(plan, total);
@@ -363,23 +383,24 @@ function createProposal(result, previous) {
 /* ---------- 候補 ---------- */
 
 // merit の列は、一番良い値を太字にする
-const CANDIDATE_COLUMNS = [
+type CandidateColumn = { key: ReportKey; label: string; unit: string; merit?: string };
+const CANDIDATE_COLUMNS: CandidateColumn[] = [
   { key: "airDryGravity", label: "気乾比重", unit: "−" },
   { key: "strength", label: "4週強度", unit: "N/mm²", merit: "strength" },
   { key: "conductivity", label: CONDUCTIVITY_HEADING, unit: CONDUCTIVITY_UNIT, merit: "insulation" },
   { key: "cost", label: "材料費", unit: "円/m³", merit: "cost" },
 ];
-const candidateTextOf = (plan, key) => (key === "cost" ? yenText(plan.cost) : metricText(key, plan[key]));
+const candidateTextOf = (plan: Plan, key: ReportKey) => (key === "cost" ? yenText(plan.cost) : metricText(key, plan[key]));
 
 // 表の桁で同じ値はどれも一番（1 件なら太字なし）
-const bestTextsOf = (list) =>
+const bestTextsOf = (list: Plan[]): Record<string, string> =>
   list.length < 2
     ? {}
     : Object.fromEntries(
-        CANDIDATE_COLUMNS.filter(({ merit }) => merit).map(({ key, merit }) => [key, candidateTextOf(bestOf(list, meritOf(merit)), key)]),
+        CANDIDATE_COLUMNS.flatMap(({ key, merit }) => (merit ? [[key, candidateTextOf(bestOf(list, meritOf(merit)), key)] as const] : [])),
       );
 
-const CANDIDATE_ORDERS = {
+const CANDIDATE_ORDERS: Record<string, string> = {
   cost: "材料費の安い順",
   insulation: "熱伝導率の低い順",
   strength: "強度の高い順",
@@ -388,7 +409,7 @@ const CANDIDATE_ORDERS = {
 const searchKeyOf = () => JSON.stringify([targetOf(design), design.typeId, design.condition]);
 
 // keep と同じ検索の候補は、選べるまま残す
-const closeCandidates = (keep = null) => {
+const closeCandidates = (keep: string | null = null) => {
   if (candidateKey !== keep) candidateKey = null;
 };
 
@@ -414,9 +435,10 @@ function createCandidateHeader() {
   return header;
 }
 
-// 候補の表の 1 行（選ぶのは入力欄の上のパネル）
-function createCandidate(plan, best, withType) {
-  const row = createElement("div", "candidate");
+// 候補の表の 1 行（選ぶのは入力欄の上のパネル）。plan は、その行の配合
+type CandidateRow = HTMLElement & { plan?: Plan };
+function createCandidate(plan: Plan, best: Record<string, string>, withType: boolean) {
+  const row: CandidateRow = createElement("div", "candidate");
   row.setAttribute("role", "row");
   row.dataset.search = searchKeyOf();
   row.dataset.plan = planKeyOf(plan);
@@ -439,27 +461,27 @@ function createCandidate(plan, best, withType) {
 }
 
 // 選んだ行に印を付ける
-function markChosenCandidate(plan) {
+function markChosenCandidate(plan: Plan) {
   if (candidateKey === null) return;
   const key = planKeyOf(plan);
-  [...document.querySelectorAll("#chat-log .candidate")].filter((row) => row.dataset.plan === key).pop()?.classList.add("is-chosen");
+  [...document.querySelectorAll<HTMLElement>("#chat-log .candidate")].filter((row) => row.dataset.plan === key).pop()?.classList.add("is-chosen");
 }
 
 // 今の条件で出した表にある候補なら選ぶ（履歴の作り直し用）
-function chooseListedCandidate(key) {
-  const row = [...document.querySelectorAll("#chat-log .candidate")]
+function chooseListedCandidate(key: string) {
+  const row = [...document.querySelectorAll<CandidateRow>("#chat-log .candidate")]
     .filter((item) => item.dataset.plan === key && item.dataset.search === candidateKey)
     .pop();
-  if (!row) return false;
+  if (!row || !row.plan) return false;
   choosePlan(row.plan);
   return true;
 }
 
 const FOLLOW_UP_HINT = "「もっと安く」「5 m³ にして」「熱伝導率 0.095 以下」のように書いてください。";
 
-const namedCandidate = (text) => candidateShown.find((plan) => planNameOf(plan) === text || plan.label === text);
+const namedCandidate = (text: string) => candidateShown.find((plan) => planNameOf(plan) === text || plan.label === text);
 
-function openCandidatePanel(followUps) {
+function openCandidatePanel(followUps: ChatPart) {
   const options = candidateShown.map((plan) => {
     const button = createPanelOption(plan.label, null, () => choosePlan(plan));
     button.dataset.plan = planKeyOf(plan);
@@ -471,26 +493,26 @@ function openCandidatePanel(followUps) {
     handleFollowUpText(text);
     return true;
   });
-  const panel = createChoicePanel("どの配合の結果を見ますか？", [...options, other]);
+  const panel: ChatPart = createChoicePanel("どの配合の結果を見ますか？", [...options, other]);
   panel.followUps = followUps;
   setChatPending(panel);
   showPanel(panel);
 }
 
 // 先頭の案内は 1 文
-function candidateHeadlineOf(list, feasible, mode) {
+function candidateHeadlineOf(list: Plan[], feasible: Plan[], mode: string) {
   if (mode === "more") return "ほかの候補です。";
   if (CANDIDATE_ORDERS[mode]) return `${CANDIDATE_ORDERS[mode]}に ${list.length} 件を並べました。`;
   const types = typeIdsOf(feasible);
-  let names = typeNameOf(types[0]);
+  let names = typeNameOf(required(types[0], "候補の種類"));
   if (types.length === 2) names = types.map(typeNameOf).join("と");
   if (types.length > 2) names = `${types.map(shortTypeNameOf).join("・")}のコンクリート`;
   return `${names}の候補は ${list.length} 件です。`;
 }
 
-function offerCandidateFollowUps(message, feasible) {
-  const follow = (label, onChoose) => ({ label, className: "chat-follow", onChoose });
-  const choices = [];
+function offerCandidateFollowUps(message: Element, feasible: Plan[]) {
+  const follow = (label: string, onChoose: () => void): ChatChoice => ({ label, className: "chat-follow", onChoose });
+  const choices: ChatChoice[] = [];
   if (feasible.length > 1) {
     if (feasible.some(isInsulating)) choices.push(follow("もっと断熱", () => showCandidates({ mode: "insulation" })));
     choices.push(
@@ -515,7 +537,7 @@ function offerCandidateFollowUps(message, feasible) {
 }
 
 // mode は default・insulation・cost・strength・more
-function showCandidates({ mode = "default" } = {}) {
+function showCandidates({ mode = "default" }: { mode?: string } = {}) {
   dismissPending();
   closeCandidates(searchKeyOf());
   renderTrail();
@@ -524,7 +546,7 @@ function showCandidates({ mode = "default" } = {}) {
     showRelaxations();
     return;
   }
-  let list;
+  let list: Plan[];
   if (mode === "more") {
     list = listPoolOf(feasible)
       .filter((plan) => !candidateSeen.has(planKeyOf(plan)))
@@ -554,14 +576,14 @@ function showCandidates({ mode = "default" } = {}) {
   );
   const answer = createElement("div", "candidate-answer");
   answer.append(
-    ...[
+    ...compact([
       createSummary(candidateHeadlineOf(list, feasible, mode)),
       createPremiseRow(candidatePremiseOf(design)),
       rows,
-      without.length &&
+      without.length > 0 &&
         createNote(`4週の値がない配合（${without.map(shortMixName).join("、")}）は、候補にありません。`),
       createNote(`熱伝導率は絶乾、平均温度 ${CONDUCTIVITY_TEMPERATURE}℃ の値です。材料費は税抜です。`),
-    ].filter(Boolean),
+    ]),
   );
   const message = addChatMessage("bot", answer);
   offerCandidateFollowUps(message, feasible);
@@ -569,7 +591,7 @@ function showCandidates({ mode = "default" } = {}) {
   statusLine.textContent = `候補を ${list.length} 件表示しました。`;
 }
 
-function choosePlan(plan) {
+function choosePlan(plan: Plan) {
   if (chatBusy) return;
   recordAction("candidate", planKeyOf(plan));
   setMode("sim", { resume: false });
@@ -583,10 +605,10 @@ function choosePlan(plan) {
 
 /* ---------- 画面に出す処理（SQL は実行しない） ---------- */
 
-const materialIdsOf = (mixIds) =>
+const materialIdsOf = (mixIds: number[]) =>
   [...new Set(mixIds.flatMap((id) => recipeOf(id).map((item) => item.material.id)))].sort((a, b) => a - b);
 
-function amountStepsOf(mixIds, title) {
+function amountStepsOf(mixIds: number[], title: string): [ProcessingStep, ProcessingStep] {
   const materialIds = materialIdsOf(mixIds);
   return [
     { title, ...chatQuery("unitAmounts", mixIds) },
@@ -594,39 +616,42 @@ function amountStepsOf(mixIds, title) {
   ];
 }
 
-function resultStepsOf(mixIds) {
+function resultStepsOf(mixIds: number[]) {
   const [amounts, packages] = amountStepsOf(mixIds, "選んだ配合の単位量を調べる");
   return [amounts, { title: "練混ぜの記録から吸水分を調べる", ...chatQuery("absorbedWater", mixIds) }, packages];
 }
 
 // 式を計算し直すと表の量になる桁（有効数字 5 桁）
-const calcNumber = (value) => value.toLocaleString("ja-JP", { maximumSignificantDigits: 5 });
-const calcVolume = (m3) => `${calcNumber(m3)} m³`;
+const calcNumber = (value: number) => value.toLocaleString("ja-JP", { maximumSignificantDigits: 5 });
+const calcVolume = (m3: number) => `${calcNumber(m3)} m³`;
 
 // 式は「名前<タブ>式」
-function calcStepOf({ plan, design }) {
-  const { quantity, spare, mixer } = design;
+function calcStepOf({ plan, design }: ProposalResult): ProcessingStep {
+  const { spare, mixer } = design;
+  const quantity = required(design.quantity, "作る量");
+  const volume = required(quantityM3(quantity), "作る量（m³）");
   const total = batchTotalOf(design);
   const batches = batchCountOf(total, mixer);
   const times = calcNumber(total);
-  const lines = [];
+  const lines: [string, string][] = [];
   if (quantity.method === "area") {
-    lines.push(["作る量", `${plainNumber(quantity.area)} m² × ${plainNumber(quantity.thickness / 1000)} m = ${calcVolume(quantityM3(quantity))}`]);
+    lines.push(["作る量", `${plainNumber(Number(quantity.area))} m² × ${plainNumber(Number(quantity.thickness) / 1000)} m = ${calcVolume(volume)}`]);
   }
   if (quantity.method === "specimens") {
-    lines.push(["作る量", `${quantityText(quantity)} = ${calcVolume(quantityM3(quantity))}`]);
+    lines.push(["作る量", `${quantityText(quantity)} = ${calcVolume(volume)}`]);
   }
-  lines.push(["練る量", `${calcVolume(quantityM3(quantity))} × ${calcNumber(1 + spare / 100)}（割増 ${spare}%） = ${calcVolume(total)}`]);
+  lines.push(["練る量", `${calcVolume(volume)} × ${calcNumber(1 + spare / 100)}（割増 ${spare}%） = ${calcVolume(total)}`]);
   const exact = Math.abs((total * 1000) / mixer - batches) < PLAN_EPSILON;
   lines.push(["回数", `${(total * 1000).toLocaleString("ja-JP", { maximumFractionDigits: 1 })} L ÷ ${mixer} L → ${batches} 回${exact ? "" : "（切り上げ）"}`]);
 
   if (plan.interpolated) {
-    const [low, high] = planAnchors();
-    const [from, to] = [low, high].map((anchor) => absorbedWaterOf(anchor.mix.id));
+    const [low, high] = planEnds();
+    const from = absorbedWaterOf(low.mix.id);
+    const to = absorbedWaterOf(high.mix.id);
     lines.push(["1 m³ の量", `${shortMixName(low.mix)} と ${shortMixName(high.mix)} の比率を直線で結び、空気量と比重から求める`]);
     if (plan.absorbed !== null) {
       const share = (plan.ratio - low.ratio) / (high.ratio - low.ratio);
-      lines.push(["吸水分", `${calcNumber(from)} + (${calcNumber(to)} − ${calcNumber(from)}) × ${calcNumber(share)} = ${calcNumber(plan.absorbed)} kg/m³`]);
+      lines.push(["吸水分", `${calcNumber(Number(from))} + (${calcNumber(Number(to))} − ${calcNumber(Number(from))}) × ${calcNumber(share)} = ${calcNumber(plan.absorbed)} kg/m³`]);
     }
   }
 
@@ -639,9 +664,9 @@ function calcStepOf({ plan, design }) {
     let name = summaryNameOf(material, rows);
     if (isLightweight(material) && lightKindOf(material) === "ビーズ") name = "ビーズ";
     let formula = `${calcNumber(kg)} kg/m³ × ${times}`;
-    if (isWater && plan.absorbed > 0) formula = `(有効 ${calcNumber(kg)} + 吸水 ${calcNumber(plan.absorbed)}) kg/m³ × ${times}`;
-    if (unit === "L") formula += ` ÷ ${calcNumber(material.bulk_density_kg_per_l)} kg/L`;
-    if (unit === "ml") formula += ` ÷ 比重 ${calcNumber(material.specific_gravity)} × 1,000`;
+    if (isWater && (plan.absorbed ?? 0) > 0) formula = `(有効 ${calcNumber(kg)} + 吸水 ${calcNumber(Number(plan.absorbed))}) kg/m³ × ${times}`;
+    if (unit === "L") formula += ` ÷ ${calcNumber(Number(material.bulk_density_kg_per_l))} kg/L`;
+    if (unit === "ml") formula += ` ÷ 比重 ${calcNumber(Number(material.specific_gravity))} × 1,000`;
     lines.push([name, `${formula} = ${result}${isWater && plan.absorbed === null ? "（有効水量）" : ""}`]);
   });
   if (batches > 1) lines.push(["1 回の量", `全量 ÷ ${batches}`]);
@@ -650,10 +675,10 @@ function calcStepOf({ plan, design }) {
 
 const anchorIds = () => PLAN.anchors.map((anchor) => anchor.mix_id);
 // 2 配合の間の配合は、元の 2 配合から
-const sourceIdsOf = (plans) =>
+const sourceIdsOf = (plans: Plan[]) =>
   [...new Set(plans.flatMap((plan) => (plan.interpolated ? anchorIds() : [plan.mix.id])))].sort((a, b) => a - b);
 
-function candidateStepsOf() {
+function candidateStepsOf(): ProcessingStep[] {
   const plans = listPoolOf(feasibleOf(design));
   return [
     { title: "4週の測定結果を調べる", ...chatQuery("candidates", design.condition, design.typeId) },
@@ -661,7 +686,7 @@ function candidateStepsOf() {
   ];
 }
 
-async function searchCandidates(options) {
+async function searchCandidates(options?: { mode?: string }) {
   dismissPending();
   closeCandidates(searchKeyOf());
   const key = searchKeyOf();
@@ -674,8 +699,8 @@ async function searchCandidates(options) {
 
 /* ---------- 結果 ---------- */
 
-function offerResultFollowUps(message) {
-  const follow = (label, step) => ({ label, className: "chat-follow", onChoose: () => reask(step) });
+function offerResultFollowUps(message: Element) {
+  const follow = (label: string, step: string): ChatChoice => ({ label, className: "chat-follow", onChoose: () => reask(step) });
   askButtons(
     message,
     [
@@ -696,12 +721,12 @@ function offerResultFollowUps(message) {
 }
 
 // 配合・量・条件が変わったときだけ、変わる点を出す
-const resultFactsOf = (result) => JSON.stringify([planKeyOf(result.plan), batchTotalOf(result.design), result.design.condition]);
+const resultFactsOf = (result: ProposalResult) => JSON.stringify([planKeyOf(result.plan), batchTotalOf(result.design), result.design.condition]);
 
-async function showResult(plan) {
+async function showResult(plan: Plan) {
   dismissPending();
   closeCandidates();
-  const result = { plan, design: structuredClone(design) };
+  const result: ProposalResult = { plan, design: structuredClone(design) };
   // 配合が同じならデータは調べ直さず、計算だけ出し直す
   const dataKey = JSON.stringify([design.pick, design.condition]);
   const calcKey = JSON.stringify([dataKey, design.quantity, design.spare, design.mixer]);
@@ -715,8 +740,9 @@ async function showResult(plan) {
     calculatedKey = calcKey;
   }
   // 種類が違う配合は比べない
-  const comparable = designLast && designLast.plan.mix.mix_type_id === plan.mix.mix_type_id;
-  const previous = comparable && resultFactsOf(designLast) !== resultFactsOf(result) ? designLast : null;
+  const last = designLast;
+  const comparable = last !== null && last.plan.mix.mix_type_id === plan.mix.mix_type_id;
+  const previous = last && comparable && resultFactsOf(last) !== resultFactsOf(result) ? last : null;
   designLast = result;
   const message = addChatMessage("bot", createProposal(result, previous));
   offerResultFollowUps(message);
@@ -727,13 +753,13 @@ async function showResult(plan) {
 
 /* ---------- 質問 ---------- */
 
-const QUANTITY_CHOICES = [
+const QUANTITY_CHOICES: { label: string; sub?: string }[] = [
   { label: "供試体 φ100×200 を 6 本", sub: "試し練り" },
   { label: "1 m³" },
   { label: "30 m² を厚さ 100 mm", sub: "壁・床" },
 ];
 
-const STEP_HINTS = {
+const STEP_HINTS: Record<string, string> = {
   insulation: "「0.095」のように熱伝導率の数値を書くか、選んでください。",
   strength: "「1.2」のように圧縮強度の数値を書くか、選んでください。",
   quantity: "「5 m³」「20 m² を厚さ 50 mm」「供試体 6 本」のように書いてください。面積は、厚さも要ります。",
@@ -742,24 +768,25 @@ const STEP_HINTS = {
 };
 
 // 上限は表示の桁で切り捨てる
-const floorStrength = (value) => Math.floor(value * 100 + 1e-6) / 100;
-const strengthLimitOf = (plans) => metricText("strength", floorStrength(Math.max(...plans.map((plan) => plan.strength))));
-const conductivityWithin = (plans, limit) => plans.filter((plan) => limit === null || plan.conductivity <= limit + PLAN_EPSILON);
+const floorStrength = (value: number) => Math.floor(value * 100 + 1e-6) / 100;
+const strengthLimitOf = (plans: Plan[]) => metricText("strength", floorStrength(Math.max(...plans.map((plan) => Number(plan.strength)))));
+const conductivityWithin = (plans: Plan[], limit: number | null | undefined) =>
+  plans.filter((plan) => limit === null || Number(plan.conductivity) <= Number(limit) + PLAN_EPSILON);
 
 // 数値だけなら、聞いている項目の値
-function readStepText(text, step) {
+function readStepText(text: string, step: string | null): Found {
   const bare = text.normalize("NFKC").match(/^\s*(\d+(?:\.\d+)?)\s*(?:W\/mK|N\/mm2|%|L)?\s*(?:以下|以上)?\s*$/i);
   if (bare) {
     const value = Number(bare[1]);
     if (step === "insulation") return value > 0 ? { target: { conductivity: value } } : {};
     if (step === "strength") return value > 0 ? { target: { strength: value } } : {};
-    if (step === "spare" || step === "mixer") return { [step]: value };
+    if (step === "spare" || step === "mixer") return step === "spare" ? { spare: value } : { mixer: value };
   }
   return parseRequest(text);
 }
 
 // 読み取れたら続きの関数、読み取れなければ null
-function stepTextAnswer(text, step) {
+function stepTextAnswer(text: string, step: string | null) {
   const found = readStepText(text, step);
   if (!Object.keys(found).length || (found.mixer !== undefined && !(found.mixer > 0))) return null;
   // 量がそろわない書き方は受け付けない
@@ -767,16 +794,16 @@ function stepTextAnswer(text, step) {
   return () => applyFound(found);
 }
 
-const stepSettings = (step, other, note = null) => ({
+const stepSettings = (step: string, other: string, note: string | null = null): ChoiceSettings => ({
   after: () => (note ? [createElement("p", "chat-question-note", note)] : []),
   onText: (text) => stepTextAnswer(text, step),
   other,
   hint: STEP_HINTS[step],
 });
 
-const fieldNamed = (name) => REPORT.fields.find((field) => field.name === name);
+const fieldNamed = (name: string) => REPORT.fields.find((field) => field.name === name);
 
-function chooseField(field) {
+function chooseField(field: Field) {
   if (!field.ready) {
     resetPlan();
     const name = field.name === "その他" ? "ほかの分野" : field.name;
@@ -789,7 +816,7 @@ function chooseField(field) {
 }
 
 function askField() {
-  askChoice(
+  askChoice<Field>(
     "どの分野の配合ですか？",
     REPORT.fields.map((field) => ({ label: field.name, sub: field.ready ? null : "準備中", value: field })),
     chooseField,
@@ -806,7 +833,7 @@ function askField() {
 function askInsulation() {
   closeCandidates();
   const all = allPlansOf(design.condition, design.typeId);
-  const options = PLAN.choices.insulation.map(({ label, conductivity }) => {
+  const options: ChoiceOption<Found>[] = PLAN.choices.insulation.map(({ label, conductivity }) => {
     const within = conductivityWithin(all, conductivity);
     const range = conductivity === null ? "熱伝導率は条件にしない" : `熱伝導率 ${conductivity} ${CONDUCTIVITY_UNIT} 以下`;
     const limit = within.length ? `圧縮強度は ${strengthLimitOf(within)} まで` : "合う配合がありません";
@@ -828,15 +855,15 @@ function askStrength() {
   }
   const levels = PLAN.choices.insulation;
   const level =
-    levels.find((item) => (limit === null ? item.conductivity === null : item.conductivity !== null && limit <= item.conductivity)) ??
-    levels[levels.length - 1];
-  const high = Math.max(...within.map((plan) => plan.strength));
+    levels.find((item) => (limit === null ? item.conductivity === null : item.conductivity !== null && Number(limit) <= item.conductivity)) ??
+    required(levels[levels.length - 1], "断熱の選択肢");
+  const high = Math.max(...within.map((plan) => Number(plan.strength)));
   let values = level.strength.filter((value) => value <= high + PLAN_EPSILON);
   if (!values.length) values = [floorStrength(high)];
-  const options = [
+  const options: ChoiceOption<Found>[] = [
     ...values.map((value) => ({
       label: `${value} N/mm² 以上`,
-      sub: `合う種類: ${typeIdsOf(within.filter((plan) => plan.strength >= value - PLAN_EPSILON))
+      sub: `合う種類: ${typeIdsOf(within.filter((plan) => Number(plan.strength) >= value - PLAN_EPSILON))
         .map(shortTypeNameOf)
         .join("・")}`,
       value: { target: { strength: value } },
@@ -853,8 +880,10 @@ function askStrength() {
 }
 
 function askQuantity() {
-  const { area, thickness } = design.quantity?.method === "area" ? design.quantity : {};
-  let note = null;
+  const areaQuantity = design.quantity?.method === "area" ? design.quantity : null;
+  const area = areaQuantity?.area;
+  const thickness = areaQuantity?.thickness;
+  let note: string | null = null;
   if (area && !thickness) note = `面積は ${plainNumber(area)} m² と読み取りました。厚さも書いてください（例: 厚さ 100 mm）。`;
   if (thickness && !area) note = `厚さは ${plainNumber(thickness)} mm と読み取りました。面積も書いてください（例: 30 m²）。`;
   askChoice(
@@ -866,11 +895,11 @@ function askQuantity() {
 }
 
 // 割増とミキサーは、結果の後に直す
-function askAmount(step) {
+function askAmount(step: "spare" | "mixer") {
   const spare = step === "spare";
   askChoice(
     spare ? "割増は何 % にしますか？" : "ミキサーは、1 回に何 L 練りますか？",
-    PLAN.choices[step].map((value) => ({ label: spare ? `${value}%` : `${value} L`, value: { [step]: value } })),
+    PLAN.choices[step].map((value) => ({ label: spare ? `${value}%` : `${value} L`, value: spare ? { spare: value } : { mixer: value } })),
     applyFound,
     stepSettings(step, spare ? "数値（%）" : "数値（L）"),
   );
@@ -881,7 +910,7 @@ function showRelaxations() {
   closeCandidates();
   const target = targetOf(design);
   const all = allPlansOf(design.condition, design.typeId);
-  const options = relaxationsOf(all, target).map(({ key, value }) => {
+  const options: ChoiceOption<Found | null>[] = relaxationsOf(all, target).map(({ key, value }) => {
     // 断熱の範囲を超えてゆるめるのは、断熱不要と同じ
     const noInsulation = key === "conductivity" && value > INSULATING_MAX;
     const relaxed = { ...target, [key]: noInsulation ? null : value };
@@ -920,7 +949,7 @@ function resetPlan() {
 }
 
 // もう一度切り替えると、この案内は消える
-function showResumeNote(text, offer) {
+function showResumeNote(text: string, offer: (message: Element) => void) {
   const message = addChatMessage("bot", planParagraph(text));
   message.classList.add("chat-resume");
   offer(message);
@@ -976,22 +1005,22 @@ function advance() {
 }
 
 // 答えを重ね、影響する後の項目だけ選び直す
-function applyFound(found) {
+function applyFound(found: Found) {
   if (found.otherField) {
     // 完了した設計は残し、別の分野は新しい会話で
     if (designDone) offerNewDesign({ text: found.otherField, found: { otherField: found.otherField } });
-    else chooseField(fieldNamed(found.otherField));
+    else chooseField(required(fieldNamed(found.otherField), `分野「${found.otherField}」`));
     return;
   }
   const before = design.pick && planOfPick(design.pick, design.condition);
   const pick = pickFrom(found);
   design = mergeFound(design, found);
-  design.field ??= REPORT.fields[0].name;
+  design.field ??= required(REPORT.fields[0], "分野").name;
   const { curingId, age } = REPORT.default_condition;
   if ((found.curingId ?? curingId) !== curingId || (found.age ?? age) !== age) {
     addChatMessage("bot", planParagraph(`ガイドモードは、${GUIDE_CONDITION_TEXT}の値で比べます。`));
   }
-  if (pick?.missing) addChatMessage("bot", planParagraph(`${pick.missing} は登録がありません。`));
+  if (pick && "missing" in pick) addChatMessage("bot", planParagraph(`${pick.missing} は登録がありません。`));
   else if (pick) design.pick = pick;
 
   // 断熱性だけを直して合う配合がなくなったら、強度を聞き直す
@@ -1014,7 +1043,7 @@ function applyFound(found) {
 }
 
 // 優先や「ほかの候補」だけなら、候補を出し直す
-function showRanked(found) {
+function showRanked(found: Found) {
   design.pick = null;
   design.target = targetOf(design);
   if (found.priority === "cost") design.wantsCost = true;
@@ -1023,13 +1052,13 @@ function showRanked(found) {
 }
 
 // 分野を選ぶ前の一文。書いていない性能は条件にしない
-function startRequest(found) {
+function startRequest(found: Found) {
   resetPlan();
   if (found.otherField) {
-    chooseField(fieldNamed(found.otherField));
+    chooseField(required(fieldNamed(found.otherField), `分野「${found.otherField}」`));
     return;
   }
-  design.field = REPORT.fields[0].name;
+  design.field = required(REPORT.fields[0], "分野").name;
   if (found.target) design.target = { conductivity: null, strength: null };
   if (found.priority && !found.target && !pickFrom(found)) {
     design = mergeFound(design, found);
@@ -1039,7 +1068,7 @@ function startRequest(found) {
   applyFound(found);
 }
 
-function handleFollowUpText(text) {
+function handleFollowUpText(text: string) {
   const repeat = chatRepeat;
   dismissPending();
   addChatMessage("user", text);
@@ -1064,7 +1093,7 @@ function handleFollowUpText(text) {
 
 /* ---------- 決めた内容（入力欄の上） ---------- */
 
-const STEP_NAMES = {
+const STEP_NAMES: Record<string, string> = {
   field: "分野",
   type: "種類の指定",
   insulation: "断熱性",
@@ -1075,7 +1104,7 @@ const STEP_NAMES = {
 
 function trailItemsOf() {
   const { field, typeId, target, pick, quantity, condition } = design;
-  const items = [];
+  const items: [string, string][] = [];
   if (field) items.push(["field", field]);
   if (typeId !== null) items.push(["type", `${typeNameOf(typeId)}を指定`]);
   if (target.conductivity !== undefined) {
@@ -1091,7 +1120,7 @@ function trailItemsOf() {
 }
 
 function renderTrail() {
-  const trail = $("#chat-trail");
+  const trail = find<HTMLElement>("#chat-trail");
   const items = trailItemsOf();
   trail.hidden = (chatMode !== "sim" && !designDone) || !items.length;
   trail.replaceChildren(
@@ -1108,7 +1137,7 @@ function renderTrail() {
   syncHistory();
 }
 
-function reask(step) {
+function reask(step: string) {
   // 分野を変えるのは、別の設計
   if (step === "field" && designDone) {
     offerNewDesign();
@@ -1128,10 +1157,10 @@ function reask(step) {
     if (design.target.conductivity === undefined) design.target.conductivity = null;
     askStrength();
   } else if (step === "quantity") askQuantity();
-  else askAmount(step);
+  else askAmount(step === "spare" ? "spare" : "mixer");
 }
 
-function redo(step) {
+function redo(step: string) {
   if (chatBusy) return;
   recordAction("redo", step);
   dismissPending();
@@ -1146,7 +1175,7 @@ function askFix() {
   });
   askChoice(
     "どこを直しますか？",
-    items.map(([step, current]) => ({ value: step, label: STEP_NAMES[step], sub: `今は ${current}` })),
+    items.map(([step, current]) => ({ value: step, label: required(STEP_NAMES[step], `直す項目「${step}」`), sub: `今は ${current}` })),
     reask,
     { onText: (text) => stepTextAnswer(text, null), hint: "直す項目を選んでください。" },
   );

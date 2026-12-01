@@ -370,6 +370,10 @@ SOFTWARE.
                 <div data-view="relation" hidden>
                   <div className="controls controls--lead">
                     <div className="period" role="group" aria-label="種類" data-choices="propertyType" />
+                    {" "}
+                    <div className="period" role="group" aria-label="養生" data-choices="curing" />
+                    {" "}
+                    <div className="period" role="group" aria-label="材齢" data-choices="age" />
                   </div>
                   {" "}
                   <ul className="legend" id="legend" aria-label="点の色と配合" />
@@ -380,6 +384,8 @@ SOFTWARE.
                     </div>
                     {" "}
                     <div className="chart" id="chart-strength" />
+                    {" "}
+                    <p className="note table-note" id="chart-strength-fit" hidden />
                   </div>
                   {" "}
                   <div className="panel">
@@ -388,6 +394,8 @@ SOFTWARE.
                     </div>
                     {" "}
                     <div className="chart" id="chart-conductivity" />
+                    {" "}
+                    <p className="note table-note" id="chart-conductivity-fit" hidden />
                   </div>
                   {" "}
                   <div className="panel">

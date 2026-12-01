@@ -10,6 +10,8 @@ import { openDetail, closeDetail } from "./detail.ts";
 import { metricText, shortMixName } from "./report.ts";
 import { renderSimulate } from "./simulate.ts";
 import { childElements, createElement, find, required } from "./dom.ts";
+import { clipFitToRange, fitEquation, fitValueAt, linearFit } from "./fit.ts";
+import type { LinearFit } from "./fit.ts";
 import type {
   Cell, Column, Company, Curing, Material, MaterialPackage, Measure, MeasureKey, Mix, MixType, Property, RecipeItem,
   Result, ScreenState, SpecItem, Specimen, TestMethod,
@@ -29,7 +31,7 @@ const LEADS: Record<string, { heading: string; text: string }> = {
   },
   relation: {
     heading: "比重と、強度・熱伝導率の関係",
-    text: "点は、配合・養生・材齢の組み合わせごとの値です。熱伝導率が小さい（下にある）ほど、断熱性能は高くなります。",
+    text: "点は、選んだ養生・材齢での配合ごとの値です。熱伝導率が小さい（下にある）ほど、断熱性能は高くなります。",
   },
 };
 
@@ -515,6 +517,10 @@ const resultsOfType = () =>
     (a, b) => mixOrderOf(a.mix) - mixOrderOf(b.mix) || a.curing.id - b.curing.id || a.age - b.age,
   );
 
+// 選んだ養生・材齢の結果（配合ごとに 1 つ）
+const resultsOfCondition = () =>
+  resultsOfType().filter((result) => String(result.curing.id) === state.curing && String(result.age) === state.age);
+
 /* ---------- 配合マスタ ---------- */
 
 function createMixCell(mix: Mix) {
@@ -798,7 +804,7 @@ function renderCompare() {
   renderChoices("propertyType", typeOptions());
   renderChoices("curing", curingOptions());
   renderChoices("age", ageOptions());
-  const rows = resultsOfType().filter((result) => String(result.curing.id) === state.curing && String(result.age) === state.age);
+  const rows = resultsOfCondition();
   const curing = required(CURINGS.get(Number(state.curing)), `養生 ${state.curing}`);
   find("#compare-title").textContent = `${curing.name}・材齢 ${state.age} 日`;
 
@@ -915,10 +921,17 @@ type Scatter = {
   xTitle: string;
   xSpec: ScatterAxis;
   ySpec: ScatterAxis & { fromZero: boolean };
+  // 近似直線（fit.ts）。点の x の範囲の内側だけに引く
+  fit?: LinearFit | null;
 };
-function drawScatter(container: HTMLElement, { points, ariaLabel, xTitle, xSpec, ySpec }: Scatter) {
+function drawScatter(container: HTMLElement, { points, ariaLabel, xTitle, xSpec, ySpec, fit }: Scatter) {
   const width = container.clientWidth;
   if (width === 0) return;
+  // 点がなければ描かない（軸が決まらない）
+  if (!points.length) {
+    container.replaceChildren();
+    return;
+  }
 
   // 一番上の点の名前が切れない余白
   const margin = { top: 24, right: 40, bottom: 40, left: 40 };
@@ -954,6 +967,20 @@ function drawScatter(container: HTMLElement, { points, ariaLabel, xTitle, xSpec,
     svg.append(createSvg("text", { x: x(tick), y: margin.top + plotHeight + 18, "text-anchor": "middle" }, tick.toFixed(xSpec.digits)));
   });
   svg.append(createSvg("text", { x: margin.left + plotWidth / 2, y: CHART_HEIGHT - 4, "text-anchor": "middle" }, xTitle));
+
+  // 線は点の下。縦軸の範囲を出る部分は切る
+  const fitted = fit ? clipFitToRange(fit, yAxis.min, yAxis.max) : null;
+  if (fit && fitted) {
+    svg.append(
+      createSvg("line", {
+        class: "fit-line",
+        x1: x(fitted.x1),
+        x2: x(fitted.x2),
+        y1: y(fitValueAt(fit, fitted.x1)),
+        y2: y(fitValueAt(fit, fitted.x2)),
+      }),
+    );
+  }
 
   const dots = points.map((point) => {
     const dot = createSvg("circle", { class: "dot", cx: x(point.x), cy: y(point.y), r: 5 });
@@ -1011,10 +1038,15 @@ function drawScatter(container: HTMLElement, { points, ariaLabel, xTitle, xSpec,
   container.replaceChildren(svg, tip);
 }
 
+// 近似直線の説明の 1 行（式・データ数・決定係数・x の範囲）
+const fitTextOf = (fit: LinearFit, label: string) =>
+  `近似直線 ${fitEquation(fit)}（x は比重、y は${label}）。データ数 n = ${fit.n}、R² = ${fit.r2.toFixed(2)}、` +
+  `x の範囲 ${formatValue(fit.xMin, "gravity")}〜${formatValue(fit.xMax, "gravity")}。`;
+
 function renderChart(config: ChartConfig) {
   const measure = measureOf(config.measure);
   // 描く結果は、比重と縦軸の値が両方ある行だけ
-  const data = resultsOfType()
+  const data = resultsOfCondition()
     .flatMap((result) => {
       const gravity = result.gravity;
       const value = result[config.measure];
@@ -1023,6 +1055,11 @@ function renderChart(config: ChartConfig) {
     .sort((a, b) => a.gravity - b.gravity);
   // 値が小さいときは目盛りを細かくする
   const fine = config.fine && Math.max(...data.map((item) => item.value)) <= config.fine.below ? config.fine : config;
+  // 近似直線は、点が 3 つ以上あるときだけ。ないときは説明の行も出さない
+  const fit = linearFit(data.map(({ gravity, value }) => ({ x: gravity, y: value })));
+  const fitNote = find<HTMLElement>(`#${config.id}-fit`);
+  fitNote.textContent = fit ? fitTextOf(fit, measure.label) : "";
+  fitNote.hidden = !fit;
   drawScatter(find(`#${config.id}`), {
     points: data.map(({ result, gravity, value }) => ({
       x: gravity,
@@ -1032,16 +1069,19 @@ function renderChart(config: ChartConfig) {
       label: shortMixName(result.mix),
       lines: describePoint(result),
     })),
-    ariaLabel: `比重と${measure.label}の散布図。左右の矢印キーで点を順に読みます。値は下の表にもあります。`,
+    ariaLabel: `比重と${measure.label}の散布図。${fit ? "近似直線を引いています。" : ""}左右の矢印キーで点を順に読みます。値は下の表にもあります。`,
     xTitle: "比重（水=1）",
     xSpec: { step: X_STEP, digits: 1 },
     ySpec: { step: fine.step, fromZero: config.fromZero, digits: fine.tickDigits },
+    fit,
   });
 }
 
 function renderRelation() {
   renderChoices("propertyType", typeOptions());
-  const results = resultsOfType();
+  renderChoices("curing", curingOptions());
+  renderChoices("age", ageOptions());
+  const results = resultsOfCondition();
   find("#legend").replaceChildren(
     ...DB.mixes
       .filter((mix) => results.some((result) => result.mix.id === mix.id))

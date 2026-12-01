@@ -8,8 +8,6 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func sp(s string) *string { return &s }
-
 func derefOr(p *string, none string) string {
 	if p == nil {
 		return none

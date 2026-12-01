@@ -11,10 +11,9 @@ const insulationText = (key, value) => {
   if (value === null) return "—";
   return digits === null ? value : value.toFixed(digits);
 };
-// separator は名前と単位の間
-const insulationLabel = (key, separator = "") => {
+const insulationLabel = (key) => {
   const { label, unit } = INSULATION.properties[key];
-  return unit === null ? label : `${label}${separator}（${unit}）`;
+  return unit === null ? label : `${label}（${unit}）`;
 };
 // 比較とグラフの熱伝導率には、測定の平均温度を添える
 const insulationTitle = (typeId, key) => {

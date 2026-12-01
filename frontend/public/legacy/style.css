@@ -239,7 +239,6 @@ button {
 .menu-item:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .menu-item:disabled { cursor: default; opacity: 0.6; }
 .menu-note { margin: 0; padding: 0.35rem 0.75rem; color: var(--muted); font-size: 12.8px; }
-.menu-note[hidden] { display: none; }
 
 /* ===== ログインの画面（/login。中央のカードと、その下の戻るリンク。TownScan と同じ形） ===== */
 .auth-main { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; min-height: 100dvh; padding: 24px 16px; }
@@ -1874,8 +1873,6 @@ button.chat-option:hover { background: var(--tag-bg); }
   padding: 0 8px 8px;
 }
 
-.chat-panel__body[hidden] { display: none; }
-
 /* 丸を塗るのは、マウスを乗せた行だけ */
 .chat-panel__body:has(.chat-option:hover) .chat-option:not(:hover)::before {
   border-color: var(--muted);
@@ -1895,14 +1892,9 @@ button.chat-option:hover { background: var(--tag-bg); }
   color: var(--on-primary);
 }
 
-.chip--primary:hover:not(:disabled) {
+.chip--primary:hover {
   border-color: var(--primary-dark);
   background: var(--primary-dark);
-}
-
-.chip:disabled {
-  cursor: default;
-  opacity: 0.45;
 }
 
 /* 処理の表示 */
@@ -2348,8 +2340,6 @@ button.chat-option:hover { background: var(--tag-bg); }
   list-style: none;
   font-size: 12.5px;
 }
-
-.chat-trail[hidden] { display: none; }
 
 .chat-trail li {
   display: flex;

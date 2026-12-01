@@ -302,8 +302,6 @@ function createCostSection(mix) {
       select.addEventListener("change", () => {
         state.packageChoice[material.id] = Number(select.value);
         update();
-        // 後ろの画面の材料費も更新する
-        RENDERERS[viewOf(currentTab())]();
       });
       label.append(createElement("span", "", `${materialLabel(material)}の荷姿`), select);
       return label;

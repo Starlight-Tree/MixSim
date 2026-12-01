@@ -91,8 +91,6 @@ func migrationFiles() ([]migration, error) {
 	return found, nil
 }
 
-type appliedMigration struct{ name, checksum string }
-
 type migrationPlan struct {
 	pending  []migration
 	problems []string
@@ -101,23 +99,23 @@ type migrationPlan struct {
 
 func planMigrations(ctx context.Context, conn *pgx.Conn) (migrationPlan, error) {
 	var p migrationPlan
-	applied := map[string]appliedMigration{}
+	applied := map[string]string{} // 番号 → 記録したチェックサム
 	var reg *string
 	if err := conn.QueryRow(ctx, "SELECT to_regclass('public.schema_migrations')::text").Scan(&reg); err != nil {
 		return p, err
 	}
 	if reg != nil {
-		rows, err := conn.Query(ctx, "SELECT version, name, checksum FROM schema_migrations")
+		rows, err := conn.Query(ctx, "SELECT version, checksum FROM schema_migrations")
 		if err != nil {
 			return p, err
 		}
 		for rows.Next() {
-			var v, n, c string
-			if err := rows.Scan(&v, &n, &c); err != nil {
+			var v, c string
+			if err := rows.Scan(&v, &c); err != nil {
 				rows.Close()
 				return p, err
 			}
-			applied[v] = appliedMigration{n, c}
+			applied[v] = c
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
@@ -134,7 +132,7 @@ func planMigrations(ctx context.Context, conn *pgx.Conn) (migrationPlan, error) 
 		if migrationForbidden.MatchString(sqlLineComment.ReplaceAllString(string(f.sql), "")) {
 			p.problems = append(p.problems, fmt.Sprintf("マイグレーション %s に DROP / TRUNCATE が含まれます（このリポジトリでは足さない決まりです）。", f.name))
 		}
-		if a, ok := applied[f.version]; ok && a.checksum != sha256Hex(f.sql) {
+		if checksum, ok := applied[f.version]; ok && checksum != sha256Hex(f.sql) {
 			p.problems = append(p.problems, fmt.Sprintf("適用済みのマイグレーション %s が書き換えられています（記録したチェックサムと違います）。", f.name))
 		}
 	}

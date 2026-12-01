@@ -365,6 +365,6 @@ function relaxationsOf(candidates, target) {
     // ゆるくなる側へ丸める
     const scale = rule.key === "conductivity" ? 1000 : 100;
     const value = (upper ? Math.ceil(reachable * scale - 1e-6) : Math.floor(reachable * scale + 1e-6)) / scale;
-    return [{ key: rule.key, sense: rule.sense, value }];
+    return [{ key: rule.key, value }];
   });
 }

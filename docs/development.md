@@ -12,6 +12,10 @@
 
 起動の手順は [README](../README.ja.md#クイックスタート) を見てください。ポートは画面 3600、API 8600 で、どちらも `127.0.0.1` だけに公開します。DB は公開しません。DB を見るときは、ホストで `docker compose exec db psql -U mixsim mixsim` を使います。
 
+API が同時に張る DB の接続は、5 本までです。API のプロセスの環境変数 `DB_MAX_CONNS` で変えられます（手元の Compose はこの値を API に渡さないので、5 本のままです）。読み取りの結果は、API が 1 時間覚えます（[api.md](api.md#読み取りのキャッシュ)）。
+
+`frontend` の依存は、コンテナの起動のときだけ入れ直します。依存を足すときは、`package.json` とロックを変えて `docker compose restart frontend` をしてから、読み込むコードを書きます（先に書くと、起動中の画面が「Module not found」になります）。
+
 ## 開発コンテナ
 
 VS Code の「Reopen in Container」で開きます。Node と Go が入ります。Docker は操作できません（`docker compose` はホストで流します）。開発用の DB には届かず、テストは使い捨ての `test-db` を使います。`docker-compose.yml`、`.devcontainer/`、`.claude/`（`.claude/handoff/` を除く）、`.git/hooks`、`.git/config` は、コンテナの中からは読み取り専用です（変えるときはホストで）。そのため、コンテナの中では、上流ブランチの設定など git の設定を書く操作と、Claude Code の「常に許可」のプロジェクトへの保存はできません。コミットはできます。
@@ -60,11 +64,25 @@ scripts/check-versions.sh    # Go と Node の版の整合
 
 DB のテストは、`mixsim_test_*` のデータベースを作っては消します。接続先のホストが `test-db` か `localhost` でなければ、テストは止まります（`backend/guards_test.go`）。
 
+## Cloudflare Workers 向けのビルド
+
+画面は、OpenNext で Cloudflare Workers に載せます（`frontend/wrangler.jsonc`・`frontend/open-next.config.ts`）。まだ配備していません。次の 2 つは手元で完結し、Cloudflare には何も送りません。
+
+```bash
+cd frontend && npm run build:cf                        # .open-next/ を作る
+npx wrangler deploy --dry-run --outdir /tmp/mixsim-dry  # Worker の大きさを見る
+```
+
+- `wrangler.jsonc` の Hyperdrive の id は仮の値で、`API_BASE_URL` はまだありません。配備の前に入れます。
+- Workers では、ログインの DB 接続を要求ごとに作って閉じます（接続は 1 本。接続先は Hyperdrive で、`DATABASE_URL` は使いません）。手元の Node は、1 つの接続プールを使い回します（`frontend/src/lib/auth.ts`）。
+- プライバシーポリシー（`/privacy`）は、受け取る情報・ブラウザーに保存するもの・使うサービスを変えたら直します。
+
 ## データを変える
 
 - **表の変更:** `backend/migrations/` に次の番号の SQL を足します。適用済みのファイルは書き換えません（チェックサムが変わると止まります）。`DROP` と `TRUNCATE` は使えません。
 - **サンプルデータ:** `backend/seed/seed.sql`。`api seed` は、空の DB にだけ入れます（`DEMO_DATA=allow` が必要で、`APP_ENV=production` では入れません）。行どうしは 1 からの連番の id で指し合うので、行を足すときは末尾に足します。
 - 入れ直すには、DB を空にしてから `migrate` と `seed` を流します。DB のボリュームを消すと、中のデータは戻りません。
+- DB を直接変えた後（`seed` や `psql`）は、`docker compose restart api` で、API が覚えている内容を捨てます。
 - 熱伝導率の結果には、平均温度（`test_temperature_c`）を入れます。ない結果は画面に出ず、違う温度が混ざると画面は読み込みエラーになります。
 
 ## 画面の JS

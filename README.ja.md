@@ -23,7 +23,7 @@
 
 ```mermaid
 flowchart LR
-    B[ブラウザー] --> W["Next.js のサーバー<br/>Cloudflare Workers"]
+    B[ブラウザー] --> W["Next.js<br/>サーバー<br/>Cloudflare Workers"]
     W -->|REST API で読み取り| A["Go の API<br/>Cloud Run"]
     A -->|読み取りと材料の登録| D[("PostgreSQL<br/>Prisma Postgres")]
     T["api migrate / api seed<br/>GitHub Actions（手動）"] -->|表の作成とサンプルデータ| D

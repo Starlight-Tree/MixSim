@@ -87,7 +87,7 @@ func TestEndpoints(t *testing.T) {
 		data := getJSON[ReferenceData](t, api, "/api/reference-data")
 		counts := []int{len(data.Companies), len(data.SpecItems), len(data.MixDomains), len(data.MixTypes),
 			len(data.CuringConditions), len(data.Properties), len(data.DomainProperties), len(data.TestMethods)}
-		want := []int{5, 4, 2, 3, 3, 8, 3, 8}
+		want := []int{5, 4, 2, 3, 3, 11, 6, 11}
 		for i := range want {
 			if counts[i] != want[i] {
 				t.Errorf("件数[%d] = %d, want %d", i, counts[i], want[i])
@@ -158,7 +158,7 @@ func TestEndpoints(t *testing.T) {
 		rows := getJSON[struct {
 			TestResults []TestResult `json:"test_results"`
 		}](t, api, "/api/test-results").TestResults
-		if len(rows) != 133 {
+		if len(rows) != 175 {
 			t.Fatalf("測定結果 = %d 件", len(rows))
 		}
 	})

@@ -1316,7 +1316,7 @@ export {
   CONDUCTIVITY_UNIT, CONDUCTIVITY_TEMPERATURE, CONDUCTIVITY_HEADING, MEASURES, HIT_RADIUS, MATERIALS, MIXES, BATCHES,
   SPECIMENS, CURINGS, PROPERTIES, METHODS, SPEC_ITEMS, companyName, materialLabel, typeNameOf, shortTypeNameOf,
   mixTypeName, MEASUREMENTS, curingLabel, measureOf, RESULTS, recipeOf, unitAmountOf, unitsOf, usedMixesOf,
-  airDryMoistureOf, airDryGravityOf, differenceOf, kgPriceOf, packagesOf, PACKAGE_KEY_COLUMNS, latestPricesOf,
+  airDryMoistureOf, airDryGravityOf, average, differenceOf, kgPriceOf, packagesOf, PACKAGE_KEY_COLUMNS, latestPricesOf,
   priceOptions, lowestKgPriceOf, costPerM3Of, chosenPackage, costOf, formatValue, formatYen, formatKgPrice, state,
   tabPanel, statusLine, createSvg, createIcon, fillTable, createTableBody, createSortButton, sortItems,
   keepNoteTogether, markSelectedRow, createBar, createDotName, createMixName, renderChoices, formatDensity,

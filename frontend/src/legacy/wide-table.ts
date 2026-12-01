@@ -5,7 +5,7 @@ import { DB } from "./data.ts";
 import {
   BATCHES, SPECIMENS, PROPERTIES, METHODS, mixTypeName, MEASUREMENTS, curingLabel, measureOf, airDryMoistureOf,
   airDryGravityOf, createSortButton, sortItems, keepNoteTogether, mixOrderOf, RESULTS, createGroupButton,
-  createTableBody, state,
+  createTableBody, state, average,
 } from "./script.ts";
 import { metricText } from "./report.ts";
 import { createElement, find, required } from "./dom.ts";
@@ -124,6 +124,29 @@ const dryGravityOf = (row: PropertyRow) => fourWeekOf(row)?.gravity ?? null;
 const rowMoistureOf = (row: PropertyRow): number | null => airDryMoistureOf(row.mix.id, row.curing.id);
 const rowAirDryGravityOf = (row: PropertyRow): number | null => airDryGravityOf(dryGravityOf(row), rowMoistureOf(row));
 
+// 4週の列だけに出す測定。比較・相関グラフの測定（script.ts の MEASURES）には入れない。
+// 養生ごとに測る項目が違うので、測っていない行は「—」。桁は、強度は圧縮強度と同じ（metricText）、乾燥収縮は整数
+const FOUR_WEEK_TESTS = [
+  { key: "bending", property: "曲げ強度", method: "曲げ試験", format: (value: number) => metricText("strength", value) },
+  { key: "elastic-modulus", property: "静弾性係数", method: "静弾性係数試験", format: (value: number) => metricText("strength", value) },
+  { key: "shrinkage", property: "乾燥収縮", method: "長さ変化試験", format: (value: number) => value.toFixed(0) },
+];
+
+const propertyOfName = (name: string) => DB.properties.find((property) => property.name === name);
+
+// 行の 4週（材齢 28 日）の測定の平均（測定がなければ null）
+function fourWeekTestOf(row: PropertyRow, test: { property: string; method: string }) {
+  const result = fourWeekOf(row);
+  if (!result) return null;
+  return average(
+    recordsOf(result).filter(
+      (record) =>
+        required(PROPERTIES.get(record.property_id), `物性 ${record.property_id}`).name === test.property &&
+        required(METHODS.get(record.test_method_id), `試験方法 ${record.test_method_id}`).name === test.method,
+    ),
+  );
+}
+
 // 練った直後の測定値
 const freshValuesOf = (row: PropertyRow, property: string) => {
   const ids = new Set(batchesOfRow(row).map((batch) => batch.id));
@@ -207,6 +230,13 @@ function concreteColumns(): Column[] {
     ...WEEKS.map(({ label, age }) =>
       metricColumn(`strength-${age}`, `${label}強度\n(N/mm²)`, "strength", (row) => row.results.get(age)?.strength ?? null),
     ),
+    // 項目が DB になければ（登録の前のデータなど）、列も出さない
+    ...FOUR_WEEK_TESTS.flatMap((test) => {
+      const property = propertyOfName(test.property);
+      return property
+        ? [numberColumn(test.key, `${test.property}\n(${property.unit})`, (row) => fourWeekTestOf(row, test), test.format)]
+        : [];
+    }),
     metricColumn(
       "conductivity",
       `${conductivity.label}\n(${conductivity.unit})`,

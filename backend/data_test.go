@@ -41,12 +41,14 @@ func TestSampleDataIsConsistent(t *testing.T) {
 			SELECT count(*) FROM batches b WHERE b.absorbed_water_kg > 0 AND NOT EXISTS (
 				SELECT 1 FROM mix_materials mm JOIN materials m ON m.id = mm.material_id
 				WHERE mm.mix_id = b.mix_id AND m.category = '軽量骨材')`,
-		"圧縮強度は円柱、ほかの供試体の測定は平板": `
+		"供試体の形は項目に合う（円柱: 圧縮強度・静弾性係数、角柱: 曲げ強度・乾燥収縮、平板: ほか）": `
 			SELECT count(*) FROM test_results r
 			JOIN specimens s ON s.id = r.specimen_id
 			JOIN test_methods t ON t.id = r.test_method_id JOIN properties p ON p.id = t.property_id
-			WHERE (p.name = '圧縮強度') <> (s.shape LIKE '円柱%')
-			   OR p.name NOT IN ('圧縮強度', '熱伝導率', '比重', '体積比', '含水率')`,
+			WHERE (p.name IN ('圧縮強度', '静弾性係数')) <> (s.shape LIKE '円柱%')
+			   OR (p.name IN ('曲げ強度', '乾燥収縮')) <> (s.shape LIKE '角柱%')
+			   OR (p.name IN ('熱伝導率', '比重', '体積比', '含水率')) <> (s.shape LIKE '平板%')
+			   OR p.name NOT IN ('圧縮強度', '静弾性係数', '曲げ強度', '乾燥収縮', '熱伝導率', '比重', '体積比', '含水率')`,
 		"練った直後の測定の項目": `
 			SELECT count(*) FROM batch_results r
 			JOIN test_methods t ON t.id = r.test_method_id JOIN properties p ON p.id = t.property_id
@@ -57,7 +59,8 @@ func TestSampleDataIsConsistent(t *testing.T) {
 			JOIN test_methods t ON t.id = r.test_method_id JOIN properties p ON p.id = t.property_id
 			WHERE r.moisture_state <> CASE
 				WHEN p.name = '圧縮強度' THEN CASE s.curing_condition_id WHEN 1 THEN '湿潤' ELSE '気乾' END
-				WHEN p.name = '含水率' THEN '気乾'
+				WHEN p.name IN ('曲げ強度', '静弾性係数') THEN '湿潤'
+				WHEN p.name IN ('含水率', '乾燥収縮') THEN '気乾'
 				ELSE '絶乾' END`,
 		"熱伝導率だけに測定の平均温度がある": `
 			SELECT count(*) FROM test_results r

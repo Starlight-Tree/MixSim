@@ -337,7 +337,7 @@ SOFTWARE.
                     {" "}
                     <div id="property-groups" />
                     {" "}
-                    <p className="note table-note">{`比重・含水率・熱伝導率は4週の値。熱伝導率は絶乾・平均温度${conductivityTemperature}℃、気乾比重は計算値。`}</p>
+                    <p className="note table-note">{`比重・含水率・曲げ強度・静弾性係数・乾燥収縮・熱伝導率は4週の値。熱伝導率は絶乾・平均温度${conductivityTemperature}℃、気乾比重は計算値。`}</p>
                   </div>
                 </div>
                 {" "}

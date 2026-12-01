@@ -6,12 +6,12 @@
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "observability": { "enabled": true },
-  // 公開の値。API_BASE_URL（Cloud Run の API の URL）は、API を配備した後にここへ足す（ないままだと、画面はデータを読めない）
+  // 公開の値。API_BASE_URL は Cloud Run の API の URL（ないと、画面はデータを読めない）
   "vars": {
-    "BETTER_AUTH_URL": "https://mixsim-web.wataru-apps.workers.dev"
-  },
-  // ログインの表（auth_）の DB への Hyperdrive。クエリのキャッシュは無効にして作る（ログインの状態は、古い値を返せない）。
-  // id は仮の値で、作った後に本物へ書き換える（仮のままの配備は失敗する）
-  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "00000000000000000000000000000000" }]
-  // Secret（wrangler secret put）: BETTER_AUTH_SECRET・GOOGLE_CLIENT_ID・GOOGLE_CLIENT_SECRET
+    "BETTER_AUTH_URL": "https://mixsim-web.wataru-apps.workers.dev",
+    "API_BASE_URL": "https://mixsim-api-927523822591.asia-northeast1.run.app"
+  }
+  // ログインは未設定（画面は未ログインで使える）。入れるときは、ログインの表（auth_）の DB への Hyperdrive の binding（名前 HYPERDRIVE。
+  // クエリのキャッシュは無効。ログインの状態は、古い値を返せない）と、Secret（wrangler secret put）の
+  // BETTER_AUTH_SECRET・GOOGLE_CLIENT_ID・GOOGLE_CLIENT_SECRET を足す
 }

@@ -2,10 +2,8 @@
 
 import { useEffect } from "react";
 
-// 画面の JS（public/legacy）。全部が同じグローバルを使うので、この順で 1 回だけ実行する
-const SCRIPTS = [
-  "data", "frame", "script", "wide-table", "insulation", "detail", "report", "plan", "propose", "ask", "history", "simulate",
-];
+// 画面の JS（public/legacy。ES modules）の入口。import でたどる全部が、決まった順で 1 回だけ実行される（順は main.js を参照）
+const ENTRY = "/legacy/main.js";
 
 declare global {
   interface Window {
@@ -24,26 +22,16 @@ const showLoadError = () => {
 // ページの描画（hydration）の後に読み込む。React が描いた DOM を、JS が書き換える
 export function LegacyScripts() {
   useEffect(() => {
-    // 開発時の二重実行や再マウントで、同じ JS を 2 回流さない（const の再宣言で止まる）
+    // 開発時の二重実行や再マウントで、入口を 2 回足さない（JS は 1 回しか実行されないが、load のたびに最初の画面を出し直してしまう）
     if (window.mixsimLoading) return;
     window.mixsimLoading = true;
-    let failed = false;
-    SCRIPTS.forEach((name, index) => {
-      const script = document.createElement("script");
-      script.src = `/legacy/${name}.js`;
-      // 並べて取りに行き、実行は追加した順
-      script.async = false;
-      script.addEventListener("error", () => {
-        failed = true;
-        showLoadError();
-      });
-      if (index === SCRIPTS.length - 1) {
-        script.addEventListener("load", () => {
-          if (!failed) window.mixsimStart?.();
-        });
-      }
-      document.body.append(script);
-    });
+    const script = document.createElement("script");
+    script.type = "module";
+    script.src = ENTRY;
+    // import でたどるファイルが 1 本でも取れなければ error になり、load は出ない
+    script.addEventListener("error", showLoadError);
+    script.addEventListener("load", () => window.mixsimStart?.());
+    document.body.append(script);
   }, []);
   return null;
 }

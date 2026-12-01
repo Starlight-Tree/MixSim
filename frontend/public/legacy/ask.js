@@ -2,11 +2,43 @@
 
 /* 通常の会話（モック）: 画面のデータから答え、作る相談はガイドモードに案内する。決まった聞き方だけを読み取る */
 
+import "./propose.js"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.js を参照）
+import { DB } from "./data.js";
+import {
+  CONDUCTIVITY_UNIT, CONDUCTIVITY_HEADING, MATERIALS, MIXES, materialLabel, typeNameOf, shortTypeNameOf, usedMixesOf,
+  priceOptions, lowestKgPriceOf, formatKgPrice, statusLine, createElement, formatDensity, openPropertyList,
+} from "./script.js";
+import { openDetail } from "./detail.js";
+import {
+  REPORT, REPORT_METRICS, metricText, headingOf, shortMixName, createReportTable, createSummary,
+} from "./report.js";
+import {
+  PLAN, namedTypeIdOf, parseRequest, quantityM3, plainNumber, quantityText, registeredPlan, pickFrom, allPlansOf,
+  meetsAllTargets, meritOf, bestOf,
+} from "./plan.js";
+import {
+  design, planParagraph, planAmountText, yenText, summaryNameOf, createPlanRecipeSection, dismissPending,
+  amountStepsOf, applyFound, startRequest, handleFollowUpText,
+} from "./propose.js";
+import {
+  designDone, chatPending, chatRepeat, addChatMessage, revealChat, createChatButton, askButtons, chatConditionLabel,
+  addChatDivider, dismissQuestion, setMode, startDesignChat, chatQuery, showProcessing, sendGuidedText, setChatRepeat,
+  setChatTextHandler,
+} from "./simulate.js";
+
 const SEARCH_TITLE = "何を調べますか？";
 
 // 直前の回答の配合（「それを作りたい」の対象）と、断られた案内
 let lastSearchMixes = [];
 let declinedSuggestion = null;
+
+// ほかのファイルは、import した名前に代入できない。書き換えは、次の関数で行う
+function setLastSearchMixes(value) {
+  lastSearchMixes = value;
+}
+function setDeclinedSuggestion(value) {
+  declinedSuggestion = value;
+}
 
 // 材料の呼び方 → id。当てはまった文字は消し、後の呼び方と重ねない
 const MATERIAL_WORDS = [
@@ -375,7 +407,7 @@ function suggestSimulation(text, found) {
       },
     },
   ]);
-  chatRepeat = null;
+  setChatRepeat(null);
   revealChat(message);
   statusLine.textContent = "ガイドモードにするかを聞きました。";
 }
@@ -452,8 +484,8 @@ function offerNewDesign({ text = null, found = {} } = {}) {
       },
     },
   ]);
-  chatRepeat = null;
-  chatTextHandler = null;
+  setChatRepeat(null);
+  setChatTextHandler(null);
   revealChat(message);
   statusLine.textContent = "新しい会話で始めるかを聞きました。";
 }
@@ -503,3 +535,8 @@ function answerInSimulation(text) {
   });
   return true;
 }
+
+export {
+  SEARCH_TITLE, carryToSimulation, sendSearch, offerNewDesign, sendAfterDesign, answerInSimulation,
+  setLastSearchMixes, setDeclinedSuggestion,
+};

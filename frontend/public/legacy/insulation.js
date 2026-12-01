@@ -2,6 +2,14 @@
 
 /* 物性データの「保温材」の画面。データは DB.insulation */
 
+import "./wide-table.js"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.js を参照）
+import { DB } from "./data.js";
+import {
+  state, $, createElement, fillTable, createTableBody, sortItems, keepNoteTogether, createBar, createDotName,
+  renderChoices, createGroup, niceStep, drawScatter, redrawOnResize,
+} from "./script.js";
+import { createWideTable, createFrame, replaceKeepingScroll } from "./wide-table.js";
+
 const INSULATION = DB.insulation;
 const insulationTypeOf = () => INSULATION.types.find((type) => type.id === state.insulationType);
 const insulationItemsOf = (typeId) => INSULATION.items.filter((item) => item.type === typeId);
@@ -182,3 +190,5 @@ function renderInsulationRelation() {
 }
 
 INSULATION_CHARTS.forEach((config) => redrawOnResize(`#${config.id}`, () => renderInsulationChart(config)));
+
+export { renderInsulationList, renderInsulationCompare, renderInsulationRelation };

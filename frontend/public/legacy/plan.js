@@ -2,6 +2,11 @@
 
 /* 配合の提案の計算（モック）: 文の読み取り・作る量・候補・荷姿と金額。AI にはつながない */
 
+import "./report.js"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.js を参照）
+import { DB } from "./data.js";
+import { MIXES, recipeOf, unitsOf, priceOptions, costPerM3Of, byColumnOrder, ratioOf } from "./script.js";
+import { REPORT, formatFixed, reportValuesOf, shortMixName } from "./report.js";
+
 const PLAN = REPORT.plan;
 const PLAN_EPSILON = 1e-9;
 
@@ -374,3 +379,10 @@ function relaxationsOf(candidates, target) {
     return [{ key: rule.key, value }];
   });
 }
+
+export {
+  PLAN, PLAN_EPSILON, PLAN_TARGETS, emptyDesign, targetOf, namedTypeIdOf, parseRequest, mergeFound, quantityM3,
+  plainNumber, quantityText, volumeText, batchTotalOf, planAnchors, planRangeText, absorbedWaterOf, registeredPlan,
+  planAt, pickFrom, pickOf, planKeyOf, planOfPick, allPlansOf, meetsAllTargets, failedTargetsOf, feasibleOf, orderOf,
+  INSULATING_MAX, isInsulating, meritOf, bestOf, listPoolOf, representativesOf, rankedOf, relaxationsOf,
+};

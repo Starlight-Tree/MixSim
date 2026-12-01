@@ -2,6 +2,16 @@
 
 /* チャットの回答の部品: 数値の書き方・結論の文・グラフ（強度の伸び方と配合の位置）。値はすべて架空 */
 
+import "./detail.js"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.js を参照）
+import { DB } from "./data.js";
+import {
+  CONDUCTIVITY_UNIT, CONDUCTIVITY_TEMPERATURE, CONDUCTIVITY_HEADING, HIT_RADIUS, CURINGS, mixTypeName, curingLabel,
+  RESULTS, unitsOf, airDryMoistureOf, airDryGravityOf, costPerM3Of, createElement, createSvg, fillTable, niceStep,
+  nearestIndex, bindChartReader,
+} from "./script.js";
+import { failedTargetsOf } from "./plan.js";
+import { createChatButton, chatConditionLabel } from "./simulate.js";
+
 const REPORT = DB.chat_settings;
 const reportSettingsOf = (typeId) => REPORT.by_type[typeId] ?? REPORT.other_type;
 
@@ -506,3 +516,9 @@ function differenceCells(from, to, format) {
   const percent = ratio ? `（${diff > 0 ? "+" : "−"}${ratio}%）` : "";
   return `${diff > 0 ? "+" : "−"}${format(Math.abs(diff))}${percent}`;
 }
+
+export {
+  REPORT, formatFixed, REPORT_METRICS, metricText, headingOf, reportValuesOf, shortMixName, createReportSection,
+  createNote, createReportTable, failedSentenceOf, createSummary, formatSmall, createStrengthSection,
+  createPositionSection, differenceCells,
+};

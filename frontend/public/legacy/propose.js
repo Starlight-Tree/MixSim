@@ -2,6 +2,33 @@
 
 /* ガイドモードの流れ（モック）: 分野 → 性能 → 候補 → 作る量 → 結果。計算は plan.js */
 
+import "./plan.js"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.js を参照）
+import { DB } from "./data.js";
+import {
+  CONDUCTIVITY_UNIT, CONDUCTIVITY_TEMPERATURE, CONDUCTIVITY_HEADING, materialLabel, typeNameOf, shortTypeNameOf,
+  recipeOf, formatYen, $, statusLine, createElement, isCement, isLightweight, amountUnitOf, amountFromKg,
+  formatAmount, lightKindOf, LIGHT_SYMBOLS, volumeRatioOf, formatLightToCement,
+} from "./script.js";
+import {
+  REPORT, formatFixed, REPORT_METRICS, metricText, reportValuesOf, shortMixName, createReportSection, createNote,
+  createReportTable, failedSentenceOf, createSummary, formatSmall, createStrengthSection, createPositionSection,
+  differenceCells,
+} from "./report.js";
+import {
+  PLAN, PLAN_EPSILON, PLAN_TARGETS, emptyDesign, targetOf, parseRequest, mergeFound, quantityM3, plainNumber,
+  quantityText, volumeText, batchTotalOf, planAnchors, planRangeText, absorbedWaterOf, registeredPlan, planAt,
+  pickFrom, pickOf, planKeyOf, planOfPick, allPlansOf, meetsAllTargets, failedTargetsOf, feasibleOf, orderOf,
+  INSULATING_MAX, isInsulating, meritOf, bestOf, listPoolOf, representativesOf, rankedOf, relaxationsOf,
+} from "./plan.js";
+import { offerNewDesign } from "./ask.js";
+import { recordAction, syncHistory } from "./history.js";
+import {
+  chatMode, designDone, chatPending, chatRepeat, chatBusy, addChatMessage, revealChat, revealChatEnd,
+  createChatButton, askButtons, createOtherOption, createChoicePanel, createPanelOption, showPanel, askChoice,
+  chatConditionLabel, chatMaterialsOf, addChatDivider, setMode, completeDesign, chatQuery, showProcessing,
+  setChatPending, setChatRepeat, setChatTextHandler,
+} from "./simulate.js";
+
 // 形は plan.js の emptyDesign
 let design = emptyDesign();
 // 直前の結果 { plan, design }（変わる点の比較用）
@@ -368,7 +395,7 @@ const closeCandidates = (keep = null) => {
 function dismissPending() {
   chatPending?.followUps?.remove();
   chatPending?.remove();
-  chatPending = null;
+  setChatPending(null);
 }
 
 // 列名は上に 1 回だけ
@@ -446,7 +473,7 @@ function openCandidatePanel(followUps) {
   });
   const panel = createChoicePanel("どの配合の結果を見ますか？", [...options, other]);
   panel.followUps = followUps;
-  chatPending = panel;
+  setChatPending(panel);
   showPanel(panel);
 }
 
@@ -480,11 +507,11 @@ function offerCandidateFollowUps(message, feasible) {
   choices.push(follow("条件を直す", askFix));
   const followUps = askButtons(message, choices, "chat-follow-ups");
   if (candidateKey === searchKeyOf()) openCandidatePanel(followUps);
-  chatTextHandler = handleFollowUpText;
-  chatRepeat = () => {
+  setChatTextHandler(handleFollowUpText);
+  setChatRepeat(() => {
     offerCandidateFollowUps(addChatMessage("bot"), feasible);
     revealChatEnd();
-  };
+  });
 }
 
 // mode は default・insulation・cost・strength・more
@@ -660,12 +687,12 @@ function offerResultFollowUps(message) {
     ],
     "chat-follow-ups",
   );
-  chatTextHandler = handleFollowUpText;
-  chatRepeat = () => {
+  setChatTextHandler(handleFollowUpText);
+  setChatRepeat(() => {
     const next = addChatMessage("bot");
     offerResultFollowUps(next);
     revealChat(next);
-  };
+  });
 }
 
 // 配合・量・条件が変わったときだけ、変わる点を出す
@@ -1124,3 +1151,9 @@ function askFix() {
     { onText: (text) => stepTextAnswer(text, null), hint: "直す項目を選んでください。" },
   );
 }
+
+export {
+  design, planParagraph, planAmountText, yenText, summaryNameOf, createPlanRecipeSection, dismissPending,
+  chooseListedCandidate, amountStepsOf, chooseField, resetPlan, resumeSimulation, applyFound, startRequest,
+  handleFollowUpText, STEP_NAMES, renderTrail, redo,
+};

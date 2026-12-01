@@ -2,6 +2,15 @@
 
 /* 会話の履歴（localStorage だけに保存）。会話を進めた操作を残し、開くときは操作をたどって作り直す */
 
+import "./ask.js"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.js を参照）
+import { typeNameOf, state, $, statusLine, createElement, createIcon, switchView } from "./script.js";
+import { REPORT } from "./report.js";
+import { PLAN, quantityM3, plainNumber, quantityText, planOfPick } from "./plan.js";
+import { design, planParagraph, chooseListedCandidate, STEP_NAMES, redo } from "./propose.js";
+import {
+  chatMode, designDone, chatSession, addChatMessage, setMode, carryIntoChat, sendChatText, startNewChat,
+} from "./simulate.js";
+
 const HISTORY_KEY = "mixsim-chat-history";
 // 超えたら古いものから消す
 const HISTORY_LIMIT = 50;
@@ -329,3 +338,5 @@ window.addEventListener("storage", (event) => {
 });
 
 renderHistory();
+
+export { chatRestoring, recordAction, syncHistory, leaveHistory, renderHistory };

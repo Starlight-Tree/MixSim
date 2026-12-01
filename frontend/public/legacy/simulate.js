@@ -2,6 +2,21 @@
 
 /* チャットの部品（モック）: 吹き出し・選択肢・処理の表示・入力欄・ガイドモード。SQL は実行しない */
 
+import "./history.js"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.js を参照）
+import { DB } from "./data.js";
+import {
+  MEASURES, MATERIALS, MIXES, CURINGS, mixTypeName, curingLabel, RESULTS, recipeOf, unitAmountOf, PACKAGE_KEY_COLUMNS,
+  latestPricesOf, state, $, statusLine, createElement, materialsUsedOf, switchView,
+} from "./script.js";
+import { REPORT } from "./report.js";
+import { parseRequest, absorbedWaterOf } from "./plan.js";
+import { dismissPending, chooseField, resetPlan, resumeSimulation, renderTrail } from "./propose.js";
+import {
+  SEARCH_TITLE, carryToSimulation, sendSearch, sendAfterDesign, answerInSimulation, setLastSearchMixes,
+  setDeclinedSuggestion,
+} from "./ask.js";
+import { chatRestoring, recordAction, leaveHistory, renderHistory } from "./history.js";
+
 const CHAT_MODES = {
   search: {
     placeholder: "質問してみましょう…",
@@ -26,6 +41,18 @@ let chatPending = null;
 let chatRepeat = null;
 // 入力を読み取る関数（null なら同じ質問に戻る）
 let chatTextHandler = null;
+
+// ほかのファイルは、import した名前に代入できない。書き換えは、次の関数で行う
+function setChatPending(value) {
+  chatPending = value;
+}
+function setChatRepeat(value) {
+  chatRepeat = value;
+}
+function setChatTextHandler(value) {
+  chatTextHandler = value;
+}
+
 // 処理中は送れない。番号が変わった会話の処理は止まる
 let chatBusy = false;
 let chatSession = 0;
@@ -615,8 +642,8 @@ function startNewChat({ stay = false } = {}) {
   chatPending = null;
   chatMode = "search";
   designDone = false;
-  lastSearchMixes = [];
-  declinedSuggestion = null;
+  setLastSearchMixes([]);
+  setDeclinedSuggestion(null);
   resetPlan();
   renderMode();
   $("#chat-log").replaceChildren();
@@ -669,3 +696,11 @@ renderMode();
 function renderSimulate() {
   if (!$("#chat-log").children.length) showChatEntry(false);
 }
+
+export {
+  chatMode, designDone, chatPending, chatRepeat, chatBusy, chatSession, addChatMessage, revealChat, revealChatEnd,
+  createChatButton, askButtons, createOtherOption, createChoicePanel, createPanelOption, showPanel, askChoice,
+  chatConditionLabel, chatMaterialsOf, addChatDivider, dismissQuestion, setMode, completeDesign, startDesignChat,
+  carryIntoChat, chatQuery, showProcessing, sendGuidedText, sendChatText, startNewChat, renderSimulate,
+  setChatPending, setChatRepeat, setChatTextHandler,
+};

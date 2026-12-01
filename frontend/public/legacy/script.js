@@ -2,6 +2,14 @@
 
 /* 共通の計算と部品、配合マスタ・材料マスタ・比較・相関グラフ、画面の切り替え */
 
+import "./frame.js"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.js を参照）
+import { DB } from "./data.js";
+import { toggleMaximize, renderPropertyList } from "./wide-table.js";
+import { renderInsulationList, renderInsulationCompare, renderInsulationRelation } from "./insulation.js";
+import { openDetail, closeDetail } from "./detail.js";
+import { metricText, shortMixName } from "./report.js";
+import { renderSimulate } from "./simulate.js";
+
 const SECTION_TITLES = { simulate: "チャット", mixes: "配合マスタ", materials: "材料マスタ", properties: "物性データ" };
 
 const LEADS = {
@@ -1246,4 +1254,18 @@ $("#tab-materials-other").hidden = !DB.materials.some((material) => isOtherCateg
 window.mixsimStart = () => {
   restoreScreen();
   render();
+};
+
+export {
+  CONDUCTIVITY_UNIT, CONDUCTIVITY_TEMPERATURE, CONDUCTIVITY_HEADING, MEASURES, HIT_RADIUS, MATERIALS, MIXES, BATCHES,
+  SPECIMENS, CURINGS, PROPERTIES, METHODS, SPEC_ITEMS, companyName, materialLabel, typeNameOf, shortTypeNameOf,
+  mixTypeName, MEASUREMENTS, curingLabel, measureOf, RESULTS, recipeOf, unitAmountOf, unitsOf, usedMixesOf,
+  airDryMoistureOf, airDryGravityOf, differenceOf, kgPriceOf, packagesOf, PACKAGE_KEY_COLUMNS, latestPricesOf,
+  priceOptions, lowestKgPriceOf, costPerM3Of, chosenPackage, costOf, formatValue, formatYen, formatKgPrice, state, $,
+  tabPanel, statusLine, createElement, createSvg, createIcon, fillTable, createTableBody, createSortButton, sortItems,
+  keepNoteTogether, markSelectedRow, createBar, createDotName, createMixName, renderChoices, formatDensity,
+  byColumnOrder, ratioOf, isCement, isLightweight, amountUnitOf, amountFromKg, batchAmountOf, formatAmount,
+  materialsUsedOf, lightKindOf, LIGHT_SYMBOLS, volumeRatioOf, formatLightToCement, createGroupButton, createGroup,
+  packageText, priceText, niceStep, nearestIndex, bindChartReader, drawScatter, mixOrderOf, openPropertyList,
+  switchView, redrawOnResize,
 };

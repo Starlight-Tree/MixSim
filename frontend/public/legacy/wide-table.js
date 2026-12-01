@@ -2,6 +2,15 @@
 
 /* 物性データの「特性」の表（列名と名前の列を固定。全画面あり）。前半は保温材の表（insulation.js）と共通 */
 
+import "./script.js"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.js を参照）
+import { DB } from "./data.js";
+import {
+  BATCHES, SPECIMENS, PROPERTIES, METHODS, mixTypeName, MEASUREMENTS, curingLabel, measureOf, RESULTS,
+  airDryMoistureOf, airDryGravityOf, state, $, createElement, createTableBody, createSortButton, sortItems,
+  keepNoteTogether, createGroupButton, mixOrderOf,
+} from "./script.js";
+import { metricText } from "./report.js";
+
 /* ---------- 表と枠 ---------- */
 
 // columns の先頭が名前の列
@@ -223,3 +232,5 @@ function renderPropertyList() {
   });
   replaceKeepingScroll($("#property-groups"), [createFrame(table, true)]);
 }
+
+export { createWideTable, createFrame, replaceKeepingScroll, toggleMaximize, slumpText, renderPropertyList };

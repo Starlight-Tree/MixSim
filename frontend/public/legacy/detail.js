@@ -2,6 +2,17 @@
 
 /* 詳細の小窓（材料・配合） */
 
+import "./insulation.js"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.js を参照）
+import { DB } from "./data.js";
+import {
+  CONDUCTIVITY_UNIT, CONDUCTIVITY_TEMPERATURE, CONDUCTIVITY_HEADING, MEASURES, MATERIALS, MIXES, PROPERTIES, METHODS,
+  SPEC_ITEMS, companyName, materialLabel, mixTypeName, curingLabel, RESULTS, recipeOf, usedMixesOf, differenceOf,
+  kgPriceOf, packagesOf, priceOptions, chosenPackage, costOf, formatValue, formatYen, formatKgPrice, state, $,
+  tabPanel, createElement, createSvg, fillTable, markSelectedRow, createMixName, formatDensity, byColumnOrder,
+  amountUnitOf, batchAmountOf, formatAmount, packageText, priceText, switchView,
+} from "./script.js";
+import { slumpText } from "./wide-table.js";
+
 const detailDialog = $("#detail");
 const detailBody = $("#detail-body");
 const detailTitle = $("#detail-title");
@@ -470,3 +481,5 @@ document.addEventListener("keydown", (event) => {
   const opener = tabPanel.querySelector(`.row-opener[data-detail="${key}"]`);
   (opener ?? detailToggle).focus({ preventScroll: true });
 });
+
+export { openDetail, closeDetail };

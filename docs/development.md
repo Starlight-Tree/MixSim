@@ -6,7 +6,7 @@
 |---|---|
 | `backend/` | Go の REST API。`api migrate`（番号付きのマイグレーション）と `api seed`（架空のサンプルデータ）も同じバイナリ |
 | `frontend/` | Next.js。`app/page.tsx` が API から読み、`src/lib/legacy-db.ts` で画面の形にまとめて渡す |
-| `frontend/public/legacy/` | 画面の JS と CSS（素の JavaScript。全部が同じグローバル） |
+| `frontend/public/legacy/` | 画面の JS と CSS（素の JavaScript の ES modules） |
 | `docker-compose.yml` | `db`・`api`・`frontend`。道具の `migrate`・`seed`（profile `tools`） |
 | `.devcontainer/` | 開発コンテナ（`dev` とテスト用の `test-db`） |
 
@@ -127,8 +127,8 @@ gh workflow run db.yml --ref main -f action=status
 
 ## 画面の JS
 
-- `public/legacy/` の JS は、`src/components/LegacyScripts.tsx` の順に、ページの描画の後に読み込みます。最後まで読めたら `window.mixsimStart()` で最初の画面を出します。
-- 全部が同じグローバルを使います。**同じ名前の関数は、後から読むファイルが黙って勝ちます。** 名前を足すときは、ほかのファイルにないことを確かめます。
+- `public/legacy/` の JS は ES modules です。ページの描画の後に、`src/components/LegacyScripts.tsx` が入口の `main.js` を読み込みます。ファイルは互いに import していて、実行順は各ファイルの最初の import（1 つ前のファイル）で決まります。この行は、並べ替えたり消したりしないでください。最後まで読めたら `window.mixsimStart()` で最初の画面を出します。
+- ほかのファイルの名前は、`export` と `import` で使います。`import` した名前には代入できないので、ほかのファイルの変数は `setChatRepeat()` などの関数で書き換えます。
 - チャットが画面に出す SQL（`simulate.js` の `CHAT_SQL`）は実行しません。直すときは、画面の表を作る `CHAT_RESULTS` も合わせます。
 - `src/components/Markup.tsx` は画面の骨組みです。JS が中身を書き換えるので、状態を持たせず、再描画しないようにします。
 - チャットの設定値（目標の選択肢、割増など）は `src/lib/screen-settings.ts` にあります。サンプルデータの id は、ここ（配合・配合の種類・養生）のほか、`public/legacy/ask.js`（材料・配合の種類）と `public/legacy/plan.js`（配合の種類・養生）にも直接書いてあります。サンプルデータの id が変わったら、3 つとも合わせます。

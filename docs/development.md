@@ -12,7 +12,7 @@
 
 起動の手順は [README](../README.ja.md#クイックスタート) を見てください。ポートは画面 3600、API 8600 で、どちらも `127.0.0.1` だけに公開します。DB は公開しません。DB を見るときは、ホストで `docker compose exec db psql -U mixsim mixsim` を使います。
 
-API が同時に張る DB の接続は、5 本までです。API のプロセスの環境変数 `DB_MAX_CONNS` で変えられます（手元の Compose はこの値を API に渡さないので、5 本のままです）。読み取りの結果は、API が 1 時間覚えます（[api.md](api.md#読み取りのキャッシュ)）。
+API が同時に張る DB の接続は、既定で 5 本までです。API のプロセスの環境変数 `DB_MAX_CONNS` で変えられます（手元の Compose はこの値を API に渡さないので、5 本のままです）。読み取りの結果は、API が 1 時間覚えます（[api.md](api.md#読み取りのキャッシュ)）。
 
 `frontend` の依存は、コンテナの起動のときだけ入れ直します。依存を足すときは、`package.json` とロックを変えて `docker compose restart frontend` をしてから、読み込むコードを書きます（先に書くと、起動中の画面が「Module not found」になります）。
 
@@ -28,7 +28,9 @@ VS Code の「Reopen in Container」で開きます。Node と Go が入りま�
 
 Google に求めるのは、本人の確認（`openid`）とメールアドレス（`email`）だけです。名前の列にはメールアドレスを入れ、写真は保存しません。
 
-Google の設定は、このアプリ専用にします。同意画面はクライアントではなく Google Cloud のプロジェクトごとに 1 つなので、ほかのアプリと共用すると、ログインに別のアプリの名前が出ます。公開するときは、開発用とは別に本番用のプロジェクトを作ります。
+公開中の版は、ログインを設定していません（`/login` には「Google でのログインは、まだ設定されていません」と出ます）。下の手順は、手元の開発用です。
+
+Google の設定は、このアプリ専用にします。同意画面はクライアントではなく Google Cloud のプロジェクトごとに 1 つなので、ほかのアプリと共用すると、ログインに別のアプリの名前が出ます。公開中の版でログインを使うときは、開発用とは別に本番用のプロジェクトを作ります。
 
 1. Google Cloud Console で、このアプリ専用のプロジェクトを作り、同意画面を設定します（アプリ名は `MixSim`、対象は外部）。テスト中の状態で使い、ログインするアカウントをテストユーザーに足します。
 2. 同じプロジェクトで、OAuth クライアント（ウェブ アプリケーション）を作り、承認済みのリダイレクト URI に `http://localhost:3600/api/auth/callback/google` を入れます。
@@ -53,7 +55,7 @@ Google の設定は、このアプリ専用にします。同意画面はクラ�
 - `/api/auth/` で通すのは、画面・Google・API が使う 5 つの経路だけです（`frontend/app/api/auth/[...all]/route.ts`。ほかは 404）。公開鍵の一覧（`/api/auth/jwks`）は 5 分覚えます。ログインしていない人の呼び出しで DB の操作が増えないように、ログインの途中の状態は Cookie に置きます。
 - 画面は `http://localhost:3600` で開きます。`127.0.0.1` で開くと、ログインできません。
 - 開発コンテナからはリポジトリがそのまま見えるので、`.env` の値も読めます。
-- 画面のサーバーは、ログインの表を読み書きするために DB に接続します。接続の権限は `api` と同じで、表ごとには分けていません。
+- ログインを設定すると、画面のサーバーは、ログインの表を読み書きするために DB に接続します。手元の接続の権限は `api` と同じで、表ごとには分けていません。
 
 ## 検査
 
@@ -63,19 +65,36 @@ scripts/verify.sh backend    # gofmt・go vet・go test（TEST_DATABASE_URL が�
 scripts/check-versions.sh    # Go と Node の版の整合
 ```
 
-DB のテストは、`mixsim_test_*` のデータベースを作っては消します。接続先のホストが `test-db` か `localhost` でなければ、テストは止まります（`backend/guards_test.go`）。
+DB のテストは、`mixsim_test_*` のデータベースを作っては消します。接続先のホストが `test-db`・`localhost`・`127.0.0.1`・`::1` のどれでもなければ、テストは止まります（`backend/guards_test.go`）。
 
-## Cloudflare Workers 向けのビルド
+## 公開中の構成
 
-画面は、OpenNext で Cloudflare Workers に載せます（`frontend/wrangler.jsonc`・`frontend/open-next.config.ts`）。まだ配備していません。次の 2 つは手元で完結し、Cloudflare には何も送りません。
+画面はログインなしで使えます。配備はどれも手動で、CI（`ci.yml`）は配備しません。
+
+| 部分 | 動かす場所 | 配備と操作 |
+|---|---|---|
+| 画面（Next.js） | Cloudflare Workers の `mixsim-web` | 手元の端末から配備する（[手順](#cloudflare-workers-向けのビルドと配備)） |
+| API（Go） | Cloud Run の `mixsim-api`（`asia-northeast1`） | 手元で `backend/` の Docker イメージ（linux/amd64）を作り、Artifact Registry に送って配備する |
+| DB | Prisma Postgres | 表の作成とサンプルデータは、GitHub Actions で流す（[本番の DB](#本番の-db)） |
+
+- API の接続文字列（プール接続）は Git に入れず、Secret Manager から Cloud Run に渡します。
+- ログインを設定していないので、材料はだれも登録できません。
+- 回数の制限と、DB の定期バックアップは、まだ入れていません。
+
+## Cloudflare Workers 向けのビルドと配備
+
+画面は、OpenNext で Cloudflare Workers に載せます（`frontend/wrangler.jsonc`・`frontend/open-next.config.ts`）。次の 2 つは手元で完結し、Cloudflare には何も送りません。
 
 ```bash
-cd frontend && npm run build:cf                        # .open-next/ を作る
-npx wrangler deploy --dry-run --outdir /tmp/mixsim-dry  # Worker の大きさを見る
+cd frontend && npm run build:cf                                                 # .open-next/ を作る
+npx wrangler deploy --config wrangler.jsonc --dry-run --outdir /tmp/mixsim-dry  # Worker の大きさを見る
 ```
 
-- `wrangler.jsonc` の Hyperdrive の id は仮の値で、`API_BASE_URL` はまだありません。配備の前に入れます。
+- 配備は、Cloudflare にログインした手元の端末で行います（公開中の画面が変わります）。手元だけのファイルが混ざらないように、Git で追跡しているファイルだけを別のフォルダーに写し、そこの `frontend` で `npm ci --ignore-scripts` → `npm run build:cf` → `npx wrangler deploy --config wrangler.jsonc` の順に流します。
+- `--config` は外しません。外して配備すると、wrangler（4.158.0）は `opennextjs-cloudflare deploy` を呼びます。`--dry-run` では呼ばないので、この違いは dry-run では分かりません。
+- `wrangler.jsonc` の `vars`（`BETTER_AUTH_URL`・`API_BASE_URL`）は公開の値です。ログインを使うには、ログインの表の DB への Hyperdrive の binding（名前 `HYPERDRIVE`。クエリのキャッシュは無効）と、Worker の Secret（`BETTER_AUTH_SECRET`・`GOOGLE_CLIENT_ID`・`GOOGLE_CLIENT_SECRET`）を足します。どちらも、まだ入れていません。
 - Workers では、ログインの DB 接続を要求ごとに作って閉じます（接続は 1 本。接続先は Hyperdrive で、`DATABASE_URL` は使いません）。手元の Node は、1 つの接続プールを使い回します（`frontend/src/lib/auth.ts`）。
+- GitHub Actions の `Deploy`（`.github/workflows/deploy.yml`）は、まだ使いません。GitHub の environment `production` などの準備が済んでいないので、実行しないでください。
 - プライバシーポリシー（`/privacy`）は、受け取る情報・ブラウザーに保存するもの・使うサービスを変えたら直します。
 
 ## データを変える
@@ -88,7 +107,7 @@ npx wrangler deploy --dry-run --outdir /tmp/mixsim-dry  # Worker の大きさを
 
 ## 本番の DB
 
-本番の表づくりとマイグレーションは、手元からは流さず、GitHub Actions の `Database`（`.github/workflows/db.yml`）を手動で実行します。流れるのは `main` にコミット済みのコードです。まだ実行していません。
+本番の表づくりとマイグレーションは、手元からは流さず、GitHub Actions の `Database`（`.github/workflows/db.yml`）を手動で実行します。流れるのは `main` にコミット済みのコードです。公開の準備で `migrate` と `seed` を実行し、表と架空のサンプルデータは入っています（データがあると、`seed` は何も入れずに失敗します）。
 
 | action | すること | DB の書き換え |
 |---|---|---|
@@ -112,5 +131,5 @@ gh workflow run db.yml --ref main -f action=status
 - 全部が同じグローバルを使います。**同じ名前の関数は、後から読むファイルが黙って勝ちます。** 名前を足すときは、ほかのファイルにないことを確かめます。
 - チャットが画面に出す SQL（`simulate.js` の `CHAT_SQL`）は実行しません。直すときは、画面の表を作る `CHAT_RESULTS` も合わせます。
 - `src/components/Markup.tsx` は画面の骨組みです。JS が中身を書き換えるので、状態を持たせず、再描画しないようにします。
-- チャットの設定値（目標の選択肢、割増など）は `src/lib/screen-settings.ts` にあります。配合の id を持つので、サンプルデータを変えたら合わせます。
+- チャットの設定値（目標の選択肢、割増など）は `src/lib/screen-settings.ts` にあります。サンプルデータの id は、ここ（配合・配合の種類・養生）のほか、`public/legacy/ask.js`（材料・配合の種類）と `public/legacy/plan.js`（配合の種類・養生）にも直接書いてあります。サンプルデータの id が変わったら、3 つとも合わせます。
 - 確認は PC 幅の Chrome で行います（スマホ・Safari・Firefox は要件外）。

@@ -1,5 +1,7 @@
 # MixSim
 
+[![CI](https://github.com/Starlight-Tree/MixSim/actions/workflows/ci.yml/badge.svg)](https://github.com/Starlight-Tree/MixSim/actions/workflows/ci.yml)
+
 [English](README.md) | 日本語
 
 材料の配合と物性を見るアプリです（Next.js・Go の REST API・PostgreSQL）。題材は断熱コンクリート（パーライトコンクリート）です。
@@ -21,13 +23,15 @@
 
 ```mermaid
 flowchart LR
-    B[ブラウザー] --> W[Next.js のサーバー]
-    W -->|REST API| A[Go の API]
-    A -->|読み取りだけ| D[(PostgreSQL)]
-    T[api migrate / api seed] -->|表の作成とサンプルデータ| D
+    B[ブラウザー] --> W["Next.js のサーバー<br/>Cloudflare Workers"]
+    W -->|REST API で読み取り| A["Go の API<br/>Cloud Run"]
+    A -->|読み取りと材料の登録| D[("PostgreSQL<br/>Prisma Postgres")]
+    T["api migrate / api seed<br/>GitHub Actions（手動）"] -->|表の作成とサンプルデータ| D
 ```
 
-画面は、開くたびに Next.js のサーバーが API からデータを読んで作ります。
+画面は、開くたびに Next.js のサーバーが API からデータを読んで作ります。API の書き込みは材料の登録だけで、許可した人が JWT を付けて API を直接呼びます（画面に入力欄はありません）。
+
+図の実行場所は公開中の版のもので、手元では Docker Compose（PostgreSQL 17）で動かします。公開中の版はログインが未設定なので、材料は登録できません。
 
 ## クイックスタート
 
@@ -48,11 +52,15 @@ docker compose up -d --build
 
 | 文書 | 内容 |
 |---|---|
-| [docs/development.md](docs/development.md) | 開発コンテナ、検査、データの変え方 |
+| [docs/development.md](docs/development.md) | 開発コンテナ、ログイン、検査、公開（配備）、データの変え方 |
 | [docs/api.md](docs/api.md) | REST API |
 | [backend/migrations/0001_schema.sql](backend/migrations/0001_schema.sql) | テーブルとビュー（サンプルデータは [backend/seed/seed.sql](backend/seed/seed.sql)） |
 | [docs/er-diagram.md](docs/er-diagram.md) | ER 図 |
-| [design-note.md](design-note.md) | データベースの設計メモ |
+| [design-note.md](design-note.md) | API の設計メモ |
+
+## このリポジトリについて
+
+ポートフォリオとして公開している個人開発で、Go の REST API と画面を 1 つの Web アプリにまとめること、接続情報の扱い、書き込みを許可した人に限ること、クラウドでの公開を試すために作りました。秘密情報と本番の資格情報は含みません（`.env` は Git の管理外で、`.env.example` だけを置いています）。配備の仕組みを示すため、設定ファイル（URL などの公開してよい値を含む）は含めています。パターンによる秘密の検査は、完全な保証ではありません。
 
 ## ライセンス
 

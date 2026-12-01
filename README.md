@@ -1,5 +1,7 @@
 # MixSim
 
+[![CI](https://github.com/Starlight-Tree/MixSim/actions/workflows/ci.yml/badge.svg)](https://github.com/Starlight-Tree/MixSim/actions/workflows/ci.yml)
+
 English | [日本語](README.ja.md)
 
 A web app (UI in Japanese) for browsing material mixes and their properties, built with Next.js, a Go REST API, and PostgreSQL. The sample subject is insulating concrete (perlite concrete).
@@ -21,13 +23,15 @@ A web app (UI in Japanese) for browsing material mixes and their properties, bui
 
 ```mermaid
 flowchart LR
-    B[Browser] --> W[Next.js server]
-    W -->|REST API| A[Go API]
-    A -->|read only| D[(PostgreSQL)]
-    T[api migrate / api seed] -->|tables and sample data| D
+    B[Browser] --> W["Next.js server<br/>Cloudflare Workers"]
+    W -->|reads over REST| A["Go API<br/>Cloud Run"]
+    A -->|reads and material registration| D[("PostgreSQL<br/>Prisma Postgres")]
+    T["api migrate / api seed<br/>GitHub Actions (manual)"] -->|tables and sample data| D
 ```
 
-The Next.js server reads the data from the API each time the page is opened.
+The Next.js server reads the data from the API each time the page is opened. The API's only write is material registration, where an allowed user calls the API directly with a JWT (the UI has no form for it).
+
+The diagram shows where the public deployment runs; locally the app runs with Docker Compose (PostgreSQL 17). Sign-in is not configured in the public deployment, so materials cannot be registered there.
 
 ## Quick start
 
@@ -48,11 +52,15 @@ The documents are in Japanese.
 
 | Document | Contents |
 |---|---|
-| [docs/development.md](docs/development.md) | Dev container, checks, and data changes |
+| [docs/development.md](docs/development.md) | Dev container, sign-in, checks, deployment, and data changes |
 | [docs/api.md](docs/api.md) | REST API |
 | [backend/migrations/0001_schema.sql](backend/migrations/0001_schema.sql) | Tables and views (sample data: [backend/seed/seed.sql](backend/seed/seed.sql)) |
 | [docs/er-diagram.md](docs/er-diagram.md) | ER diagrams |
-| [design-note.md](design-note.md) | Database design note |
+| [design-note.md](design-note.md) | API design note |
+
+## About this repository
+
+A personal project published as a portfolio, built to explore: combining a Go REST API and a UI into one web app, handling connection secrets, limiting writes to allowed users, and publishing to the cloud. It contains no secrets and no production credentials (`.env` is outside Git; only `.env.example` is committed). Configuration files, including values that are safe to publish such as URLs, are included to show how deployment works. Pattern-based secret checks are not a complete guarantee.
 
 ## License
 

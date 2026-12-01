@@ -2,7 +2,7 @@
 
 Go の API（`backend/`）。`POST /api/materials`（材料の登録。許可した人のログインが必要）のほかは読み取りだけで、表にない方法は 405 です（`HEAD` は `GET` の経路で使えます）。画面は、Next.js のサーバーがこの API を呼びます（ブラウザーは直接呼びません）。
 
-ローカルの URL は `http://localhost:8600` です。応答は JSON です。
+ローカルの URL は `http://localhost:8600` です。応答は JSON です。公開中の API（Cloud Run）も、`GET` はログインなしで呼べます（[公開中の構成](development.md#公開中の構成)）。
 
 | 経路 | 返すもの |
 |---|---|
@@ -29,7 +29,7 @@ DB への問い合わせを減らすため、`GET` の結果は API のプロセ
 
 登録できるのは、ログインした人（`Authorization: Bearer <JWT>`）のうち、`MATERIAL_REGISTER_EMAILS` にメールアドレスがある人だけです。ほかの経路は、ログインなしで使えます。更新と削除の経路はないので、登録した行は API からは消せません。
 
-会員登録とログインは画面側（Better Auth）が受け持ちます（設定は [development.md](development.md#ログインgoogle)）。試すときの JWT は、次の順で取ります。
+会員登録とログインは画面側（Better Auth）が受け持ちます（設定は [development.md](development.md#ログインgoogle)）。公開中の版はログインを設定していないので、だれも登録できません。手元で試すときの JWT は、次の順で取ります。
 
 1. `http://localhost:3600/login` で、Google でログインします。
 2. 同じブラウザーで `http://localhost:3600/api/auth/token` を開くと、`{"token":"…"}` が出ます。15 分で期限が切れます。期限内は誰でもこの JWT で登録できるので、人に見せません。
@@ -53,7 +53,7 @@ curl -i http://localhost:8600/api/materials \
 
 - 列の名前は DB と同じです。値のない列は `null` で返し、省略しません。0 件の一覧は `[]` です。
 - 数値は JSON の数値、日付は `"YYYY-MM-DD"` の文字です。
-- 一覧は id（または主キー）の順です。画面は、この順を表示の順と色に使います。
+- 一覧は id（または主キー）の順です。保温材の種類、種類ごとの試験項目、分野ごとに表示する物性は、`display_order` の順です。画面は、返った順を表示の順と色に使います。
 - `unit_kg_per_m3` は、練り上がりの体積と吸水分がそろった、いちばん新しい練混ぜの記録から出した、練り上がり直後の 1 m³ の kg です（水は有効水量）。そういう記録のない配合は `null` です。
 - 計量値は、はかった量と単位（`amount`・`unit`）と、kg に換算した値（`mass_kg`）の両方を返します。
 

@@ -52,6 +52,8 @@ export function createAuth(env: AuthEnv, pool: pg.Pool) {
         disableDefaultScope: true,
         scope: ['openid', 'email'],
         includeGrantedScopes: false,
+        // ID トークンを直接送るログインは受け付けない。画面は使わず、この経路は state と PKCE の確認を通らないため
+        disableIdTokenSignIn: true,
         // 名前の列は空にできないので、メールアドレスを入れる。名前と写真は、返ってきても使わない・保存しない
         mapProfileToUser: (profile) => ({ name: profile.email, image: undefined }),
       },

@@ -44,6 +44,26 @@ describe('ログインしていない人の呼び出し', () => {
     expect(connect).not.toHaveBeenCalled();
     expect(query).not.toHaveBeenCalled();
   });
+
+  it('ID トークンを直接送るログインは受け付けず、DB に接続しない', async () => {
+    const pool = new pg.Pool({ connectionString: 'postgresql://x:y@127.0.0.1:1/none' });
+    const connect = vi.spyOn(pool, 'connect');
+    const query = vi.spyOn(pool, 'query');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const auth = createAuth(env, pool);
+    const origin = env.BETTER_AUTH_URL;
+    const response = await auth.handler(
+      new Request(`${origin}/api/auth/sign-in/social`, {
+        method: 'POST',
+        headers: { origin, 'content-type': 'application/json' },
+        body: JSON.stringify({ provider: 'google', idToken: { token: idToken({ sub: '1', email: 'a@example.com' }) } }),
+      }),
+    );
+    expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({ code: 'ID_TOKEN_NOT_SUPPORTED' });
+    expect(connect).not.toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
+  });
 });
 
 describe('Google ログインで受け取る情報', () => {

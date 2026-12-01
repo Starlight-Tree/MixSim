@@ -1,11 +1,16 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "mixsim-web",
-  "main": ".open-next/worker.js",
+  // 入口は worker.ts（回数制限をかけてから、OpenNext が作る .open-next/worker.js に渡す）
+  "main": "worker.ts",
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // run_worker_first は足さない。静的なファイルが Worker を呼ぶようになり、回数制限にも数えられる
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "observability": { "enabled": true },
+  // 回数制限（src/lib/rate-limit.ts）: 同じ接続元から 60 秒に 60 回まで。超えた分は 429。数は Cloudflare の拠点ごとの、おおよその値。
+  // period は 10 か 60 だけで、rate-limit.ts の RETRY_AFTER_SECONDS と合わせる。namespace_id は、同じアカウントのほかの Worker と重ねない（同じ番号は、数を分け合う）
+  "ratelimits": [{ "name": "RATE_LIMITER", "namespace_id": "3600", "simple": { "limit": 60, "period": 60 } }],
   // 公開の値。API_BASE_URL は Cloud Run の API の URL（ないと、画面はデータを読めない）
   "vars": {
     "BETTER_AUTH_URL": "https://mixsim-web.wataru-apps.workers.dev",

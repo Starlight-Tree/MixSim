@@ -407,7 +407,7 @@ func TestMaxConns(t *testing.T) {
 		}
 	}
 	// 接続は、使うときまで張らない（DB は要らない）
-	pool, err := openReadOnlyPool(t.Context(), "postgresql://x:y@127.0.0.1:1/none", 2)
+	pool, err := openPool(t.Context(), "postgresql://x:y@127.0.0.1:1/none", 2)
 	if err != nil {
 		t.Fatal(err)
 	}

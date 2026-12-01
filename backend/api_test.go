@@ -16,7 +16,7 @@ import (
 func newTestAPI(t *testing.T) http.Handler {
 	t.Helper()
 	url := newSeededDB(t)
-	pool, err := openReadOnlyPool(context.Background(), url, defaultMaxConns)
+	pool, err := openPool(context.Background(), url, defaultMaxConns)
 	if err != nil {
 		t.Fatalf("接続できません: %T", err)
 	}
@@ -269,7 +269,7 @@ func TestCreateMaterial(t *testing.T) {
 // ログインできていない要求は、本文を調べる前に断り、何も登録しない。
 func TestCreateMaterialNeedsLogin(t *testing.T) {
 	url := newSeededDB(t)
-	pool, err := openReadOnlyPool(context.Background(), url, defaultMaxConns)
+	pool, err := openPool(context.Background(), url, defaultMaxConns)
 	if err != nil {
 		t.Fatalf("接続できません: %T", err)
 	}

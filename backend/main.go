@@ -53,7 +53,7 @@ func serveMain() int {
 
 	startCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	pool, err := openReadOnlyPool(startCtx, databaseURL, limit)
+	pool, err := openPool(startCtx, databaseURL, limit)
 	if err == nil {
 		err = pool.Ping(startCtx)
 	}

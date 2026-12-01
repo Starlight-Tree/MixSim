@@ -13,14 +13,28 @@ import (
 // 並びは id（や主キー）の順。画面は、この順を表示の順と色に使う。
 type pgStore struct{ pool *pgxpool.Pool }
 
-// read は、1 つの応答の中の問い合わせを、同じ時点のデータで行う。
-func (s pgStore) read(ctx context.Context, fn func(pgx.Tx) error) error {
-	return pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, fn)
+// statementTimeout を超える問い合わせは、DB が打ち切る。
+const statementTimeout = "5s"
+
+// inTx は、1 つのトランザクションで fn を動かす。DB の問い合わせは、必ずここを通す。
+// 打ち切りは SET LOCAL で指定する（このトランザクションだけに効き、使い回す接続には残らない）。
+func (s pgStore) inTx(ctx context.Context, options pgx.TxOptions, fn func(pgx.Tx) error) error {
+	return pgx.BeginTxFunc(ctx, s.pool, options, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SET LOCAL statement_timeout = '"+statementTimeout+"'"); err != nil {
+			return err
+		}
+		return fn(tx)
+	})
 }
 
-// CreateMaterial は材料を 1 件登録して id を返す。接続は読み取り専用が既定で、このトランザクションだけを書き込み可にする。
+// read は、1 つの応答の中の問い合わせを、同じ時点のデータで行う。DB が書き込みを拒否する。
+func (s pgStore) read(ctx context.Context, fn func(pgx.Tx) error) error {
+	return s.inTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, fn)
+}
+
+// CreateMaterial は材料を 1 件登録して id を返す。書き込むトランザクションは、これだけ。
 func (s pgStore) CreateMaterial(ctx context.Context, material NewMaterial) (id int, err error) {
-	err = pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{AccessMode: pgx.ReadWrite}, func(tx pgx.Tx) error {
+	err = s.inTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadWrite}, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `INSERT INTO materials (name, category, name_kana) VALUES ($1, $2, $3) RETURNING id`,
 			material.Name, material.Category, material.NameKana).Scan(&id)
 	})

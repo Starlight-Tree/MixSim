@@ -7,6 +7,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -197,7 +198,7 @@ func TestMixWithoutBatchHasNoUnitAmounts(t *testing.T) {
 		INSERT INTO mix_materials (mix_id, material_id, ratio) SELECT id, 1, 100 FROM added`); err != nil {
 		t.Fatal(err)
 	}
-	pool, err := openReadOnlyPool(ctx, url, defaultMaxConns)
+	pool, err := openPool(ctx, url, defaultMaxConns)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,5 +210,36 @@ func TestMixWithoutBatchHasNoUnitAmounts(t *testing.T) {
 	}
 	if got := mixes[0]; len(got.Materials) != 1 || got.Materials[0].UnitKgPerM3 != nil || len(got.Batches) != 0 || got.Batches == nil {
 		t.Errorf("練混ぜのない配合 = %+v", got)
+	}
+}
+
+// 読み取りのトランザクションは書き込めず、長い問い合わせは打ち切る。どちらの指定も、接続に残らない（プール接続で使い回すため）。
+func TestReadTransactionIsReadOnlyAndBounded(t *testing.T) {
+	ctx := context.Background()
+	pool, err := openPool(ctx, newSeededDB(t), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	store := pgStore{pool: pool}
+	var pgErr *pgconn.PgError
+	err = store.read(ctx, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, "DELETE FROM test_results")
+		return err
+	})
+	if !errors.As(err, &pgErr) || pgErr.Code != "25006" {
+		t.Errorf("読み取りで書き込めてしまいます: %v", err)
+	}
+	var within, after string
+	if err := store.read(ctx, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, "SHOW statement_timeout").Scan(&within)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, "SHOW statement_timeout").Scan(&after); err != nil {
+		t.Fatal(err)
+	}
+	if within != statementTimeout || after == statementTimeout {
+		t.Errorf("statement_timeout: トランザクションの中 %q、外 %q", within, after)
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -53,14 +54,15 @@ func sha256Hex(b []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// openReadOnlyPool は API 用の接続。既定では書き込みを DB 側で拒否し（例外は CreateMaterial）、長い問い合わせは打ち切る。
-func openReadOnlyPool(ctx context.Context, databaseURL string, limit int32) (*pgxpool.Pool, error) {
+// openPool は API 用の接続。本番の接続先は、トランザクション単位で使い回すプール接続（Prisma Postgres）なので、接続に設定を残さない:
+// 起動パラメーターを付けず、名前付きのプリペアドステートメントも作らない。
+// 読み取り専用と、長い問い合わせの打ち切りは、トランザクションごとに指定する（store.go の inTx）。
+func openPool(ctx context.Context, databaseURL string, limit int32) (*pgxpool.Pool, error) {
 	config, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
 		return nil, err
 	}
 	config.MaxConns = limit
-	config.ConnConfig.RuntimeParams["default_transaction_read_only"] = "on"
-	config.ConnConfig.RuntimeParams["statement_timeout"] = "5000"
+	config.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeCacheDescribe
 	return pgxpool.NewWithConfig(ctx, config)
 }

@@ -12,6 +12,9 @@
 # 依存とビルドの出力
 node_modules/
 .next/
+.open-next/
+.wrangler/
+.dev.vars
 next-env.d.ts
 *.tsbuildinfo
 /backend/api

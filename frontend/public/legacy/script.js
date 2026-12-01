@@ -190,14 +190,22 @@ const kgPriceOf = (packageId) => DB.package_kg_prices.find((row) => row.package_
 
 const packagesOf = (materialId) => DB.material_packages.filter((row) => row.material_id === materialId);
 
-// 荷姿と仕入先の組ごとの最新の単価を、kg 単価の安い順に
-function priceOptions(materialId) {
+// 荷姿と仕入先の組（CHAT_SQL.packages の DISTINCT ON と同じ列と順）
+const PACKAGE_KEY_COLUMNS = ["material_id", "supplier_id", "package_type", "content_amount", "content_unit"];
+
+// 組ごとに、price_date がいちばん新しい行
+function latestPricesOf(rows) {
   const latest = new Map();
-  packagesOf(materialId).forEach((row) => {
-    const key = [row.supplier_id, row.package_type, row.content_amount, row.content_unit].join("|");
+  rows.forEach((row) => {
+    const key = PACKAGE_KEY_COLUMNS.map((column) => row[column]).join("|");
     if (!latest.has(key) || latest.get(key).price_date < row.price_date) latest.set(key, row);
   });
-  return [...latest.values()]
+  return [...latest.values()];
+}
+
+// 荷姿と仕入先の組ごとの最新の単価を、kg 単価の安い順に
+function priceOptions(materialId) {
+  return latestPricesOf(packagesOf(materialId))
     .filter((row) => kgPriceOf(row.id) !== null)
     .sort((a, b) => kgPriceOf(a.id) - kgPriceOf(b.id));
 }
@@ -512,13 +520,17 @@ const amountUnitOf = (material, mixId) => {
   if (isLightweight(material)) return "L";
   return material.name === "AE剤" && recipeOf(mixId).some((item) => isLightweight(item.material)) ? "ml" : "kg";
 };
+// kg を量の単位の値にする。L は単位容積質量、ml は比重から（値の空欄は、呼ぶ側で確かめる）
+const amountFromKg = (kg, material, unit) => {
+  if (unit === "L") return kg / material.bulk_density_kg_per_l;
+  return unit === "ml" ? (kg / material.specific_gravity) * 1000 : kg;
+};
 const batchAmountOf = (mixId, material) => {
   const kg = unitAmountOf(mixId, material.id);
   const unit = amountUnitOf(material, mixId);
-  // 単位 1 あたりの kg
-  const kgPerUnit =
-    unit === "L" ? material.bulk_density_kg_per_l : unit === "ml" ? material.specific_gravity && material.specific_gravity / 1000 : 1;
-  return kg === null || kgPerUnit === null ? null : kg / kgPerUnit;
+  const blank =
+    (unit === "L" && material.bulk_density_kg_per_l === null) || (unit === "ml" && material.specific_gravity === null);
+  return kg === null || blank ? null : amountFromKg(kg, material, unit);
 };
 // kg の混和剤と添加剤だけ小数 2 桁
 const formatAmount = (value, material, mixId) => {
@@ -574,8 +586,8 @@ function amountColumnsOf(materials) {
 // P:C・B:C のかさ容積比（C が 1）。セメントは 25 kg = 16.6 L
 const LIGHT_SYMBOLS = { パーライト: "P", ビーズ: "B" };
 const CEMENT_L_PER_KG = 16.6 / 25;
-function lightToCementOf(mixId) {
-  const items = recipeOf(mixId);
+// items は { material, ratio } の一覧。軽量骨材かセメントがないか、軽量骨材の単位容積質量がなければ null
+function volumeRatioOf(items) {
   const lights = items.filter((item) => isLightweight(item.material));
   const cements = items.filter((item) => isCement(item.material));
   if (!lights.length || !cements.length || lights.some((item) => !item.material.bulk_density_kg_per_l)) return null;
@@ -583,6 +595,7 @@ function lightToCementOf(mixId) {
   const cementLitres = cements.reduce((sum, item) => sum + item.ratio * CEMENT_L_PER_KG, 0);
   return lightLitres / cementLitres;
 }
+const lightToCementOf = (mixId) => volumeRatioOf(recipeOf(mixId));
 const formatLightToCement = (value) =>
   value === null ? "—" : `${value.toLocaleString("ja-JP", { maximumFractionDigits: 1 })}:1`;
 

@@ -61,11 +61,8 @@ function materialsIn(text) {
   return [...new Set(ids)].map((id) => MATERIALS.get(id));
 }
 
-const typeIn = (text) => {
-  if (text.includes("高強度コンクリート")) return 3;
-  if (text.includes("普通コンクリート")) return 2;
-  return /断熱コンクリート|パーライトコンクリート/.test(text) ? PLAN.type_id : null;
-};
+// 通常の会話では、「パーライトコンクリート」も断熱の種類と読む
+const typeIn = (text) => namedTypeIdOf(text) ?? (text.includes("パーライトコンクリート") ? PLAN.type_id : null);
 
 /* ---------- 答えの部品 ---------- */
 

@@ -3,7 +3,7 @@
 // ログインは /login の画面。ログアウトは frame.js が /api/auth/sign-out を呼び、ページを読み直す。
 import type { LoginUser } from "../lib/session.ts";
 
-export function Markup({ user }: { user: LoginUser | null }) {
+export function Markup({ user, conductivityTemperature }: { user: LoginUser | null; conductivityTemperature: number }) {
   const menuName = user ? "アカウントメニュー" : "ログイン";
   return (
     <>
@@ -337,7 +337,7 @@ SOFTWARE.
                     {" "}
                     <div id="property-groups" />
                     {" "}
-                    <p className="note table-note">比重・含水率・熱伝導率は4週の値。熱伝導率は絶乾・平均温度23℃、気乾比重は計算値。</p>
+                    <p className="note table-note">{`比重・含水率・熱伝導率は4週の値。熱伝導率は絶乾・平均温度${conductivityTemperature}℃、気乾比重は計算値。`}</p>
                   </div>
                 </div>
                 {" "}
@@ -384,7 +384,7 @@ SOFTWARE.
                   {" "}
                   <div className="panel">
                     <div className="panel-head">
-                      <h2>比重と熱伝導率 23℃（W/(m·K)）</h2>
+                      <h2>{`比重と熱伝導率 ${conductivityTemperature}℃（W/(m·K)）`}</h2>
                     </div>
                     {" "}
                     <div className="chart" id="chart-conductivity" />

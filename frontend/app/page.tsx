@@ -12,7 +12,7 @@ export default async function Page() {
   const db = toLegacyDb(data);
   return (
     <>
-      <Markup user={user} />
+      <Markup user={user} conductivityTemperature={db.conductivity_temperature} />
       <script id="mixsim-data" type="application/json" dangerouslySetInnerHTML={{ __html: toScriptJson(db) }} />
       <LegacyScripts />
     </>

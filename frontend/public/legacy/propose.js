@@ -25,9 +25,7 @@ const planMaterialsOf = (plan) => chatMaterialsOf(plan.interpolated ? planAnchor
 const formatAmountBySize = (value) => formatFixed(value >= 100 ? 0 : value >= 1 ? 1 : 2)(value);
 function planAmountOf(material, kg, unitMixId) {
   const unit = amountUnitOf(material, unitMixId);
-  if (unit === "L") return { value: kg / material.bulk_density_kg_per_l, unit };
-  if (unit === "ml") return { value: (kg / material.specific_gravity) * 1000, unit };
-  return { value: kg, unit };
+  return { value: amountFromKg(kg, material, unit), unit };
 }
 const planAmountText = (material, kg, unitMixId) => {
   const { value, unit } = planAmountOf(material, kg, unitMixId);
@@ -126,14 +124,11 @@ function createChangeSection(previous, current) {
 function planFactsOf(plan) {
   const sumRatio = (matches) => plan.ratios.reduce((sum, item) => sum + (matches(item.material) ? item.ratio : 0), 0);
   const first = plan.ratios.find((item) => isLightweight(item.material));
-  const litres = plan.ratios
-    .filter((item) => isLightweight(item.material))
-    .reduce((sum, item) => sum + item.ratio / item.material.bulk_density_kg_per_l, 0);
   return {
     light: first
       ? {
           symbol: LIGHT_SYMBOLS[lightKindOf(first.material)] ?? "軽量骨材",
-          ratio: formatLightToCement(litres / (sumRatio(isCement) * CEMENT_L_PER_KG)),
+          ratio: formatLightToCement(volumeRatioOf(plan.ratios)),
         }
       : null,
     waterCement: `${formatFixed(0)((sumRatio((m) => m.name === "水") / sumRatio(isCement)) * 100)}%`,

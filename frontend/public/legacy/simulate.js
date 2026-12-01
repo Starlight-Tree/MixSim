@@ -412,29 +412,19 @@ const CHAT_RESULTS = {
       ),
   }),
 
-  packages: (materialIds) => {
-    const keyColumns = ["material_id", "supplier_id", "package_type", "content_amount", "content_unit"];
-    const latest = new Map();
-    DB.material_packages
-      .filter((row) => materialIds.includes(row.material_id))
-      .forEach((row) => {
-        const key = keyColumns.map((column) => row[column]).join("|");
-        if (!latest.has(key) || latest.get(key).price_date < row.price_date) latest.set(key, row);
-      });
-    return {
-      columns: ["name", "package_type", "content_amount", "content_unit", "price_yen", "price_date"],
-      records: [...latest.values()]
-        .sort((a, b) => keyColumns.reduce((order, column) => order || sqlCompare(a[column], b[column]), 0))
-        .map((row) => [
-          MATERIALS.get(row.material_id).name,
-          row.package_type,
-          sqlNumber(row.content_amount, 2),
-          row.content_unit,
-          String(row.price_yen),
-          row.price_date,
-        ]),
-    };
-  },
+  packages: (materialIds) => ({
+    columns: ["name", "package_type", "content_amount", "content_unit", "price_yen", "price_date"],
+    records: latestPricesOf(DB.material_packages.filter((row) => materialIds.includes(row.material_id)))
+      .sort((a, b) => PACKAGE_KEY_COLUMNS.reduce((order, column) => order || sqlCompare(a[column], b[column]), 0))
+      .map((row) => [
+        MATERIALS.get(row.material_id).name,
+        row.package_type,
+        sqlNumber(row.content_amount, 2),
+        row.content_unit,
+        String(row.price_yen),
+        row.price_date,
+      ]),
+  }),
 
   absorbedWater: (mixIds) => ({
     columns: ["name", "absorbed_kg_per_m3"],

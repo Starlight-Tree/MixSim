@@ -34,6 +34,13 @@ const readNumber = (text, pattern) => {
   return match ? Number(match[1]) : null;
 };
 
+// 文の中の種類名の mix_type_id（なければ null）
+const namedTypeIdOf = (text) => {
+  if (text.includes("高強度コンクリート")) return 3;
+  if (text.includes("普通コンクリート")) return 2;
+  return text.includes("断熱コンクリート") ? PLAN.type_id : null;
+};
+
 // 読み取れた項目だけを返す
 function parseRequest(source) {
   // NFKC で、全角の数字や記号を半角にする
@@ -94,9 +101,8 @@ function parseRequest(source) {
   const nominal = readNumber(text, /呼び強度\s*(\d+)/);
   if (nominal !== null) found.nominal = nominal;
 
-  if (text.includes("高強度コンクリート")) found.typeId = 3;
-  else if (text.includes("普通コンクリート")) found.typeId = 2;
-  else if (text.includes("断熱コンクリート")) found.typeId = PLAN.type_id;
+  const typeId = namedTypeIdOf(text);
+  if (typeId !== null) found.typeId = typeId;
   if (text.includes("ウレタン")) found.otherField = "ポリウレタンフォーム";
 
   if (/安く|安い|安価|費用を|コスト/.test(text)) found.priority = "cost";

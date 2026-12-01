@@ -28,9 +28,9 @@ VS Code の「Reopen in Container」で開きます。Node と Go が入りま�
 
 Google に求めるのは、本人の確認（`openid`）とメールアドレス（`email`）だけです。名前の列にはメールアドレスを入れ、写真は保存しません。
 
-公開中の版は、ログインを設定していません（`/login` には「Google でのログインは、まだ設定されていません」と出ます）。下の手順は、手元の開発用です。
+公開中の版も、Google でログインできます（設定は [Cloudflare Workers 向けのビルドと配備](#cloudflare-workers-向けのビルドと配備)）。下の手順は、手元の開発用です。
 
-Google の設定は、このアプリ専用にします。同意画面はクライアントではなく Google Cloud のプロジェクトごとに 1 つなので、ほかのアプリと共用すると、ログインに別のアプリの名前が出ます。公開中の版でログインを使うときは、開発用とは別に本番用のプロジェクトを作ります。
+Google の設定は、このアプリ専用にします。同意画面はクライアントではなく Google Cloud のプロジェクトごとに 1 つなので、ほかのアプリと共用すると、ログインに別のアプリの名前が出ます。公開中の版は、開発用とは別のプロジェクトを使います（同意画面は「本番環境」に公開。リダイレクト URI は、公開の URL の `/api/auth/callback/google`）。
 
 1. Google Cloud Console で、このアプリ専用のプロジェクトを作り、同意画面を設定します（アプリ名は `MixSim`、対象は外部）。テスト中の状態で使い、ログインするアカウントをテストユーザーに足します。
 2. 同じプロジェクトで、OAuth クライアント（ウェブ アプリケーション）を作り、承認済みのリダイレクト URI に `http://localhost:3600/api/auth/callback/google` を入れます。
@@ -78,8 +78,8 @@ DB のテストは、`mixsim_test_*` のデータベースを作っては消し�
 | DB | Prisma Postgres | 表の作成とサンプルデータは、GitHub Actions で流す（[本番の DB](#本番の-db)） |
 
 - API の接続文字列（プール接続）は Git に入れず、Secret Manager から Cloud Run に渡します。
-- ログインを設定していないので、材料はだれも登録できません。
-- 回数の制限と、DB の定期バックアップは、まだ入れていません。
+- ログインはできますが、API の `MATERIAL_REGISTER_EMAILS` を設定していないので、材料はだれも登録できません。
+- 回数の制限は、画面の Worker にだけ入れています（同じ接続元から 60 秒に 60 回まで。数は Cloudflare の拠点ごとの、おおよその値。`GET /api/auth/jwks` は数えません）。API（Cloud Run）を直接呼ぶ分の制限と、DB の定期バックアップは、まだ入れていません。
 
 ## Cloudflare Workers 向けのビルドと配備
 
@@ -92,7 +92,7 @@ npx wrangler deploy --config wrangler.jsonc --dry-run --outdir /tmp/mixsim-dry  
 
 - 配備は、Cloudflare にログインした手元の端末で行います（公開中の画面が変わります）。手元だけのファイルが混ざらないように、Git で追跡しているファイルだけを別のフォルダーに写し、そこの `frontend` で `npm ci --ignore-scripts` → `npm run build:cf` → `npx wrangler deploy --config wrangler.jsonc` の順に流します。
 - `--config` は外しません。外して配備すると、wrangler（4.158.0）は `opennextjs-cloudflare deploy` を呼びます。`--dry-run` では呼ばないので、この違いは dry-run では分かりません。
-- `wrangler.jsonc` の `vars`（`BETTER_AUTH_URL`・`API_BASE_URL`）は公開の値です。ログインを使うには、ログインの表の DB への Hyperdrive の binding（名前 `HYPERDRIVE`。クエリのキャッシュは無効）と、Worker の Secret（`BETTER_AUTH_SECRET`・`GOOGLE_CLIENT_ID`・`GOOGLE_CLIENT_SECRET`）を足します。どちらも、まだ入れていません。
+- `wrangler.jsonc` の `vars`（`BETTER_AUTH_URL`・`API_BASE_URL`）は公開の値です。ログインには、ログインの表の DB への Hyperdrive の binding（名前 `HYPERDRIVE`。クエリのキャッシュは無効。`wrangler.jsonc` にあります）と、Worker の Secret（`BETTER_AUTH_SECRET`・`GOOGLE_CLIENT_ID`・`GOOGLE_CLIENT_SECRET`）が要ります。Secret は Git に入れず、Cloudflare に直接登録します（配備しても残ります）。
 - Workers では、ログインの DB 接続を要求ごとに作って閉じます（接続は 1 本。接続先は Hyperdrive で、`DATABASE_URL` は使いません）。手元の Node は、1 つの接続プールを使い回します（`frontend/src/lib/auth.ts`）。
 - GitHub Actions の `Deploy`（`.github/workflows/deploy.yml`）は、まだ使いません。GitHub の environment `production` などの準備が済んでいないので、実行しないでください。
 - プライバシーポリシー（`/privacy`）は、受け取る情報・ブラウザーに保存するもの・使うサービスを変えたら直します。

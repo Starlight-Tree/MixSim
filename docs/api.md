@@ -29,7 +29,7 @@ DB への問い合わせを減らすため、`GET` の結果は API のプロセ
 
 登録できるのは、ログインした人（`Authorization: Bearer <JWT>`）のうち、`MATERIAL_REGISTER_EMAILS` にメールアドレスがある人だけです。ほかの経路は、ログインなしで使えます。更新と削除の経路はないので、登録した行は API からは消せません。
 
-会員登録とログインは画面側（Better Auth）が受け持ちます（設定は [development.md](development.md#ログインgoogle)）。公開中の版はログインを設定していないので、だれも登録できません。手元で試すときの JWT は、次の順で取ります。
+会員登録とログインは画面側（Better Auth）が受け持ちます（設定は [development.md](development.md#ログインgoogle)）。公開中の版はログインできますが、API に `MATERIAL_REGISTER_EMAILS` を設定していないので、だれも登録できません。手元で試すときの JWT は、次の順で取ります。
 
 1. `http://localhost:3600/login` で、Google でログインします。
 2. 同じブラウザーで `http://localhost:3600/api/auth/token` を開くと、`{"token":"…"}` が出ます。15 分で期限が切れます。期限内は誰でもこの JWT で登録できるので、人に見せません。

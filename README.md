@@ -27,11 +27,14 @@ flowchart LR
     W -->|reads over REST| A["Go API<br/>Cloud Run"]
     A -->|reads and material registration| D[("PostgreSQL<br/>Prisma Postgres")]
     T["api migrate / api seed<br/>GitHub Actions (manual)"] -->|tables and sample data| D
+    W -->|sign-in| G[Google]
+    W -->|"auth tables<br/>via Hyperdrive"| D
+    A -.->|"fetches JWT keys"| W
 ```
 
 The Next.js server reads the data from the API each time the page is opened. The API's only write is material registration, where an allowed user calls the API directly with a JWT (the UI has no form for it).
 
-The diagram shows where the public deployment runs; locally the app runs with Docker Compose (PostgreSQL 17). Sign-in is not configured in the public deployment, so materials cannot be registered there.
+The diagram shows where the public deployment runs; locally the app runs with Docker Compose (PostgreSQL 17). The public deployment supports Google sign-in, but no user is allowed to register materials there yet.
 
 ## Quick start
 

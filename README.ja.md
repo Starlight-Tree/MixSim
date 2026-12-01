@@ -27,11 +27,14 @@ flowchart LR
     W -->|REST API で読み取り| A["Go の API<br/>Cloud Run"]
     A -->|読み取りと材料の登録| D[("PostgreSQL<br/>Prisma Postgres")]
     T["api migrate / api seed<br/>GitHub Actions（手動）"] -->|表の作成とサンプルデータ| D
+    W -->|ログイン| G[Google]
+    W -->|"ログインの表<br/>Hyperdrive 経由"| D
+    A -.->|"JWT の検証の鍵を取得"| W
 ```
 
 画面は、開くたびに Next.js のサーバーが API からデータを読んで作ります。API の書き込みは材料の登録だけで、許可した人が JWT を付けて API を直接呼びます（画面に入力欄はありません）。
 
-図の実行場所は公開中の版のもので、手元では Docker Compose（PostgreSQL 17）で動かします。公開中の版はログインが未設定なので、材料は登録できません。
+図の実行場所は公開中の版のもので、手元では Docker Compose（PostgreSQL 17）で動かします。公開中の版は Google でログインできますが、登録を許可する人を設定していないので、材料は登録できません。
 
 ## クイックスタート
 

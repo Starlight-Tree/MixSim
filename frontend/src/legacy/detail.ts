@@ -1,33 +1,37 @@
-"use strict";
-
 /* 詳細の小窓（材料・配合） */
 
 import "./insulation.js"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.js を参照）
-import { DB } from "./data.js";
+import { DB } from "./data.ts";
 import {
-  CONDUCTIVITY_UNIT, CONDUCTIVITY_TEMPERATURE, CONDUCTIVITY_HEADING, MEASURES, MATERIALS, MIXES, PROPERTIES, METHODS,
-  SPEC_ITEMS, companyName, materialLabel, mixTypeName, curingLabel, RESULTS, recipeOf, usedMixesOf, differenceOf,
-  kgPriceOf, packagesOf, priceOptions, chosenPackage, costOf, formatValue, formatYen, formatKgPrice, state, $,
-  tabPanel, createElement, createSvg, fillTable, markSelectedRow, createMixName, formatDensity, byColumnOrder,
-  amountUnitOf, batchAmountOf, formatAmount, packageText, priceText, switchView,
+  CONDUCTIVITY_UNIT, CONDUCTIVITY_TEMPERATURE, CONDUCTIVITY_HEADING, MATERIALS, MIXES, PROPERTIES, METHODS, SPEC_ITEMS,
+  companyName, materialLabel, mixTypeName, curingLabel, recipeOf, usedMixesOf, differenceOf, kgPriceOf, packagesOf,
+  priceOptions, chosenPackage, costOf, formatValue, formatYen, formatKgPrice, createSvg, fillTable,
+  markSelectedRow, createMixName, formatDensity, byColumnOrder, amountUnitOf, batchAmountOf, formatAmount, packageText,
+  priceText, switchView,
 } from "./script.js";
-import { slumpText } from "./wide-table.js";
+import { slumpText } from "./wide-table.ts";
+import { createElement, find, isInside, required } from "./dom.ts";
+import { MEASURES, RESULTS, state, tabPanel } from "./script-typed.ts";
+import type { Cell, DetailTarget, Grading, Material, MaterialPackage, Mix } from "./types.ts";
 
-const detailDialog = $("#detail");
-const detailBody = $("#detail-body");
-const detailTitle = $("#detail-title");
-const detailToggle = $("#detail-toggle");
+const detailDialog = find<HTMLDialogElement>("#detail");
+const detailBody = find<HTMLElement>("#detail-body");
+const detailTitle = find<HTMLElement>("#detail-title");
+const detailToggle = find<HTMLElement>("#detail-toggle");
 
 const GRADING_LABELS = [0.15, 0.3, 0.6, 1.2, 2.5, 5, 10, 20, 40];
 const GRADING_HEIGHT = 200;
 
-function createSection(title, ...children) {
+// 小窓に出す表の列
+type DetailColumn = { label: string; className?: string };
+
+function createSection(title: string, ...children: Node[]) {
   const section = createElement("section", "detail-section");
   section.append(createElement("h3", "", title), ...children);
   return section;
 }
 
-function createFacts(pairs) {
+function createFacts(pairs: [string, Cell][]) {
   const list = createElement("dl", "facts");
   pairs.forEach(([label, value]) => {
     const row = createElement("div");
@@ -40,7 +44,7 @@ function createFacts(pairs) {
   return list;
 }
 
-function createDetailTable(columns, rows) {
+function createDetailTable(columns: DetailColumn[], rows: Cell[][]) {
   const wrap = createElement("div", "table-scroll");
   const table = createElement("table", "detail-table");
   fillTable(table, columns, rows);
@@ -48,7 +52,7 @@ function createDetailTable(columns, rows) {
   return wrap;
 }
 
-const formatDate = (text) => {
+const formatDate = (text: string) => {
   const [year, month, day] = text.split("-").map(Number);
   return `${year}年${month}月${day}日`;
 };
@@ -56,23 +60,25 @@ const formatDate = (text) => {
 /* ---------- 材料 ---------- */
 
 // 絶乾比重を別に持つ材料は、比重が表乾の値
-function gravityNote(material) {
+function gravityNote(material: Material) {
   const hasDryValue = DB.material_specs.some(
     (row) => row.material_id === material.id && SPEC_ITEMS.get(row.spec_item_id).name === "絶乾比重",
   );
   return hasDryValue ? "表乾の値" : "";
 }
 
-// 粒度曲線（横軸は対数）
-function createGradingChart(material, rows) {
+// 粒度曲線（横軸は対数）。rows は 1 行以上で、ふるいの寸法の小さい順
+function createGradingChart(material: Material, rows: Grading[]) {
   const width = 340;
   const margin = { top: 10, right: 12, bottom: 38, left: 34 };
   const plotWidth = width - margin.left - margin.right;
   const plotHeight = GRADING_HEIGHT - margin.top - margin.bottom;
-  const low = Math.log(rows[0].sieve_mm);
-  const high = Math.log(rows[rows.length - 1].sieve_mm);
-  const x = (value) => margin.left + (plotWidth * (Math.log(value) - low)) / (high - low);
-  const y = (value) => margin.top + plotHeight * (1 - value / 100);
+  const smallest = required(rows[0], "粒度の行").sieve_mm;
+  const largest = required(rows.at(-1), "粒度の行").sieve_mm;
+  const low = Math.log(smallest);
+  const high = Math.log(largest);
+  const x = (value: number) => margin.left + (plotWidth * (Math.log(value) - low)) / (high - low);
+  const y = (value: number) => margin.top + plotHeight * (1 - value / 100);
 
   const svg = createSvg("svg", {
     viewBox: `0 0 ${width} ${GRADING_HEIGHT}`,
@@ -85,7 +91,7 @@ function createGradingChart(material, rows) {
       createSvg("text", { x: margin.left - 6, y: y(tick) + 4, "text-anchor": "end" }, String(tick)),
     );
   });
-  GRADING_LABELS.filter((size) => size >= rows[0].sieve_mm && size <= rows[rows.length - 1].sieve_mm).forEach((size) => {
+  GRADING_LABELS.filter((size) => size >= smallest && size <= largest).forEach((size) => {
     svg.append(createSvg("text", { x: x(size), y: margin.top + plotHeight + 16, "text-anchor": "middle" }, String(size)));
   });
   svg.append(
@@ -101,12 +107,15 @@ function createGradingChart(material, rows) {
   return wrap;
 }
 
-function createGradingSection(material) {
+function createGradingSection(material: Material) {
   const rows = DB.material_gradings
     .filter((row) => row.material_id === material.id)
     .sort((a, b) => a.sieve_mm - b.sieve_mm);
   if (!rows.length) return null;
-  const summary = DB.material_grading_summary.find((row) => row.material_id === material.id);
+  const summary = required(
+    DB.material_grading_summary.find((row) => row.material_id === material.id),
+    "粒度の概要",
+  );
   const table = createElement("details", "table-view");
   table.append(
     createElement("summary", "", "通過率を表で見る"),
@@ -126,7 +135,7 @@ function createGradingSection(material) {
   );
 }
 
-function createPackageSection(material) {
+function createPackageSection(material: Material) {
   const packages = packagesOf(material.id);
   if (!packages.length) return createSection("荷姿と単価", createElement("p", "note", "単価の登録はありません。"));
   const list = createElement("ul", "card-list");
@@ -146,7 +155,9 @@ function createPackageSection(material) {
 // 画像のない材料に出す共通のモック
 const MOCK_IMAGE = "images/mock.svg";
 
-const imagesOf = (material) => {
+type Thumbnail = { src: string; alt: string; caption: string };
+
+const imagesOf = (material: Material): Thumbnail[] => {
   const registered = DB.material_images.filter((row) => row.material_id === material.id);
   if (!registered.length) {
     return [{ src: MOCK_IMAGE, alt: `${material.name}の画像（モック）`, caption: "モック画像です。実物の写真ではありません。" }];
@@ -159,7 +170,7 @@ const imagesOf = (material) => {
 };
 
 // 押すと拡大し、もう一度押すと戻る
-function createThumbnail({ src, alt, caption }) {
+function createThumbnail({ src, alt, caption }: Thumbnail) {
   const figure = createElement("figure", "thumb");
   const button = createElement("button", "thumb__button");
   button.type = "button";
@@ -182,7 +193,7 @@ function createThumbnail({ src, alt, caption }) {
   return figure;
 }
 
-function createMaterialTop(material, facts) {
+function createMaterialTop(material: Material, facts: HTMLElement) {
   const top = createElement("div", "detail-top");
   const list = createElement("div", "thumb-list");
   list.append(...imagesOf(material).map(createThumbnail));
@@ -190,7 +201,7 @@ function createMaterialTop(material, facts) {
   return top;
 }
 
-function createUsageSection(material) {
+function createUsageSection(material: Material) {
   const used = usedMixesOf(material);
   if (!used.length) return createSection("使っている配合", createElement("p", "note", "まだありません。"));
   const list = createElement("div", "chips");
@@ -208,8 +219,11 @@ function createUsageSection(material) {
   return createSection("使っている配合", list);
 }
 
-function buildMaterialDetail(id) {
-  const material = MATERIALS.get(id);
+// 小窓の中身。parts は上から順に並べる
+type DetailContent = { title: string; parts: HTMLElement[] };
+
+function buildMaterialDetail(id: number): DetailContent {
+  const material: Material = MATERIALS.get(id);
   const note = gravityNote(material);
   const specs = DB.material_specs
     .filter((row) => row.material_id === id)
@@ -242,16 +256,21 @@ function buildMaterialDetail(id) {
     createPackageSection(material),
     createUsageSection(material),
   ];
-  return { title: material.name, parts: parts.filter(Boolean) };
+  return { title: material.name, parts: parts.filter((part) => part !== null) };
 }
 
 /* ---------- 配合 ---------- */
 
-function createRecipeSection(mix) {
-  const base = mix.base_mix_id === null ? null : MIXES.get(mix.base_mix_id);
-  const changed = new Map(differenceOf(mix).map((item) => [item.material.id, item]));
+// 元の配合と比率が違う材料（script.js の differenceOf）。片方にしかない側は null
+type Difference = { material: Material; from: number | null; to: number | null };
+type RecipeRow = { material: Material; ratio: number | null };
+
+function createRecipeSection(mix: Mix) {
+  const base: Mix | null = mix.base_mix_id === null ? null : MIXES.get(mix.base_mix_id);
+  const differences: Difference[] = differenceOf(mix);
+  const changed = new Map(differences.map((item): [number, Difference] => [item.material.id, item]));
   // 元の配合にだけある材料の行も残す
-  const rows = [
+  const rows: RecipeRow[] = [
     ...recipeOf(mix.id),
     ...[...changed.values()].filter((item) => item.to === null).map((item) => ({ material: item.material, ratio: null })),
   ].sort((a, b) => byColumnOrder(a.material, b.material));
@@ -285,7 +304,7 @@ function createRecipeSection(mix) {
   return createSection("材料と比率", wrap, note);
 }
 
-function createCostSection(mix) {
+function createCostSection(mix: Mix) {
   const total = createElement("p", "cost-total");
   const note = createElement("p", "note");
   const update = () => {
@@ -300,7 +319,7 @@ function createCostSection(mix) {
     .map(({ material }) => {
       const label = createElement("label", "choice-field");
       const select = createElement("select");
-      priceOptions(material.id).forEach((row) => {
+      priceOptions(material.id).forEach((row: MaterialPackage) => {
         const option = createElement(
           "option",
           "",
@@ -321,14 +340,14 @@ function createCostSection(mix) {
   return createSection("m³単価", total, ...choices, note);
 }
 
-function createBatchSection(mix) {
+function createBatchSection(mix: Mix) {
   const batches = DB.batches.filter((batch) => batch.mix_id === mix.id);
   if (!batches.length) return createSection("練混ぜの記録", createElement("p", "note", "まだありません。"));
   const blocks = batches.map((batch) => {
     const block = createElement("div", "batch");
     const results = DB.batch_results
       .filter((row) => row.batch_id === batch.id)
-      .map((row) => {
+      .map((row): [string, string] => {
         const property = PROPERTIES.get(METHODS.get(row.test_method_id).property_id);
         const target = property.name === "空気量" ? `（目標 ${mix.air_content_pct}%）` : "";
         const value = property.name === "スランプ" ? slumpText(row.value) : row.value;
@@ -338,6 +357,8 @@ function createBatchSection(mix) {
     const shapes = [...new Set(specimens.map((row) => row.shape))].map(
       (shape) => `${shape} × ${specimens.filter((row) => row.shape === shape).length}`,
     );
+    const freshVolume: [string, string][] =
+      batch.fresh_volume_l === null ? [] : [["練り上がりの体積", `${batch.fresh_volume_l.toFixed(1)} L`]];
     const weighed = createElement("details", "table-view");
     weighed.append(
       createElement("summary", "", "計量した値を見る"),
@@ -358,11 +379,7 @@ function createBatchSection(mix) {
         "card-main",
         `${batch.batch_no} 回目・${formatDate(batch.mixed_on)}${batch.room_temperature_c === null ? "" : `・室温 ${batch.room_temperature_c}℃`}`,
       ),
-      createFacts([
-        ...results,
-        ...(batch.fresh_volume_l === null ? [] : [["練り上がりの体積", `${batch.fresh_volume_l.toFixed(1)} L`]]),
-        ["供試体", shapes.join("、")],
-      ]),
+      createFacts([...results, ...freshVolume, ["供試体", shapes.join("、")]]),
       weighed,
     );
     return block;
@@ -370,7 +387,7 @@ function createBatchSection(mix) {
   return createSection("練混ぜの記録", ...blocks);
 }
 
-function createPerformanceSection(mix) {
+function createPerformanceSection(mix: Mix) {
   const results = RESULTS.filter((result) => result.mix.id === mix.id);
   if (!results.length) return createSection("性能", createElement("p", "note", "測定結果はまだありません。"));
   return createSection(
@@ -391,8 +408,9 @@ function createPerformanceSection(mix) {
   );
 }
 
-function buildMixDetail(id) {
-  const mix = MIXES.get(id);
+function buildMixDetail(id: number): DetailContent {
+  const mix: Mix = MIXES.get(id);
+  const description: [string, string][] = mix.description ? [["説明", mix.description]] : [];
   return {
     title: mix.name,
     parts: [
@@ -400,7 +418,7 @@ function buildMixDetail(id) {
         ["種類", mixTypeName(mix)],
         ["区分", mix.base_mix_id === null ? "基本配合" : `「${MIXES.get(mix.base_mix_id).name}」を元にした配合`],
         ["状態", mix.status],
-        ...(mix.description ? [["説明", mix.description]] : []),
+        ...description,
       ]),
       createRecipeSection(mix),
       createCostSection(mix),
@@ -419,7 +437,7 @@ let foldedScrollTop = 0;
 
 const isFolded = () => detailBody.hidden;
 
-function setFolded(folded) {
+function setFolded(folded: boolean) {
   if (folded === isFolded()) return;
   if (folded) foldedScrollTop = detailBody.scrollTop;
   detailBody.hidden = folded;
@@ -431,7 +449,7 @@ function setFolded(folded) {
 }
 
 // 一覧は操作できるまま。別の行を押すと中身を入れ替える
-function openDetail(type, id) {
+function openDetail(type: DetailTarget["type"], id: number) {
   const { title, parts } = DETAIL_BUILDERS[type](id);
   state.detail = { type, id };
   detailTitle.textContent = title;
@@ -454,18 +472,19 @@ function closeDetail() {
 }
 
 // 見出しの行は全体で開閉（文字の選択中は除く）
-detailDialog.querySelector(".detail-head").addEventListener("click", (event) => {
-  if (!event.target.closest("#detail-toggle") && String(window.getSelection())) return;
+find(".detail-head", detailDialog).addEventListener("click", (event) => {
+  const onToggle = event.target instanceof Element && event.target.closest("#detail-toggle");
+  if (!onToggle && String(window.getSelection())) return;
   setFolded(!isFolded());
 });
 
 // 外側を押したら閉じる（中で押し始めた操作と、畳んだ帯は除く）。行を押すと、閉じた直後の click で開き直す
 let pressedOutside = false;
 document.addEventListener("pointerdown", (event) => {
-  pressedOutside = event.button === 0 && !detailDialog.contains(event.target);
+  pressedOutside = event.button === 0 && !isInside(detailDialog, event.target);
 });
 document.addEventListener("pointerup", (event) => {
-  if (pressedOutside && !isFolded() && !detailDialog.contains(event.target)) closeDetail();
+  if (pressedOutside && !isFolded() && !isInside(detailDialog, event.target)) closeDetail();
   pressedOutside = false;
 });
 
@@ -478,7 +497,7 @@ document.addEventListener("keydown", (event) => {
   // 小窓の中にいたら、開いた行（なければ帯のボタン）へ戻す
   if (!hadFocus) return;
   const key = `${state.detail.type}:${state.detail.id}`;
-  const opener = tabPanel.querySelector(`.row-opener[data-detail="${key}"]`);
+  const opener = required(tabPanel, "要素「#tab-panel」").querySelector<HTMLElement>(`.row-opener[data-detail="${key}"]`);
   (opener ?? detailToggle).focus({ preventScroll: true });
 });
 

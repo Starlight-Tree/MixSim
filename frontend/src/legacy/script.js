@@ -3,10 +3,10 @@
 /* 共通の計算と部品、配合マスタ・材料マスタ・比較・相関グラフ、画面の切り替え */
 
 import "./frame.js"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.js を参照）
-import { DB } from "./data.js";
-import { toggleMaximize, renderPropertyList } from "./wide-table.js";
+import { DB } from "./data.ts";
+import { toggleMaximize, renderPropertyList } from "./wide-table.ts";
 import { renderInsulationList, renderInsulationCompare, renderInsulationRelation } from "./insulation.js";
-import { openDetail, closeDetail } from "./detail.js";
+import { openDetail, closeDetail } from "./detail.ts";
 import { metricText, shortMixName } from "./report.js";
 import { renderSimulate } from "./simulate.js";
 

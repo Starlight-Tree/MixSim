@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "ログイン｜MixSim" };
 
 // ログインは Google アカウントだけ（初めての人は、ログインするとそのまま登録される）。形は TownScan のログイン画面と同じ:
 // 中央のカードに、アプリの絵と名前・ログインでできること 1 行・Google のボタンだけを置き、カードの下に戻るリンクを出す。
-// 戻るリンクとメニューからの入口は、ふつうのリンク（ページを読み直す）。配合の画面の JS（public/legacy/）は、読み込みのときに 1 回だけ動くため
+// 戻るリンクとメニューからの入口は、ふつうのリンク（ページを読み直す）。配合の画面の JS（src/legacy/）は、読み込みのときに 1 回だけ動くため
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string | string[] }> }) {
   if (await currentUser()) redirect("/");
   const configured = await authConfigured();

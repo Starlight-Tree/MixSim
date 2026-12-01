@@ -2,9 +2,6 @@
 
 import { useEffect } from "react";
 
-// 画面の JS（public/legacy。ES modules）の入口。import でたどる全部が、決まった順で 1 回だけ実行される（順は main.js を参照）
-const ENTRY = "/legacy/main.js";
-
 declare global {
   interface Window {
     mixsimLoading?: boolean;
@@ -22,16 +19,13 @@ const showLoadError = () => {
 // ページの描画（hydration）の後に読み込む。React が描いた DOM を、JS が書き換える
 export function LegacyScripts() {
   useEffect(() => {
-    // 開発時の二重実行や再マウントで、入口を 2 回足さない（JS は 1 回しか実行されないが、load のたびに最初の画面を出し直してしまう）
+    // 開発時の二重実行や再マウントで、入口を 2 回足さない（JS は 1 回しか実行されないが、読み込みのたびに最初の画面を出し直してしまう）
     if (window.mixsimLoading) return;
     window.mixsimLoading = true;
-    const script = document.createElement("script");
-    script.type = "module";
-    script.src = ENTRY;
-    // import でたどるファイルが 1 本でも取れなければ error になり、load は出ない
-    script.addEventListener("error", showLoadError);
-    script.addEventListener("load", () => window.mixsimStart?.());
-    document.body.append(script);
+    // 画面の JS（src/legacy。ES modules）の入口。import でたどる全部が、決まった順で 1 回だけ実行される（順は main.js を参照）。
+    // Next が束ねた 1 つのまとまりを、ここで取りに行く。取れなかったとき、実行の途中で例外が出たときは、失敗の文を出す。
+    // typeof window の分岐は、サーバー側（Worker）の束ねに画面の JS を入れないため（外すと Worker が大きくなる）。ブラウザーでは必ず通る
+    if (typeof window !== "undefined") import("../legacy/main.js").then(() => window.mixsimStart?.(), showLoadError);
   }, []);
   return null;
 }

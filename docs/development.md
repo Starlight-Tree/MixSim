@@ -6,7 +6,8 @@
 |---|---|
 | `backend/` | Go の REST API。`api migrate`（番号付きのマイグレーション）と `api seed`（架空のサンプルデータ）も同じバイナリ |
 | `frontend/` | Next.js。`app/page.tsx` が API から読み、`src/lib/legacy-db.ts` で画面の形にまとめて渡す |
-| `frontend/public/legacy/` | 画面の JS と CSS（素の JavaScript の ES modules） |
+| `frontend/src/legacy/` | 画面の JS（ES modules。TypeScript に置き換え中で、`.ts` と `.js` が混ざる） |
+| `frontend/public/legacy/` | 画面の CSS |
 | `docker-compose.yml` | `db`・`api`・`frontend`。道具の `migrate`・`seed`（profile `tools`） |
 | `.devcontainer/` | 開発コンテナ（`dev` とテスト用の `test-db`） |
 
@@ -127,9 +128,10 @@ gh workflow run db.yml --ref main -f action=status
 
 ## 画面の JS
 
-- `public/legacy/` の JS は ES modules です。ページの描画の後に、`src/components/LegacyScripts.tsx` が入口の `main.js` を読み込みます。ファイルは互いに import していて、実行順は各ファイルの最初の import（1 つ前のファイル）で決まります。この行は、並べ替えたり消したりしないでください。最後まで読めたら `window.mixsimStart()` で最初の画面を出します。
+- `src/legacy/` の JS は ES modules で、Next が 1 つのまとまりに束ねます。ページの描画の後に、`src/components/LegacyScripts.tsx` が入口の `main.js` を `import()` で読み込みます（取れなかったとき、実行の途中で例外が出たときは、「画面の読み込みに失敗しました」を出します）。`import()` は `typeof window` の分岐の中に置いています。外すと、画面の JS がサーバー側（Worker）の束ねにも入り、Worker が大きくなります。ファイルは互いに import していて、実行順は各ファイルの最初の import（1 つ前のファイル）で決まります。この行は、並べ替えたり消したりしないでください。最後まで読めたら `window.mixsimStart()` で最初の画面を出します。
+- TypeScript にしたのは `data.ts`・`wide-table.ts`・`detail.ts` で、`npm run typecheck` が strict で見ます。ほかの `.js` は型を見ません（`allowJs` は束ねるためで、`checkJs` は入れていません）。`.ts` を import するときは、拡張子まで書きます（`./data.ts`）。`types.ts` は型、`dom.ts` は型つきの小さな部品です。`script-typed.ts` は、まだ JS の `script.js` の値に型をつけて渡す窓口で、`script.js` を `.ts` にしたら要らなくなります。
 - ほかのファイルの名前は、`export` と `import` で使います。`import` した名前には代入できないので、ほかのファイルの変数は `setChatRepeat()` などの関数で書き換えます。
 - チャットが画面に出す SQL（`simulate.js` の `CHAT_SQL`）は実行しません。直すときは、画面の表を作る `CHAT_RESULTS` も合わせます。
 - `src/components/Markup.tsx` は画面の骨組みです。JS が中身を書き換えるので、状態を持たせず、再描画しないようにします。
-- チャットの設定値（目標の選択肢、割増など）は `src/lib/screen-settings.ts` にあります。サンプルデータの id は、ここ（配合・配合の種類・養生）のほか、`public/legacy/ask.js`（材料・配合の種類）と `public/legacy/plan.js`（配合の種類・養生）にも直接書いてあります。サンプルデータの id が変わったら、3 つとも合わせます。
+- チャットの設定値（目標の選択肢、割増など）は `src/lib/screen-settings.ts` にあります。サンプルデータの id は、ここ（配合・配合の種類・養生）のほか、`src/legacy/ask.js`（材料・配合の種類）と `src/legacy/plan.js`（配合の種類・養生）にも直接書いてあります。サンプルデータの id が変わったら、3 つとも合わせます。
 - 確認は PC 幅の Chrome で行います（スマホ・Safari・Firefox は要件外）。

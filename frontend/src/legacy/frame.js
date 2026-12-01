@@ -2,7 +2,7 @@
 
 /* 画面の枠（サイドパネル・メニュー・テーマ） */
 
-import "./data.js"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.js を参照）
+import "./data.ts"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.js を参照）
 
 (() => {
   const $ = (selector) => document.querySelector(selector);

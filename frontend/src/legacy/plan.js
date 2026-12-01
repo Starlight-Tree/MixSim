@@ -3,7 +3,7 @@
 /* 配合の提案の計算（モック）: 文の読み取り・作る量・候補・荷姿と金額。AI にはつながない */
 
 import "./report.js"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.js を参照）
-import { DB } from "./data.js";
+import { DB } from "./data.ts";
 import { MIXES, recipeOf, unitsOf, priceOptions, costPerM3Of, byColumnOrder, ratioOf } from "./script.js";
 import { REPORT, formatFixed, reportValuesOf, shortMixName } from "./report.js";
 

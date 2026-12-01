@@ -3,7 +3,7 @@
 /* チャットの部品（モック）: 吹き出し・選択肢・処理の表示・入力欄・ガイドモード。SQL は実行しない */
 
 import "./history.js"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.js を参照）
-import { DB } from "./data.js";
+import { DB } from "./data.ts";
 import {
   MEASURES, MATERIALS, MIXES, CURINGS, mixTypeName, curingLabel, RESULTS, recipeOf, unitAmountOf, PACKAGE_KEY_COLUMNS,
   latestPricesOf, state, $, statusLine, createElement, materialsUsedOf, switchView,

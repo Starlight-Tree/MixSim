@@ -3,7 +3,7 @@
 /* ガイドモードの流れ（モック）: 分野 → 性能 → 候補 → 作る量 → 結果。計算は plan.js */
 
 import "./plan.js"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.js を参照）
-import { DB } from "./data.js";
+import { DB } from "./data.ts";
 import {
   CONDUCTIVITY_UNIT, CONDUCTIVITY_TEMPERATURE, CONDUCTIVITY_HEADING, materialLabel, typeNameOf, shortTypeNameOf,
   recipeOf, formatYen, $, statusLine, createElement, isCement, isLightweight, amountUnitOf, amountFromKg,

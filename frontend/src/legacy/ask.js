@@ -3,12 +3,12 @@
 /* 通常の会話（モック）: 画面のデータから答え、作る相談はガイドモードに案内する。決まった聞き方だけを読み取る */
 
 import "./propose.js"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.js を参照）
-import { DB } from "./data.js";
+import { DB } from "./data.ts";
 import {
   CONDUCTIVITY_UNIT, CONDUCTIVITY_HEADING, MATERIALS, MIXES, materialLabel, typeNameOf, shortTypeNameOf, usedMixesOf,
   priceOptions, lowestKgPriceOf, formatKgPrice, statusLine, createElement, formatDensity, openPropertyList,
 } from "./script.js";
-import { openDetail } from "./detail.js";
+import { openDetail } from "./detail.ts";
 import {
   REPORT, REPORT_METRICS, metricText, headingOf, shortMixName, createReportTable, createSummary,
 } from "./report.js";

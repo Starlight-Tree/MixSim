@@ -1,4 +1,4 @@
-// API の応答を、画面の JS（public/legacy）が使う形（表ごとの行の一覧）にまとめる。
+// API の応答を、画面の JS（src/legacy）が使う形（表ごとの行の一覧）にまとめる。
 // 行の並びは API の順（id や主キーの順）のまま。画面は、この順を表示の順と色に使う。
 import type { ApiData, Insulation, Mix, TestResult } from "./api-types.ts";
 import { CHAT_SETTINGS, INSULATION_CALCULATED, INSULATION_CONDITIONS } from "./screen-settings.ts";

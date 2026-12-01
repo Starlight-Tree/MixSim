@@ -5,7 +5,7 @@ export const metadata: Metadata = { title: "プライバシーポリシー｜Mix
 const ISSUES_URL = "https://github.com/Starlight-Tree/MixSim/issues";
 
 // 書いてある内容は、実装と合わせる。受け取る情報（src/lib/auth.ts・backend/migrations/0002_better_auth.sql）、
-// ブラウザーに保存するもの（public/legacy/ の localStorage・sessionStorage）、使うサービスを変えたら、ここも直して日付を更新する。
+// ブラウザーに保存するもの（src/legacy/ の localStorage・sessionStorage）、使うサービスを変えたら、ここも直して日付を更新する。
 // 戻るリンクはふつうのリンク（配合の画面の JS は、読み込みのときに 1 回だけ動くため）
 export default function PrivacyPage() {
   return (

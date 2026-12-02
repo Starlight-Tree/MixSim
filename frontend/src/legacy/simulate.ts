@@ -20,6 +20,7 @@ import {
   setDeclinedSuggestion,
 } from "./ask.ts";
 import { chatRestoring, recordAction, leaveHistory, renderHistory } from "./history.ts";
+import { resetTurnState } from "./chat-api.ts";
 
 // search は通常の会話、sim はガイドモード
 type ChatMode = "search" | "sim";
@@ -632,6 +633,29 @@ async function showProcessing(steps: ProcessingStep[]) {
   return true;
 }
 
+// API の返事を待つ間の表示。返ってきたら呼ぶ。会話が作り直されていたら false（結果は出さない）
+function showWaiting() {
+  const session = chatSession;
+  chatBusy = true;
+  chatRepeat = null;
+  chatTextHandler = null;
+  updateChatSend();
+  const spinner = createElement("span", "chat-spinner");
+  spinner.setAttribute("aria-hidden", "true");
+  const line = createElement("p", "chat-waiting");
+  line.append(spinner, "回答を作っています…");
+  const message = addChatMessage("bot", line);
+  revealChat(message);
+  statusLine.textContent = "回答を作っています。";
+  return () => {
+    message.remove();
+    if (session !== chatSession) return false;
+    chatBusy = false;
+    updateChatSend();
+    return true;
+  };
+}
+
 /* ---------- 入力欄と新しい会話 ---------- */
 
 function updateChatSend() {
@@ -682,6 +706,7 @@ function startNewChat({ stay = false }: { stay?: boolean } = {}) {
   designDone = false;
   setLastSearchMixes([]);
   setDeclinedSuggestion(null);
+  resetTurnState();
   resetPlan();
   renderMode();
   find("#chat-log").replaceChildren();
@@ -740,6 +765,6 @@ export {
   chatMode, designDone, chatPending, chatRepeat, chatBusy, chatSession, addChatMessage, revealChat, revealChatEnd,
   createChatButton, askButtons, createOtherOption, createChoicePanel, createPanelOption, showPanel, askChoice,
   chatConditionLabel, chatMaterialsOf, addChatDivider, dismissQuestion, setMode, completeDesign, startDesignChat,
-  carryIntoChat, chatQuery, showProcessing, sendGuidedText, sendChatText, startNewChat, renderSimulate,
+  carryIntoChat, chatQuery, showProcessing, showWaiting, sendGuidedText, sendChatText, startNewChat, renderSimulate,
   setChatPending, setChatRepeat, setChatTextHandler,
 };

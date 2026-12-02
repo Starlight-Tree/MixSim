@@ -509,7 +509,7 @@ SOFTWARE.
                       <button type="button" className="chip" id="guide-start">ガイドモードで配合を考える</button>
                     </p>
                     {" "}
-                    <p className="chat-dock__note" id="chat-note">チャットはモックです。AI にはつながず、画面の SQL は実行しません。値はすべて架空のサンプルです。</p>
+                    <p className="chat-dock__note" id="chat-note">自由入力は、AI（Gemini）に送って読み取ります。ガイドモードはモックで、画面の SQL は実行しません。値はすべて架空のサンプルです。</p>
                   </div>
                 </div>
                 {" "}

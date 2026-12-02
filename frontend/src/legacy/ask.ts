@@ -29,6 +29,7 @@ import {
 } from "./simulate.ts";
 import type { ChatChoice, ProcessingStep } from "./simulate.ts";
 import { createElement, required } from "./dom.ts";
+import { askTurn } from "./chat-api.ts";
 import type { Cell, DetailTarget, Material, Mix } from "./types.ts";
 
 const SEARCH_TITLE = "何を調べますか？";
@@ -428,7 +429,7 @@ function suggestSimulation(text: string, found: Found) {
       label: "このまま会話する",
       onChoose: () => {
         declinedSuggestion = JSON.stringify(found);
-        runSearch(text);
+        askAi(text);
       },
     },
   ]);
@@ -483,7 +484,12 @@ function sendSearch(text: string) {
   addChatMessage("user", text);
   const found = carriedOf(text, parseRequest(text));
   if (isMakeIntent(text, found) && JSON.stringify(found) !== declinedSuggestion) suggestSimulation(text, found);
-  else runSearch(text);
+  else askAi(text);
+}
+
+// 通常の会話の自由入力は、API（Go）が AI で操作に翻訳し、計算と表も作る。ガイドモードへの引き継ぎだけ、画面のガイドが受ける
+function askAi(text: string) {
+  void askTurn({ type: "text", text }, carryToSimulation);
 }
 
 /* ---------- 設計が完了した後の会話 ---------- */

@@ -13,6 +13,7 @@ import { showSuggestion } from "./ask.ts";
 import { renderResponse } from "./chat-api.ts";
 import { currentGuideField, currentGuideTitle, markPickedCandidate } from "./guide-view.ts";
 import { chatMode, chatSession, addChatMessage, addUserChoice, setMode, sendChatText, startNewChat } from "./simulate.ts";
+import { isRecord } from "./turn-util.ts";
 import type { TurnOp, TurnResponse } from "./chat-types.ts";
 
 const HISTORY_KEY = "mixsim-chat-history";
@@ -53,7 +54,6 @@ let confirmingId: string | null = null;
 
 const isHistoryAction = (action: { t?: unknown; v?: unknown } | undefined): action is HistoryAction =>
   HISTORY_TYPES.has(action?.t) && typeof action?.v === "string";
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 // 保存した回答は、描く前に、最低限の形だけ確かめる（壊れた保存で画面が止まらないように）
 const isLogItem = (item: unknown): item is LogItem => {
   if (!isRecord(item)) return false;

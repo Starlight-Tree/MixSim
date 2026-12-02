@@ -14,10 +14,11 @@ import {
   addChatDivider, addChatMessage, addUserChoice, chatBusy, createChatButton, revealChat, setMode, showWaiting, startGuideChat,
 } from "./simulate.ts";
 import {
-  actionLabeled, createFollowUps, guideBlockOf, guideStep, markPickedCandidate, reshowChoices, setGuideState, showGuideReply,
+  actionLabeled, createFollowUps, currentPromptHint, guideBlockOf, guideStep, markPickedCandidate, reshowChoices, setGuideState, showGuideReply,
   showSteps,
 } from "./guide-view.ts";
 import { numericOpOf } from "./guide-input.ts";
+import { alignClassOf, isRecord, listOf } from "./turn-util.ts";
 import type { LogItem } from "./history.ts";
 import type { TurnAction, TurnBlock, TurnInput, TurnOp, TurnReply, TurnResponse } from "./chat-types.ts";
 import type { Cell } from "./types.ts";
@@ -30,9 +31,6 @@ let turnState: Record<string, unknown> | null = null;
 function resetTurnState() {
   turnState = null;
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
-const listOf = <Item>(value: Item[] | null | undefined): Item[] => value ?? [];
 
 /* ---------- 送る ---------- */
 
@@ -63,8 +61,6 @@ async function postTurn(input: TurnInput): Promise<{ data: TurnResponse } | { fa
 }
 
 /* ---------- 出す（通常の会話） ---------- */
-
-const alignClassOf = (align: string | undefined) => (align === "name" ? "name-cell" : align === "num" ? "num" : undefined);
 
 // 通常の会話の部品。表・項目と値・名前ごとの説明。ガイドの部品は、guide-view.ts
 function blockOf(block: TurnBlock) {
@@ -143,8 +139,16 @@ const TEXT_OF_FAILURE: Record<string, string> = {
   rate_limited: "アクセスが続いたため、一時的に止めています。1 分ほど待ってから、もう一度送ってください。",
 };
 
+// API が操作を受け付けなかった（範囲外の数値など。API が値を検査する）。いまの質問の書き方を添える
+const textOfInvalid = () => `その入力は受け付けられませんでした（値が範囲外かもしれません）。${currentPromptHint()}`;
+
 function showFailure({ status, code }: TurnFailure) {
-  const text = status === 401 ? "自由入力は、ログインした人だけが使えます。" : (TEXT_OF_FAILURE[code] ?? "回答を作れませんでした。もう一度送ってください。");
+  const text =
+    status === 401
+      ? "自由入力は、ログインした人だけが使えます。"
+      : status === 400 && code === "invalid_request"
+        ? textOfInvalid()
+        : (TEXT_OF_FAILURE[code] ?? "回答を作れませんでした。もう一度送ってください。");
   const paragraph = createElement("p", "", text);
   const message = addChatMessage("bot", paragraph);
   if (status === 401) {

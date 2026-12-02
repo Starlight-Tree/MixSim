@@ -258,6 +258,31 @@ describe("失敗と入力", () => {
     expect(textOf(lastBot())).toContain("圧縮強度はどのくらい必要ですか？");
   });
 
+  it("範囲外の数値で API が 400 を返したら、書き方（prompt.hint）を添えて案内し、質問を出し直す。「その他」の欄は 200 文字まで", async () => {
+    const api = scriptedApi(scenario("highInsulation"));
+    let failNext = false;
+    await mountPage(async (url, init) => {
+      if (failNext) {
+        failNext = false;
+        return new Response(JSON.stringify({ detail: "操作が正しくありません", code: "invalid_request" }), { status: 400 });
+      }
+      return api.fetchImpl(url, init);
+    });
+    click(document.querySelector("#guide-toggle"));
+    await settle();
+    await choose("コンクリート");
+    expect(document.querySelector<HTMLInputElement>(".chat-other input")?.maxLength).toBe(200);
+    failNext = true;
+    await typeText("熱伝導率 50 以下");
+    expect(textOf(log())).toContain("その入力は受け付けられませんでした");
+    expect(textOf(log())).toContain("「0.095」のように熱伝導率の数値を書くか、選んでください。");
+    expect(panelOptions()).toEqual(["高い断熱がほしい", "ある程度の断熱がほしい", "断熱は不要"]);
+    // 続けて、ボタンで進められる（失敗した入力は、録った道に入らない）
+    await choose("高い断熱がほしい");
+    expect(api.mismatches).toEqual([]);
+    expect(textOf(lastBot())).toContain("圧縮強度はどのくらい必要ですか？");
+  });
+
   it("読み取れなかった自由入力（AI の回答）のあとは、直前の質問が出し直される", async () => {
     const steps = scenario("highInsulation");
     const api = scriptedApi(steps);

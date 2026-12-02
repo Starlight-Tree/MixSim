@@ -121,6 +121,8 @@ function createOtherOption(placeholder: string, hint: string, submit: (text: str
   const input = createElement("input");
   input.type = "text";
   input.autocomplete = "off";
+  // 下の入力欄（#chat-input）と同じ上限。長い文字列で、読み取りが重くならないように
+  input.maxLength = 200;
   input.placeholder = placeholder;
   row.append(createElement("span", "", "その他"), input);
   const error = createElement("p", "chat-other-error");

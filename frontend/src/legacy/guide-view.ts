@@ -12,6 +12,7 @@ import {
 import type { PositionData, ReportKey } from "./report.ts";
 import { chooseAction } from "./chat-api.ts";
 import { numericOpOf } from "./guide-input.ts";
+import { alignClassOf, listOf } from "./turn-util.ts";
 import {
   addChatDivider, addChatMessage, chatMode, completeDesign, createChatButton, createChoicePanel, createOtherOption,
   createPanelOption, designDone, enterGuideMode, revealChat, revealChatEnd, setChatPending, showFieldEntry, showPanel,
@@ -19,8 +20,6 @@ import {
 import type { ChatPart } from "./simulate.ts";
 import type { TurnAction, TurnBlock, TurnCell, TurnPosition, TurnResponse, TurnStep, TurnTrail } from "./chat-types.ts";
 import type { Cell } from "./types.ts";
-
-const listOf = <Item>(value: Item[] | null | undefined): Item[] => value ?? [];
 
 // 直前のガイドの回答（質問に答えたあとや、失敗のあとに、選択肢を出し直すのに使う）と、いま選べるボタン
 let lastGuide: TurnResponse | null = null;
@@ -40,8 +39,6 @@ function resetGuideView() {
 }
 
 /* ---------- 部品（blocks） ---------- */
-
-const alignClassOf = (align?: string) => (align === "name" ? "name-cell" : align === "num" ? "num" : undefined);
 
 // 表ごとの見た目（既存の CSS のクラス）。id は API が決めた表の名前
 const TABLE_CLASSES: Record<string, string> = { weigh: "weigh-table", cost: "chat-table", mix_recipe: "plan-table--narrow" };
@@ -434,11 +431,13 @@ function markPickedCandidate(pickKey: string) {
   [...document.querySelectorAll<HTMLElement>("#chat-log .candidate")].filter((row) => row.dataset.plan === pickKey).pop()?.classList.add("is-chosen");
 }
 
+// いまの質問の書き方（prompt.hint）。入力が受け付けられなかったとき（範囲外の数値など）に添える
+const currentPromptHint = () => lastGuide?.reply.prompt?.hint ?? "";
 const currentGuideTitle = () => guideTitle;
 const currentGuideField = () => guideField;
 const guideStep = (state: Record<string, unknown> | null) => (typeof state?.step === "string" ? state.step : null);
 
 export {
   showGuideReply, setGuideState, reshowChoices, resetGuideView, renderGuideTrail, markPickedCandidate, guideBlockOf,
-  createFollowUps, showSteps, currentGuideTitle, currentGuideField, guideStep, actionLabeled,
+  createFollowUps, showSteps, currentGuideTitle, currentGuideField, currentPromptHint, guideStep, actionLabeled,
 };

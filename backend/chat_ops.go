@@ -20,6 +20,10 @@ const (
 	opLookupMaterial = "lookup_materials"
 	opClarify        = "clarify"
 	opOutOfScope     = "out_of_scope"
+	// あいさつ・お礼・使い方の質問（AI が選ぶだけ。返事は固定の文）
+	opGreeting = "greeting"
+	opThanks   = "thanks"
+	opHelp     = "help"
 	// ボタン専用（ガイド。AI は選ばない。ログインも回数も要らない）。計算と流れは guide_*.go
 	opStartGuide  = "start_guide"  // ガイドを始める（探した条件を引き継ぐ）
 	opNewDesign   = "new_design"   // 完了した設計のあと、新しい設計を始める
@@ -196,6 +200,7 @@ const (
 	kindMaterialLookup = "material_lookup"
 	kindClarify        = "clarify"
 	kindOutOfScope     = "out_of_scope"
+	kindSmalltalk      = "smalltalk"
 	kindUnreadable     = "unreadable"
 	// ガイド
 	kindGuideQuestion   = "guide_question"   // 選択肢で聞く
@@ -206,10 +211,16 @@ const (
 
 // 固定の文（仮の文。画面の文は 5 章で決める）
 const (
-	textClarify    = "条件を読み取れませんでした。配合や材料の名前、数値を入れて、もう一度聞いてください。"
+	textClarify    = "うまく読み取れませんでした。配合や材料の名前、数値を入れて、聞いてください。"
 	textUnreadable = "読み取れませんでした。言い換えるか、選択肢を使ってください。"
 	textOutOfScope = "このチャットは、登録した配合・材料・測定結果と、配合の計算に答えます。"
-	textHasMore    = "ほかの質問は、続けて聞いてください。"
+	// 聞き方の例（ボタン）に添える文
+	textExampleLead = "たとえば、次のように聞けます。"
+	// あいさつ・お礼・使い方の質問への、固定の返事
+	textGreeting = "こんにちは。登録した配合・材料・測定結果について、聞けます。"
+	textThanks   = "どういたしまして。ほかに聞きたいことがあれば、どうぞ。"
+	textHelp     = "登録した配合・材料・測定結果を、探したり、比べたり、単価を調べたりできます。配合を一緒に考える、ガイドモードもあります。"
+	textHasMore  = "ほかの質問は、続けて聞いてください。"
 )
 
 // chatTurn は、1 回の応答の中身。
@@ -223,6 +234,44 @@ type chatTurn struct {
 
 func emptyReply(kind, headline string) chatReply {
 	return chatReply{Kind: kind, Headline: headline, Premise: []string{}, Blocks: []chatBlock{}, Refs: []chatRef{}, Actions: []chatAction{}}
+}
+
+// exampleActions は、答えられる質問の例（ボタン）。押すと、操作をそのまま送る（AI も回数も使わない）。
+// 条件の例のほかは、登録された材料・配合の名前から作る。検査を通らない例は出さない。
+func (d *chatData) exampleActions() []chatAction {
+	actions := []chatAction{}
+	add := func(label string, op chatOp) {
+		if d.validateOp(op) == nil {
+			actions = append(actions, chatAction{Label: label, Op: op})
+		}
+	}
+	add("熱伝導率 0.1 以下で、強度が 1 N/mm² 以上の配合は？", chatOp{Type: opSearchMixes, ConductivityMax: ptrFloat(0.1), StrengthMin: ptrFloat(1)})
+	if len(d.materials) > 0 {
+		m := &d.materials[0]
+		add(d.materialLabel(m)+"の単価は？", chatOp{Type: opLookupMaterial, MaterialIDs: []int{m.ID}, Asked: askedPrice})
+	}
+	if len(d.mixes) > 1 {
+		add(shortMixName(&d.mixes[0])+"と"+shortMixName(&d.mixes[1])+"を比べて", chatOp{Type: opLookupMixes, MixIDs: []int{d.mixes[0].ID, d.mixes[1].ID}})
+	}
+	add("ガイドモードで配合を考える", chatOp{Type: opStartGuide})
+	return actions
+}
+
+// withExamples は、固定の返事に、聞き方の例（ボタン）を添える。
+func (d *chatData) withExamples(turn chatTurn) chatTurn {
+	turn.reply.Detail = joinSentences(turn.reply.Detail, textExampleLead)
+	turn.reply.Actions = append(turn.reply.Actions, d.exampleActions()...)
+	return turn
+}
+
+// talkTurn は、あいさつ・お礼・使い方の質問への固定の返事（文は AI に作らせない）。
+func (d *chatData) talkTurn(state chatState, action string) chatTurn {
+	text := map[string]string{opGreeting: textGreeting, opThanks: textThanks, opHelp: textHelp}[action]
+	turn := d.fixedTurn(state, kindSmalltalk, text)
+	if action == opThanks {
+		return turn
+	}
+	return d.withExamples(turn)
 }
 
 // fixedTurn は、計算のない固定の回答（聞き返し・範囲外・読み取れなかった）。

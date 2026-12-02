@@ -79,6 +79,41 @@ func TestChatTextEndToEnd(t *testing.T) {
 		if got.Reply.Kind != kindOutOfScope || got.Reply.Headline != textOutOfScope || !strings.HasSuffix(got.Reply.Detail, textHasMore) {
 			t.Errorf("範囲外: %+v", got.Reply)
 		}
+		// 範囲外・聞き返しの返事には、登録のデータから作った、聞き方の例（ボタン）が付く。ボタンの操作は、そのまま送れる
+		labels := map[string]chatOp{}
+		for _, a := range got.Reply.Actions {
+			labels[a.Label] = a.Op
+		}
+		for _, want := range []string{"熱伝導率 0.1 以下で、強度が 1 N/mm² 以上の配合は？", "普通ポルトランドセメントの単価は？", "ガイドモードで配合を考える"} {
+			if _, ok := labels[want]; !ok {
+				t.Errorf("範囲外の例のボタンに %q がありません: %v", want, labels)
+			}
+		}
+		if !strings.Contains(got.Reply.Detail, textExampleLead) {
+			t.Errorf("範囲外の説明: %q", got.Reply.Detail)
+		}
+		env = newChatEnv(t, scripted(aiOutput(t, map[string]any{"action": "clarify"})), 20, 100)
+		if got := decodeChat(t, env.post(t, "u1", textTurn("あれは？"))); len(got.Reply.Actions) < 3 {
+			t.Errorf("聞き返しの例のボタン: %+v", got.Reply.Actions)
+		}
+	})
+
+	t.Run("あいさつ・お礼・使い方の質問は、固定の文で返し、AI に文を作らせない", func(t *testing.T) {
+		cases := []struct {
+			action, headline string
+			examples         bool
+		}{
+			{opGreeting, textGreeting, true},
+			{opThanks, textThanks, false},
+			{opHelp, textHelp, true},
+		}
+		for _, c := range cases {
+			env := newChatEnv(t, scripted(aiOutput(t, map[string]any{"action": c.action})), 20, 100)
+			got := decodeChat(t, env.post(t, "u1", textTurn("こんにちは")))
+			if got.Reply.Kind != kindSmalltalk || got.Reply.Headline != c.headline || (len(got.Reply.Actions) > 0) != c.examples {
+				t.Errorf("%s: %q %q ボタン %d", c.action, got.Reply.Kind, got.Reply.Headline, len(got.Reply.Actions))
+			}
+		}
 	})
 
 	t.Run("状態を引き継ぐ", func(t *testing.T) {

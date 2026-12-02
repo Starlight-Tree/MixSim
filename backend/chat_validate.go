@@ -356,7 +356,7 @@ func (d *chatData) interpret(output []byte, utterance string, state chatState) (
 
 	result := interpretation{hasMore: raw.HasMore}
 	switch raw.Action {
-	case opClarify, opOutOfScope:
+	case opClarify, opOutOfScope, opGreeting, opThanks, opHelp:
 		result.kind = raw.Action
 		return result, nil
 	}

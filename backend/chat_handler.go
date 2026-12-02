@@ -416,10 +416,13 @@ func (s *server) chatText(w http.ResponseWriter, r *http.Request, req chatReques
 		}
 		s.logf("チャット op=%s %s", read.op.Type, logTail)
 	case read.kind == opOutOfScope:
-		turn = data.fixedTurn(state, kindOutOfScope, textOutOfScope)
+		turn = data.withExamples(data.fixedTurn(state, kindOutOfScope, textOutOfScope))
 		s.logf("チャット op=%s %s", opOutOfScope, logTail)
+	case read.kind == opGreeting || read.kind == opThanks || read.kind == opHelp:
+		turn = data.talkTurn(state, read.kind)
+		s.logf("チャット op=%s %s", read.kind, logTail)
 	default:
-		turn = data.fixedTurn(state, kindClarify, textClarify)
+		turn = data.withExamples(data.fixedTurn(state, kindClarify, textClarify))
 		s.logf("チャット op=%s %s", opClarify, logTail)
 	}
 	if read.hasMore {

@@ -1,31 +1,44 @@
 "use strict";
 
-/* 会話の履歴（localStorage だけに保存）。会話を進めた操作を残し、開くときは操作をたどって作り直す */
+/* 会話の履歴（localStorage だけに保存）。会話の流れ（自分の吹き出し・API の回答・ガイドモードの切り替え）をそのまま残し、
+   開くときは API を呼ばずに、残した回答を出して作り直す（ボタンの操作は AI も回数も使わないが、1 つずつ送り直すと、
+   Worker の回数制限に近づき、作り直しも遅くなるため）。古い形（会話を進めた操作だけを残したもの）は、作り直せるところまで作り直す */
 
 import "./ask.ts"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.ts を参照）
-import { typeNameOf, state, statusLine, createIcon, switchView } from "./script.ts";
+import { state, statusLine, createIcon, switchView } from "./script.ts";
 import { REPORT } from "./report.ts";
-import { PLAN, quantityM3, plainNumber, quantityText, planOfPick } from "./plan.ts";
-import type { Quantity } from "./plan.ts";
 import { closestOf, createElement, find, required } from "./dom.ts";
-import { design, planParagraph, chooseListedCandidate, STEP_NAMES, redo } from "./propose.ts";
-import {
-  chatMode, designDone, chatSession, addChatMessage, setMode, carryIntoChat, sendChatText, startNewChat,
-} from "./simulate.ts";
+import { planParagraph } from "./propose.ts";
+import { showSuggestion } from "./ask.ts";
+import { renderResponse } from "./chat-api.ts";
+import { currentGuideField, currentGuideTitle, markPickedCandidate } from "./guide-view.ts";
+import { chatMode, chatSession, addChatMessage, addUserChoice, setMode, sendChatText, startNewChat } from "./simulate.ts";
+import type { TurnOp, TurnResponse } from "./chat-types.ts";
 
 const HISTORY_KEY = "mixsim-chat-history";
 // 超えたら古いものから消す
 const HISTORY_LIMIT = 50;
 const HISTORY_TYPES: ReadonlySet<unknown> = new Set(["text", "mode", "field", "choice", "other", "button", "candidate", "condition", "redo", "carry"]);
 
-// 会話を進めた操作（種類 t と値 v）と、1 つの会話の記録
+// 古い形: 会話を進めた操作（種類 t と値 v）
 type HistoryAction = { t: string; v: string };
+// ガイドモードの提案の案内（通常の会話で、作る相談のように読めたとき。引き継ぐ内容と、始める操作）
+type Suggestion = { text: string; lines: string[]; op: TurnOp; key: string };
+// 会話の流れの 1 つ分。u: 自分の吹き出し（選んだ内容・入力した文。p は選んだ候補の印）、m: ガイドモードの切り替え、
+// r: API の回答、c: ガイドモードの提案の案内
+type LogItem =
+  | { t: "u"; v: string; p?: string }
+  | { t: "m"; v: "sim" | "search" }
+  | { t: "r"; v: TurnResponse }
+  | { t: "c"; v: Suggestion };
 type HistoryEntry = {
   id: string;
   title: string;
   decided: string | null;
   start: "search" | "sim";
   actions: HistoryAction[];
+  // 新しい形。なければ、古い形（actions）
+  log?: LogItem[];
   updatedAt: number;
 };
 
@@ -40,13 +53,25 @@ let confirmingId: string | null = null;
 
 const isHistoryAction = (action: { t?: unknown; v?: unknown } | undefined): action is HistoryAction =>
   HISTORY_TYPES.has(action?.t) && typeof action?.v === "string";
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+// 保存した回答は、描く前に、最低限の形だけ確かめる（壊れた保存で画面が止まらないように）
+const isLogItem = (item: unknown): item is LogItem => {
+  if (!isRecord(item)) return false;
+  const { t, v } = item;
+  if (t === "u") return typeof v === "string" && (item.p === undefined || typeof item.p === "string");
+  if (t === "m") return v === "sim" || v === "search";
+  if (t === "r") return isRecord(v) && isRecord(v.reply) && typeof v.reply.headline === "string" && isRecord(v.state);
+  if (t === "c") return isRecord(v) && typeof v.text === "string" && Array.isArray(v.lines) && isRecord(v.op) && typeof v.key === "string";
+  return false;
+};
 const isHistoryEntry = (entry: Record<string, unknown> | null | undefined): entry is HistoryEntry =>
   typeof entry?.id === "string" &&
   typeof entry.title === "string" &&
   (entry.start === "search" || entry.start === "sim") &&
   Number.isFinite(entry.updatedAt) &&
   Array.isArray(entry.actions) &&
-  entry.actions.every(isHistoryAction);
+  entry.actions.every(isHistoryAction) &&
+  (entry.log === undefined || (Array.isArray(entry.log) && entry.log.every(isLogItem)));
 
 function loadHistory(): HistoryEntry[] {
   if (historyFallback) return historyFallback;
@@ -58,12 +83,21 @@ function loadHistory(): HistoryEntry[] {
   }
 }
 
+// 回答ごと残すので、合計の大きさ（文字数）にも上限を置く。超えたら古いものから消す（いまの会話は残す）
+const HISTORY_MAX_CHARS = 2_500_000;
+
 function storeHistory(entries: HistoryEntry[]) {
+  let kept = entries;
+  let text = JSON.stringify(kept);
+  while (text.length > HISTORY_MAX_CHARS && kept.length > 1) {
+    kept = kept.slice(0, -1);
+    text = JSON.stringify(kept);
+  }
   try {
-    window.localStorage.setItem(HISTORY_KEY, JSON.stringify(entries));
+    window.localStorage.setItem(HISTORY_KEY, text);
     historyFallback = null;
   } catch {
-    historyFallback = entries;
+    historyFallback = kept;
   }
 }
 
@@ -84,32 +118,13 @@ function firstTitleOf() {
   return `${text === "その他" ? "ほかの分野" : text}（準備中）`;
 }
 
-// 供試体は寸法を省く
-function titleQuantityOf(quantity: Quantity | null) {
-  if (!quantity || quantityM3(quantity) === null) return null;
-  return quantity.method === "area" || quantity.method === "volume" ? quantityText(quantity) : `供試体 ${plainNumber(Number(quantity.count))} 本`;
-}
-
-// 決めた内容の題（なければ null）
+// 決めた内容の題（なければ null）。ガイドの回答の「決めた内容」から作る（guide-view.ts）
 function designTitleOf() {
-  const { field, typeId, target, pick, quantity, condition } = design;
-  if (!field) return null;
-  const plan = pick && planOfPick(pick, condition);
-  if (plan) return [field, plan.label, titleQuantityOf(quantity)].filter(Boolean).join("・");
-  // 完了後の候補の見直し中は、前の題
-  if (designDone) return null;
-  // 種類の指定があれば、分野の代わりに種類の名前
-  const base = typeId === null ? field : typeNameOf(typeId);
-  const level = PLAN.choices.insulation.find((item) => item.conductivity === target.conductivity);
-  const chosen = [
-    typeof target.conductivity !== "number"
-      ? null
-      : (level?.label.replace(/がほしい$/, "") ?? `熱伝導率 ${target.conductivity} 以下`),
-    typeof target.strength === "number" ? `${target.strength} N/mm² 以上` : null,
-  ].filter(Boolean);
-  if (chosen.length) return [base, ...chosen].join("・");
+  const title = currentGuideTitle();
+  if (title) return title;
   // 質問から始めて分野を選んだだけなら、質問が題
-  return fieldOfText(firstTextOf()) ? `${base}の配合` : null;
+  const field = currentGuideField();
+  return field && fieldOfText(firstTextOf()) ? `${field}の配合` : null;
 }
 
 // 操作を実行する前に呼ぶ
@@ -125,6 +140,25 @@ function recordAction(t: string, v: string) {
     updatedAt: 0,
   });
   record.actions.push({ t, v });
+  record.updatedAt = Date.now();
+  storeHistory([record, ...loadHistory().filter((entry) => entry.id !== record.id)].slice(0, HISTORY_LIMIT));
+  // 題は、結果が出てから決める
+  setTimeout(syncHistory, 0);
+}
+
+// 会話の流れの記録（API の回答を受けたあと・選んだあとに呼ぶ）
+function recordLog(items: LogItem[]) {
+  if (chatRestoring) return;
+  const record = (chatRecord ??= {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    title: "",
+    decided: null,
+    start: "search",
+    actions: [],
+    log: [],
+    updatedAt: 0,
+  });
+  (record.log ??= []).push(...items);
   record.updatedAt = Date.now();
   storeHistory([record, ...loadHistory().filter((entry) => entry.id !== record.id)].slice(0, HISTORY_LIMIT));
   // 題は、結果が出てから決める
@@ -150,38 +184,44 @@ function leaveHistory() {
 
 /* ---------- 開き直し ---------- */
 
-// 同じ名前の、押せる最後のボタンを押す
-const REPLAY_BUTTONS: Record<string, [string, (button: HTMLButtonElement) => string | null | undefined]> = {
-  field: [".chat-entry__choices button", (button) => button.textContent],
-  choice: ["#chat-panel-slot button.chat-option", (button) => button.querySelector(".chat-option-text")?.firstChild?.textContent],
-  button: ["#chat-log .chat-actions button, #chat-log .chat-follow-ups button", (button) => button.textContent],
-  candidate: ["#chat-panel-slot button.chat-option", (button) => button.dataset.plan],
-};
+// 古い形の記録の作り直し。会話を進めた操作を、順にたどる。ガイドモードの質問・候補・決めた内容の操作は、画面の部品が変わったので、作り直せない
+const REPLAY_BUTTON = "#chat-log .chat-actions button, #chat-log .chat-follow-ups button";
+const GUIDE_ACTIONS: ReadonlySet<string> = new Set(["field", "choice", "other", "candidate", "redo", "carry"]);
 
 // 行えなければ false
 function replayAction({ t, v }: HistoryAction) {
   // 古い記録の養生・材齢の切り替えは読み飛ばす
   if (t === "condition") return true;
+  if (GUIDE_ACTIONS.has(t)) return false;
   if (t === "text") {
     find<HTMLTextAreaElement>("#chat-input").value = v;
     sendChatText();
-  } else if (t === "mode") setMode(v === "sim" ? "sim" : "search");
-  else if (t === "carry") carryIntoChat(v);
-  else if (t === "redo") {
-    if (!Object.hasOwn(STEP_NAMES, v)) return false;
-    redo(v);
-  } else if (t === "other") {
-    const form = [...document.querySelectorAll<HTMLFormElement>("#chat-panel-slot .chat-other")].pop();
-    if (!form) return false;
-    required(form.querySelector("input"), "入力欄").value = v;
-    form.requestSubmit();
-  } else {
-    const [selector, valueOf] = required(REPLAY_BUTTONS[t], `操作の種類「${t}」`);
-    const button = [...document.querySelectorAll<HTMLButtonElement>(selector)].filter((item) => !item.disabled && valueOf(item) === v).pop();
-    if (!button) return t === "candidate" && chooseListedCandidate(v);
+  } else if (t === "mode") setMode(v === "sim" ? "sim" : "search", { resume: false });
+  else {
+    const button = [...document.querySelectorAll<HTMLButtonElement>(REPLAY_BUTTON)].filter((item) => !item.disabled && item.textContent === v).pop();
+    if (!button) return false;
     button.click();
   }
   return true;
+}
+
+// 新しい形の記録の作り直し。API は呼ばない（保存した回答を、そのまま出す）。出せたところまでの数を返す
+function replayLog(log: LogItem[]) {
+  let done = 0;
+  try {
+    for (const item of log) {
+      if (item.t === "u") {
+        addUserChoice(item.v);
+        if (item.p) markPickedCandidate(item.p);
+      } else if (item.t === "m") setMode(item.v, { resume: false });
+      else if (item.t === "r") renderResponse(item.v);
+      else showSuggestion(item.v);
+      done += 1;
+    }
+  } catch {
+    // 出せなかったところから先は、作り直せなかったことにする
+  }
+  return done;
 }
 
 async function openHistory(id: string) {
@@ -201,14 +241,18 @@ async function openHistory(id: string) {
   chatRestoring = true;
   view.classList.add("is-restoring");
   let done = 0;
+  const steps = saved.log ?? saved.actions;
   try {
-    if (saved.start === "sim") setMode("sim");
-    for (const action of saved.actions) {
-      if (!replayAction(action)) break;
-      done += 1;
-      // 作り直し中の処理は待ち時間がないので、1 回譲る
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      if (session !== chatSession) return;
+    if (saved.log) done = replayLog(saved.log);
+    else {
+      if (saved.start === "sim") setMode("sim", { resume: false });
+      for (const action of saved.actions) {
+        if (!replayAction(action)) break;
+        done += 1;
+        // 作り直し中の処理は待ち時間がないので、1 回譲る
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        if (session !== chatSession) return;
+      }
     }
   } finally {
     if (session === chatSession) {
@@ -216,9 +260,10 @@ async function openHistory(id: string) {
       view.classList.remove("is-restoring");
     }
   }
-  if (done < saved.actions.length) {
+  if (done < steps.length) {
     // 作り直せたところまでにする
-    chatRecord.actions = chatRecord.actions.slice(0, done);
+    if (chatRecord.log) chatRecord.log = chatRecord.log.slice(0, done);
+    else chatRecord.actions = chatRecord.actions.slice(0, done);
     addChatMessage("bot", planParagraph("この会話は、ここから先を作り直せませんでした。"));
     // 開いただけでは、保存を短くしない
     renderHistory();
@@ -360,4 +405,5 @@ window.addEventListener("storage", (event) => {
 
 renderHistory();
 
-export { chatRestoring, recordAction, syncHistory, leaveHistory, renderHistory };
+export type { LogItem, Suggestion };
+export { chatRestoring, recordAction, recordLog, syncHistory, leaveHistory, renderHistory };

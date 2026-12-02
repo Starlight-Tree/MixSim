@@ -19,20 +19,23 @@ import {
 } from "./plan.ts";
 import type { DesignTarget, Found, Plan, PlanTarget, RegisteredPlan } from "./plan.ts";
 import {
-  design, planParagraph, planAmountText, yenText, summaryNameOf, createPlanRecipeSection, dismissPending,
-  amountStepsOf, applyFound, startRequest, handleFollowUpText,
+  planParagraph, planAmountText, yenText, summaryNameOf, createPlanRecipeSection, dismissPending,
+  amountStepsOf, applyFound, handleFollowUpText,
 } from "./propose.ts";
 import {
   designDone, chatPending, chatRepeat, addChatMessage, revealChat, createChatButton, askButtons, chatConditionLabel,
-  addChatDivider, dismissQuestion, setMode, startDesignChat, chatQuery, showProcessing, sendGuidedText, setChatRepeat,
+  addChatDivider, dismissQuestion, startDesignChat, chatQuery, showProcessing, sendGuidedText, setChatRepeat,
   setChatTextHandler,
 } from "./simulate.ts";
 import type { ChatChoice, ProcessingStep } from "./simulate.ts";
 import { createElement, required } from "./dom.ts";
-import { askTurn } from "./chat-api.ts";
+import { askTurn, startGuide } from "./chat-api.ts";
+import { startOpOf } from "./guide-input.ts";
+import { recordLog } from "./history.ts";
+import type { Suggestion } from "./history.ts";
 import type { Cell, DetailTarget, Material, Mix } from "./types.ts";
 
-const SEARCH_TITLE = "何を調べますか？";
+const SEARCH_TITLE = "何を知りたいですか？";
 
 // 直前の回答の配合（「それを作りたい」の対象）と、断られた案内
 let lastSearchMixes: Mix[] = [];
@@ -397,24 +400,27 @@ function carriedLinesOf(text: string, found: Found) {
   return lines;
 }
 
-// 内容を引き継いでガイドモードへ
-function carryToSimulation(found: Found) {
-  setMode("sim", { resume: false });
-  if (!design.field) {
-    startRequest(found);
-    return;
-  }
-  // 配合を名指ししたら、前の目標で判定しない
-  if (pickFrom(found) && !found.target) {
-    design.target = { conductivity: undefined, strength: undefined };
-    design.typeId = null;
-  }
-  applyFound(found);
+const SUGGEST_LABEL = "ガイドモードで進める";
+
+// 内容を引き継いでガイドモードへ。API の start_guide（引き継ぐ項目は Found と同じ）を送って、最初の質問を出す。label の吹き出しは、呼ぶ側が出している
+function carryToSimulation(found: Found, label = SUGGEST_LABEL) {
+  startGuide(startOpOf(found), label);
 }
 
+// 通常の会話で、作る相談のように読めたとき。引き継ぐ内容（読み取った分）を見せて、ガイドモードにするかを聞く
 function suggestSimulation(text: string, found: Found) {
-  const card = createElement("div", "mode-suggest");
   const lines = carriedLinesOf(text, found);
+  const suggestion: Suggestion = { text, lines, op: startOpOf(found), key: JSON.stringify(found) };
+  // 自分の吹き出しと案内は、API の回答ではないので、ここで履歴に残す
+  recordLog([
+    { t: "u", v: text },
+    { t: "c", v: suggestion },
+  ]);
+  showSuggestion(suggestion);
+}
+
+function showSuggestion({ text, lines, op, key }: Suggestion) {
+  const card = createElement("div", "mode-suggest");
   const list = createElement("ul");
   (lines.length ? lines : ["まだありません。最初から順に聞きます。"]).forEach((line) => list.append(createElement("li", "", line)));
   card.append(createElement("p", "mode-suggest__label", "引き継ぐ内容"), list);
@@ -423,13 +429,15 @@ function suggestSimulation(text: string, found: Found) {
     createSummary("配合を作る相談のようです。", "ガイドモードにすると、選択肢で順に決めて、練る材料の量まで出せます。"),
     card,
   );
+  // 履歴には、選んだあとの回答と一緒に残す（askTurn）。ここでは記録しない
   askButtons(message, [
-    { label: "ガイドモードで進める", className: "chip chip--primary", onChoose: () => carryToSimulation(found) },
+    { label: SUGGEST_LABEL, className: "chip chip--primary", record: false, onChoose: () => startGuide(op, SUGGEST_LABEL) },
     {
       label: "このまま会話する",
+      record: false,
       onChoose: () => {
-        declinedSuggestion = JSON.stringify(found);
-        askAi(text);
+        declinedSuggestion = key;
+        askAi(text, "このまま会話する");
       },
     },
   ]);
@@ -487,9 +495,9 @@ function sendSearch(text: string) {
   else askAi(text);
 }
 
-// 通常の会話の自由入力は、API（Go）が AI で操作に翻訳し、計算と表も作る。ガイドモードへの引き継ぎだけ、画面のガイドが受ける
-function askAi(text: string) {
-  void askTurn({ type: "text", text }, carryToSimulation);
+// 通常の会話の自由入力は、API（Go）が AI で操作に翻訳し、計算と表も作る。ガイドモードへの引き継ぎも、API の start_guide で行う
+function askAi(text: string, user = text) {
+  void askTurn({ type: "text", text }, { user });
 }
 
 /* ---------- 設計が完了した後の会話 ---------- */
@@ -569,5 +577,5 @@ function answerInSimulation(text: string) {
 
 export {
   SEARCH_TITLE, carryToSimulation, sendSearch, offerNewDesign, sendAfterDesign, answerInSimulation,
-  setLastSearchMixes, setDeclinedSuggestion,
+  setLastSearchMixes, setDeclinedSuggestion, showSuggestion,
 };

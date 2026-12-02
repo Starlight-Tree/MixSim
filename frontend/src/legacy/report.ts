@@ -245,34 +245,40 @@ function strengthPointsOf(mix: ReportMix, curingId: number): StrengthPoint[] {
   );
 }
 
-// override は、提案の配合の材齢ごとの強度
-function createStrengthSection(mix: ReportMix, condition: ReportCondition, target: ReportTarget, override: StrengthPoint[] | null = null) {
-  const known = override ?? strengthPointsOf(mix, condition.curingId);
-  const curing = curingLabel(required(CURINGS.get(condition.curingId), `養生 ${condition.curingId}`));
-  const title = `強度の伸び方（${curing}）`;
-  if (known.length < 2) return createReportSection(title, createNote("曲線を引くには、2 つの材齢の値が必要です。"));
+// グラフの値。API（Go）の strength_curve と同じ形で、旧モックの createStrengthSection も、同じ形に直して描く。
+// known は実測の点（text は点の横の文字）、days は材齢 1〜28 日の曲線と幅、limit は目標の強度（なければ null）
+type StrengthChartData = {
+  name: string;
+  known: { age: number; value: number; text: string }[];
+  days: { age: number; curve: number; lower: number; upper: number }[];
+  band: number;
+  limit: number | null;
+};
 
-  const predict = strengthCurveOf(required(known[0], "最初の点"), required(known[known.length - 1], "最後の点"));
-  const days = Array.from({ length: 28 }, (_, index) => index + 1);
-  const upper = (age: number) => predict(age) * (1 + REPORT.strength_band);
-  const lower = (age: number) => predict(age) * (1 - REPORT.strength_band);
-  const limit = target.strength;
+// グラフ・読み取り・凡例（見出しと注記と表は、呼ぶ側）。曲線と幅の値は、渡された値をそのまま使う
+function createStrengthChart({ name, known, days, band, limit }: StrengthChartData) {
   const format = REPORT_METRICS.strength.format;
+  const dayAt = (age: number) => required(days.find((day) => day.age === age), `材齢 ${age} 日の曲線`);
   const xScale: Scale = { min: 0, max: 28, ticks: [1, 3, 7, 14, 21, 28], format: String };
-  const yScale = niceScale(0, Math.max(upper(28), ...known.map((point) => point.value), limit ?? 0));
+  const yScale = niceScale(0, Math.max(dayAt(28).upper, ...known.map((point) => point.value), limit ?? 0));
   const { svg, x, y } = createPlot(
-    `${mix.name}の圧縮強度の伸び方。左右の矢印キーで材齢ごとの値を読みます。値は下の表にもあります。`,
+    `${name}の圧縮強度の伸び方。左右の矢印キーで材齢ごとの値を読みます。値は下の表にもあります。`,
     xScale,
     yScale,
     "材齢（日）",
     "圧縮強度（N/mm²）",
   );
 
-  const ages = [0, ...days];
-  const line = (of: (age: number) => number, list: number[]) => list.map((age) => `${x(age)},${y(age === 0 ? 0 : of(age))}`);
+  // 材齢 0 日は、強度 0 から始める
+  const ages = [0, ...days.map((day) => day.age)];
+  const line = (of: (day: StrengthChartData["days"][number]) => number, list: number[]) =>
+    list.map((age) => `${x(age)},${y(age === 0 ? 0 : of(dayAt(age)))}`);
   svg.append(
-    createSvg("polygon", { class: "report-band", points: [...line(upper, ages), ...line(lower, [...ages].reverse())].join(" ") }),
-    createSvg("polyline", { class: "report-line", points: line(predict, ages).join(" ") }),
+    createSvg("polygon", {
+      class: "report-band",
+      points: [...line((day) => day.upper, ages), ...line((day) => day.lower, [...ages].reverse())].join(" "),
+    }),
+    createSvg("polyline", { class: "report-line", points: line((day) => day.curve, ages).join(" ") }),
   );
   if (limit !== null) {
     svg.append(
@@ -283,34 +289,61 @@ function createStrengthSection(mix: ReportMix, condition: ReportCondition, targe
   known.forEach((point) => {
     svg.append(
       createSvg("circle", { class: "report-dot is-selected", cx: x(point.age), cy: y(point.value), r: 6 }),
-      createSvg("text", { class: "point-label", x: x(point.age) - 8, y: y(point.value) - 10, "text-anchor": "end" }, format(point.value)),
+      createSvg("text", { class: "point-label", x: x(point.age) - 8, y: y(point.value) - 10, "text-anchor": "end" }, point.text),
     );
   });
 
-  const knownAt = (age: number) => known.find((point) => point.age === age);
-  const tips = days.map((age) => {
-    const value = knownAt(age);
+  const tips = days.map((day) => {
+    const value = known.find((point) => point.age === day.age);
     return {
-      cx: x(age),
-      cy: y(predict(age)),
+      cx: x(day.age),
+      cy: y(day.curve),
       lines: [
-        `材齢 ${age} 日`,
+        `材齢 ${day.age} 日`,
         ...(value ? [`値 ${format(value.value)} N/mm²`] : []),
-        `曲線 ${format(predict(age))}（${format(lower(age))}〜${format(upper(age))}）`,
+        `曲線 ${format(day.curve)}（${format(day.lower)}〜${format(day.upper)}）`,
       ],
     };
   });
 
-  const band = `±${Math.round(REPORT.strength_band * 100)}%`;
-  return createReportSection(
-    title,
+  const bandText = `±${Math.round(band * 100)}%`;
+  const parts = document.createDocumentFragment();
+  parts.append(
     withChartTip(svg, tips, true),
     createKeys([
       { mark: "dot", text: "配合の値" },
       { mark: "dash", text: "曲線" },
-      { mark: "band", text: `曲線の ${band}` },
+      { mark: "band", text: `曲線の ${bandText}` },
       ...(limit !== null ? [{ mark: "goal", text: "目標" }] : []),
     ]),
+  );
+  return parts;
+}
+
+// override は、提案の配合の材齢ごとの強度
+function createStrengthSection(mix: ReportMix, condition: ReportCondition, target: ReportTarget, override: StrengthPoint[] | null = null) {
+  const known = override ?? strengthPointsOf(mix, condition.curingId);
+  const curing = curingLabel(required(CURINGS.get(condition.curingId), `養生 ${condition.curingId}`));
+  const title = `強度の伸び方（${curing}）`;
+  if (known.length < 2) return createReportSection(title, createNote("曲線を引くには、2 つの材齢の値が必要です。"));
+
+  const predict = strengthCurveOf(required(known[0], "最初の点"), required(known[known.length - 1], "最後の点"));
+  const format = REPORT_METRICS.strength.format;
+  const upper = (age: number) => predict(age) * (1 + REPORT.strength_band);
+  const lower = (age: number) => predict(age) * (1 - REPORT.strength_band);
+  const days = Array.from({ length: 28 }, (_, index) => index + 1);
+  const knownAt = (age: number) => known.find((point) => point.age === age);
+
+  const band = `±${Math.round(REPORT.strength_band * 100)}%`;
+  return createReportSection(
+    title,
+    createStrengthChart({
+      name: mix.name,
+      known: known.map((point) => ({ ...point, text: format(point.value) })),
+      days: days.map((age) => ({ age, curve: predict(age), lower: lower(age), upper: upper(age) })),
+      band: REPORT.strength_band,
+      limit: target.strength,
+    }),
     createNote(`曲線は ${known.length} 点を通るように引いた線で、予測モデルではありません。幅の ${band} は固定です。`),
     createTableView(
       "材齢ごとの圧縮強度",
@@ -365,7 +398,7 @@ const boxesOverlap = (a: Box, b: Box) => a.left < b.right && b.left < a.right &&
 const boxCoversDot = (box: Box, { cx, cy, r }: { cx: number; cy: number; r: number }) => cx + r > box.left && cx - r < box.right && cy + r > box.top && cy - r < box.bottom;
 
 // 点の名前は、ほかの名前・点・目盛りに重ならない最初の候補に置く（選んだ配合は上を先に試す）
-type Mark = { point: ReportValues; chosen: boolean; cx: number; cy: number; r: number; text: string };
+type Mark = { point: PositionPoint; chosen: boolean; cx: number; cy: number; r: number; text: string };
 type LabelPlace = { attributes: { x: number; y: number; "text-anchor": Anchor }; box: Box };
 function placePointLabels(marks: Mark[], taken: Box[], plotBottom: number) {
   const placed = [...taken];
@@ -401,17 +434,28 @@ function placePointLabels(marks: Mark[], taken: Box[], plotBottom: number) {
 
 const CHOSEN_NOTE = "選んだ配合";
 
-function createPositionChart<Key extends ReportKey>(points: ReportValues[], selected: ReportMix, key: Key, target: ReportTarget) {
-  const shown = points.filter((point): point is Shown<Key> => point[key] !== null && point.strength !== null);
-  const { unit } = REPORT_METRICS[key];
-  const label = headingOf(key);
-  // 材料費と比重は目標にできない
-  const goalX = target[key] ?? null;
-  const goalY = target.strength;
-  const xs = [...shown.map((point) => point[key]), ...(goalX === null ? [] : [goalX])];
+// 散布図の値。API（Go）の position と同じ形で、旧モックの createPositionSection も、同じ形に直して描く。
+// 点の値は、数値 v（ない値は null）と表示の文字 t。front は、より良い配合がない点の名前（label）を横の値の順に並べたもの
+type PositionPoint = { name: string; label: string; chosen: boolean; values: Partial<Record<ReportKey, { v: number | null; t: string }>> };
+type PositionAxis = { key: ReportKey; heading: string; unit: string; front: string[]; goalX: number | null; hasArea: boolean };
+type PositionData = { points: PositionPoint[]; axes: PositionAxis[]; goalStrength: number | null; hasOthers: boolean; hasFront: boolean };
+
+const positionValueOf = (point: PositionPoint, key: ReportKey) => point.values[key]?.v ?? null;
+const positionTextOf = (point: PositionPoint, key: ReportKey) => point.values[key]?.t ?? "—";
+
+function createPositionChart(data: PositionData, axis: PositionAxis) {
+  const { key } = axis;
+  const shown = data.points.flatMap((point) => {
+    const x = positionValueOf(point, key);
+    const strength = positionValueOf(point, "strength");
+    return x === null || strength === null ? [] : [{ point, x, strength }];
+  });
+  const { unit, heading: label, goalX } = axis;
+  const goalY = data.goalStrength;
+  const xs = [...shown.map((item) => item.x), ...(goalX === null ? [] : [goalX])];
   const pad = (Math.max(...xs) - Math.min(...xs)) * 0.12 || Math.max(...xs) * 0.1;
   const xScale = niceScale(Math.max(0, Math.min(...xs) - pad), Math.max(...xs) + pad);
-  const yScale = niceScale(0, Math.max(...shown.map((point) => point.strength), goalY ?? 0) * 1.12);
+  const yScale = niceScale(0, Math.max(...shown.map((item) => item.strength), goalY ?? 0) * 1.12);
   const { svg, x, y } = createPlot(
     `${label}と圧縮強度の散布図。左右の矢印キーで点を順に読みます。値は下の表にもあります。`,
     xScale,
@@ -420,7 +464,7 @@ function createPositionChart<Key extends ReportKey>(points: ReportValues[], sele
     "圧縮強度（N/mm²）　↑ 高いほどよい",
   );
 
-  if (goalX !== null || goalY !== null) {
+  if (axis.hasArea) {
     const right = goalX === null ? x(xScale.max) : x(goalX);
     const bottom = goalY === null ? y(yScale.min) : y(goalY);
     svg.append(
@@ -429,25 +473,22 @@ function createPositionChart<Key extends ReportKey>(points: ReportValues[], sele
     );
   }
 
-  const front = frontOf(shown, key);
-  // 階段の形
-  const steps = front.flatMap((point, index) =>
-    index === 0 ? [`${x(point[key])},${y(point.strength)}`] : [`${x(point[key])},${y(required(front[index - 1], "前の点").strength)}`, `${x(point[key])},${y(point.strength)}`],
+  // 階段の形。名前は、横の値の順に並んだ点の名前
+  const front = axis.front.flatMap((name) => shown.filter((item) => item.point.label === name).slice(0, 1));
+  const steps = front.flatMap((item, index) =>
+    index === 0 ? [`${x(item.x)},${y(item.strength)}`] : [`${x(item.x)},${y(required(front[index - 1], "前の点").strength)}`, `${x(item.x)},${y(item.strength)}`],
   );
   svg.append(createSvg("polyline", { class: "report-front", points: steps.join(" ") }));
 
-  const marks: Mark[] = shown.map((point) => {
-    const chosen = point.mix.id === selected.id;
-    return {
-      point,
-      chosen,
-      cx: x(point[key]),
-      cy: y(point.strength),
-      r: chosen ? 8 : 6,
-      text: `${shortMixName(point.mix)}${chosen ? `（${CHOSEN_NOTE}）` : ""}`,
-    };
-  });
-  const area = goalX === null && goalY === null ? [] : [textBoxOf(x(xScale.min) + 8, y(yScale.max) + 16, "目標の範囲")];
+  const marks: Mark[] = shown.map(({ point, x: value, strength }) => ({
+    point,
+    chosen: point.chosen,
+    cx: x(value),
+    cy: y(strength),
+    r: point.chosen ? 8 : 6,
+    text: `${point.label}${point.chosen ? `（${CHOSEN_NOTE}）` : ""}`,
+  }));
+  const area = axis.hasArea ? [textBoxOf(x(xScale.min) + 8, y(yScale.max) + 16, "目標の範囲")] : [];
   const labels = placePointLabels(marks, area, y(yScale.min));
 
   // 選んだ配合は最後（上）に描く
@@ -458,18 +499,64 @@ function createPositionChart<Key extends ReportKey>(points: ReportValues[], sele
   });
 
   const tips = [...shown]
-    .sort((a, b) => a[key] - b[key])
-    .map((point) => ({
-      cx: x(point[key]),
-      cy: y(point.strength),
+    .sort((a, b) => a.x - b.x)
+    .map(({ point, x: value, strength }) => ({
+      cx: x(value),
+      cy: y(strength),
       lines: [
-        point.mix.name,
-        `圧縮強度 ${metricText("strength", point.strength)} N/mm²`,
-        `${label} ${metricText(key, point[key])} ${unit}`,
+        point.name,
+        `圧縮強度 ${positionTextOf(point, "strength")} N/mm²`,
+        `${label} ${positionTextOf(point, key)} ${unit}`,
       ],
     }));
   return withChartTip(svg, tips);
 }
+
+// 横軸の切り替え・散布図・凡例（見出しと注記と表は、呼ぶ側）
+function createPositionPlot(data: PositionData) {
+  const axes = data.axes;
+  const holder = createElement("div");
+  const choices = createElement("div", "report-axes");
+  choices.setAttribute("role", "group");
+  choices.setAttribute("aria-label", "横軸");
+  choices.append(createElement("span", "report-axes__label", "横軸"));
+  const draw = (axis: PositionAxis) => {
+    holder.replaceChildren(createPositionChart(data, axis));
+    choices.querySelectorAll<HTMLElement>("button").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.key === axis.key)));
+  };
+  // 目標の範囲は、目標があるときだけ
+  const legend = createElement("div");
+  const drawLegend = (axis: PositionAxis) => {
+    legend.replaceChildren(
+      createKeys([
+        { mark: "selected", text: CHOSEN_NOTE },
+        ...(data.hasOthers ? [{ mark: "filled", text: "ほかの配合" }] : []),
+        ...(data.hasFront ? [{ mark: "front", text: "より良い配合がない線" }] : []),
+        ...(axis.hasArea ? [{ mark: "area", text: "目標の範囲" }] : []),
+      ]),
+    );
+  };
+  axes.forEach((axis) => {
+    const button = createChatButton(REPORT_METRICS[axis.key].label, "chip report-axis", () => {
+      draw(axis);
+      drawLegend(axis);
+    });
+    button.dataset.key = axis.key;
+    choices.append(button);
+  });
+  const first = required(axes[0], "横軸");
+  draw(first);
+  drawLegend(first);
+
+  const parts = document.createDocumentFragment();
+  // 横軸が 1 つなら切り替えを出さない
+  if (axes.length > 1) parts.append(choices);
+  parts.append(holder, legend);
+  return parts;
+}
+
+// 表は全部の値を出す
+const POSITION_COLUMNS: ReportKey[] = ["strength", "conductivity", "cost", "gravity"];
 
 // proposed は提案の配合の点
 function createPositionSection(mix: ReportMix, condition: ReportCondition, target: ReportTarget, proposed: ReportValues | null = null) {
@@ -479,51 +566,35 @@ function createPositionSection(mix: ReportMix, condition: ReportCondition, targe
       .flatMap((item) => reportValuesOf(item, condition) ?? []),
     ...(proposed ? [proposed] : []),
   ];
-  const holder = createElement("div");
-  const axes = reportSettingsOf(mix.mix_type_id).axes.filter(isReportKey);
-  const choices = createElement("div", "report-axes");
-  choices.setAttribute("role", "group");
-  choices.setAttribute("aria-label", "横軸");
-  choices.append(createElement("span", "report-axes__label", "横軸"));
-  const draw = (key: ReportKey) => {
-    holder.replaceChildren(createPositionChart(points, mix, key, target));
-    choices.querySelectorAll<HTMLElement>("button").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.key === key)));
-  };
-  axes.forEach((key) => {
-    const button = createChatButton(REPORT_METRICS[key].label, "chip report-axis", () => draw(key));
-    button.dataset.key = key;
-    choices.append(button);
+  const keys: ReportKey[] = ["strength", "conductivity", "gravity", "cost"];
+  const axes = reportSettingsOf(mix.mix_type_id).axes.filter(isReportKey).map((key): PositionAxis => {
+    const shown = points.filter((point): point is Shown<typeof key> => point[key] !== null && point.strength !== null);
+    return {
+      key,
+      heading: headingOf(key),
+      unit: REPORT_METRICS[key].unit,
+      front: frontOf(shown, key).map((point) => shortMixName(point.mix)),
+      // 材料費と比重は目標にできない
+      goalX: target[key] ?? null,
+      hasArea: target.strength !== null || (target[key] ?? null) !== null,
+    };
   });
-  // 目標の範囲は、目標があるときだけ
-  const legend = createElement("div");
-  const drawLegend = (key: ReportKey) => {
-    const hasArea = target.strength !== null || (target[key] ?? null) !== null;
-    legend.replaceChildren(
-      createKeys([
-        { mark: "selected", text: CHOSEN_NOTE },
-        ...(points.some((point) => point.mix.id !== mix.id) ? [{ mark: "filled", text: "ほかの配合" }] : []),
-        ...(points.length > 1 ? [{ mark: "front", text: "より良い配合がない線" }] : []),
-        ...(hasArea ? [{ mark: "area", text: "目標の範囲" }] : []),
-      ]),
-    );
+  const data: PositionData = {
+    points: points.map((point) => ({
+      name: point.mix.name,
+      label: shortMixName(point.mix),
+      chosen: point.mix.id === mix.id,
+      values: Object.fromEntries(keys.map((key) => [key, { v: point[key], t: metricText(key, point[key]) }])),
+    })),
+    axes,
+    goalStrength: target.strength,
+    hasOthers: points.some((point) => point.mix.id !== mix.id),
+    hasFront: points.length > 1,
   };
-  const drawAll = (key: ReportKey) => {
-    draw(key);
-    drawLegend(key);
-  };
-  choices.querySelectorAll<HTMLElement>("button").forEach((button) =>
-    button.addEventListener("click", () => drawLegend(reportKeyOf(required(button.dataset.key, "横軸の名前")))),
-  );
-  drawAll(required(axes[0], "横軸"));
 
-  // 表は全部の値を出す
-  const columns: ReportKey[] = ["strength", "conductivity", "cost", "gravity"];
   return createReportSection(
     `同じ種類の中の位置（${mixTypeName(mix)}・${chatConditionLabel(condition)}）`,
-    // 横軸が 1 つなら切り替えを出さない
-    ...(axes.length > 1 ? [choices] : []),
-    holder,
-    legend,
+    createPositionPlot(data),
     createNote(
       points.length > 1
         ? "線は、横の値がもっと低く、強度ももっと高い配合がほかにない点を結びます（パレート）。"
@@ -533,9 +604,9 @@ function createPositionSection(mix: ReportMix, condition: ReportCondition, targe
       "同じ種類の配合の値",
       [
         { label: "配合", className: "name-cell" },
-        ...columns.map((key) => ({ label: headingOf(key), className: "num" })),
+        ...POSITION_COLUMNS.map((key) => ({ label: headingOf(key), className: "num" })),
       ],
-      points.map((point) => [shortMixName(point.mix), ...columns.map((key) => metricText(key, point[key]))]),
+      points.map((point) => [shortMixName(point.mix), ...POSITION_COLUMNS.map((key) => metricText(key, point[key]))]),
     ),
   );
 }
@@ -554,9 +625,9 @@ function differenceCells(from: number | null, to: number | null, format: (value:
   return `${diff > 0 ? "+" : "−"}${format(Math.abs(diff))}${percent}`;
 }
 
-export type { ReportCondition, ReportKey, ReportTarget, ReportValues };
+export type { ReportCondition, ReportKey, ReportTarget, ReportValues, StrengthChartData, PositionData };
 export {
   REPORT, formatFixed, REPORT_METRICS, metricText, headingOf, reportValuesOf, shortMixName, createReportSection,
   createNote, createReportTable, failedSentenceOf, createSummary, formatSmall, createStrengthSection,
-  createPositionSection, differenceCells,
+  createPositionSection, differenceCells, createStrengthChart, createPositionPlot, isReportKey,
 };

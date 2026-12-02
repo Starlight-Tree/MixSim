@@ -1,0 +1,444 @@
+"use strict";
+
+/* ガイドモードの回答の描画。API（Go）の回答（reply・steps・trail）を、画面の部品に並べる。
+   数値・結論・表・文は Go が作ったものをそのまま使い、ここでは計算しない（docs/api.md の「ガイドモード」）。
+   サーバーからの文字は、必ず textContent（createElement）で入れる。innerHTML には入れない */
+
+import { createElement, find } from "./dom.ts";
+import { statusLine } from "./script.ts";
+import {
+  createNote, createPositionPlot, createReportSection, createReportTable, createStrengthChart, createSummary, isReportKey,
+} from "./report.ts";
+import type { PositionData, ReportKey } from "./report.ts";
+import { chooseAction } from "./chat-api.ts";
+import { numericOpOf } from "./guide-input.ts";
+import {
+  addChatDivider, addChatMessage, chatMode, completeDesign, createChatButton, createChoicePanel, createOtherOption,
+  createPanelOption, designDone, enterGuideMode, revealChat, revealChatEnd, setChatPending, showFieldEntry, showPanel,
+} from "./simulate.ts";
+import type { ChatPart } from "./simulate.ts";
+import type { TurnAction, TurnBlock, TurnCell, TurnPosition, TurnResponse, TurnStep, TurnTrail } from "./chat-types.ts";
+import type { Cell } from "./types.ts";
+
+const listOf = <Item>(value: Item[] | null | undefined): Item[] => value ?? [];
+
+// 直前のガイドの回答（質問に答えたあとや、失敗のあとに、選択肢を出し直すのに使う）と、いま選べるボタン
+let lastGuide: TurnResponse | null = null;
+let currentActions: TurnAction[] = [];
+// 決めた内容の帯と、履歴の題
+let trailItems: TurnTrail[] = [];
+let guideTitle: string | null = null;
+let guideField: string | null = null;
+
+function resetGuideView() {
+  lastGuide = null;
+  currentActions = [];
+  trailItems = [];
+  guideTitle = null;
+  guideField = null;
+  renderGuideTrail();
+}
+
+/* ---------- 部品（blocks） ---------- */
+
+const alignClassOf = (align?: string) => (align === "name" ? "name-cell" : align === "num" ? "num" : undefined);
+
+// 表ごとの見た目（既存の CSS のクラス）。id は API が決めた表の名前
+const TABLE_CLASSES: Record<string, string> = { weigh: "weigh-table", cost: "chat-table", mix_recipe: "plan-table--narrow" };
+
+function createLabelRow(label: string, ...content: Node[]) {
+  const row = createElement("div", "report-axes");
+  row.append(createElement("span", "report-axes__label", label), ...content);
+  return row;
+}
+
+const createPremiseRow = (items: string[]) =>
+  items.length ? createLabelRow("前提条件", createElement("span", "report-premise-line", items.join("／"))) : null;
+
+function tableOf(block: TurnBlock) {
+  const columns = listOf(block.columns).map(({ label, align }) => ({ label, className: alignClassOf(align) }));
+  const rows = listOf(block.rows).map((row) => row.map((cell): Cell => cell.t));
+  return createReportTable(block.label ?? block.title ?? "表", columns, rows, TABLE_CLASSES[block.id ?? ""] ?? "");
+}
+
+function factsOf(block: TurnBlock) {
+  const facts = createElement("dl", "report-facts");
+  listOf(block.items).forEach(({ term, text }) => {
+    const pair = createElement("div");
+    pair.append(createElement("dt", "", term), createElement("dd", "", text));
+    facts.append(pair);
+  });
+  return facts;
+}
+
+// 物性（見出しと値）と、目標を満たすかの判定。値の並びの文は Go が作ったもの
+function paragraphOf(block: TurnBlock) {
+  const text = block.text ?? "";
+  if (block.title === undefined) {
+    return createElement("p", block.id === "weigh_facts" ? "report-premise-line" : "", text);
+  }
+  const row = createLabelRow(block.title, createElement("span", "report-premise-line", text));
+  if (block.verdict) {
+    row.append(createElement("strong", block.verdict.ok ? "report-verdict is-ok" : "report-verdict is-ng", block.verdict.text));
+  }
+  return row;
+}
+
+function detailsOf(block: TurnBlock) {
+  const children = blocksOf(block.children);
+  // 「詳しく見る」は、中を 1 つの部品に包む。表の「値を表で見る」は、そのまま並べる
+  const more = block.id === "more";
+  const details = createElement("details", more ? "report-more" : "table-view");
+  details.append(createElement("summary", "", block.title ?? ""));
+  if (more) {
+    const body = createElement("div", "report");
+    body.append(...children);
+    details.append(body);
+  } else {
+    details.append(...children);
+  }
+  return details;
+}
+
+function strengthOf(block: TurnBlock) {
+  const curve = block.strength;
+  if (!curve) return null;
+  return createStrengthChart({
+    name: block.label ?? "",
+    known: curve.known.map(({ age, v, t }) => ({ age, value: v, text: t })),
+    days: curve.curve,
+    band: curve.band,
+    limit: curve.limit,
+  });
+}
+
+function positionDataOf(position: TurnPosition): PositionData {
+  return {
+    points: position.points.map(({ name, label, chosen, values }) => ({
+      name,
+      label,
+      chosen,
+      values: Object.fromEntries(
+        Object.entries(values)
+          .filter(([key]) => isReportKey(key))
+          .map(([key, cell]: [string, TurnCell]) => [key, { v: cell.v ?? null, t: cell.t }]),
+      ) as Partial<Record<ReportKey, { v: number | null; t: string }>>,
+    })),
+    axes: position.axes.flatMap(({ key, heading, unit, front, goal_x, has_area }) =>
+      isReportKey(key) ? [{ key, heading, unit, front, goalX: goal_x, hasArea: has_area }] : [],
+    ),
+    goalStrength: position.goal_strength,
+    hasOthers: position.has_others,
+    hasFront: position.has_front,
+  };
+}
+
+function positionOf(block: TurnBlock) {
+  const data = block.position ? positionDataOf(block.position) : null;
+  return data?.axes.length ? createPositionPlot(data) : null;
+}
+
+// 知らない部品は出さない（API が足した部品で画面が止まらないように）
+function guideBlockOf(block: TurnBlock): Node | null {
+  switch (block.type) {
+    case "table":
+      return tableOf(block);
+    case "facts":
+      return factsOf(block);
+    case "summary":
+      return createSummary(block.title ?? "", block.text ?? "");
+    case "paragraph":
+      return paragraphOf(block);
+    case "note":
+      return createNote(block.text ?? "");
+    case "section":
+      return createReportSection(block.title ?? "", ...blocksOf(block.children));
+    case "details":
+      return detailsOf(block);
+    case "strength_curve":
+      return strengthOf(block);
+    case "position":
+      return positionOf(block);
+    default:
+      return null;
+  }
+}
+
+function blocksOf(blocks: TurnBlock[] | null | undefined) {
+  return listOf(blocks).flatMap((block) => guideBlockOf(block) ?? []);
+}
+
+// 候補の表（配合の名前のマスは、名前と補足）。pickKeys は、配合の名前 → 選ぶ操作の印
+function candidatesOf(block: TurnBlock, pickKeys: Map<string, string>) {
+  const columns = listOf(block.columns);
+  const table = createElement("div", "candidates");
+  table.setAttribute("role", "table");
+  table.setAttribute("aria-label", block.label ?? "候補の比較");
+  const header = createElement("div", "candidate-header");
+  header.setAttribute("role", "row");
+  columns.forEach(({ label, unit }, index) => {
+    if (index === 0) {
+      header.append(createElement("span", "", label));
+      return;
+    }
+    const cell = createElement("span", "candidate-column");
+    cell.append(label);
+    if (unit) cell.append(createElement("br"), `(${unit})`);
+    header.append(cell);
+  });
+  [...header.children].forEach((cell) => cell.setAttribute("role", "columnheader"));
+  table.append(header);
+
+  listOf(block.rows).forEach(([first, ...values]) => {
+    const row = createElement("div", "candidate");
+    row.setAttribute("role", "row");
+    const key = pickKeys.get(first?.t ?? "");
+    if (key) row.dataset.plan = key;
+    const name = createElement("span", "candidate-label");
+    name.append(createElement("span", "candidate-name", first?.t ?? ""), createElement("span", "candidate-info", first?.sub ?? ""));
+    const cells = values.map((cell) => {
+      const element = createElement("span", cell.best ? "candidate-value is-best" : "candidate-value", cell.t);
+      if (cell.best) element.append(createElement("span", "visually-hidden", "（一番良い）"));
+      return element;
+    });
+    row.append(name, ...cells);
+    [...row.children].forEach((cell) => cell.setAttribute("role", "cell"));
+    table.append(row);
+  });
+  return table;
+}
+
+/* ---------- 処理 ---------- */
+
+// 実際に行った処理（API が数えた件数と、計算の式）。開いて読む
+function showSteps(steps: TurnStep[]) {
+  const run = createElement("details", "chat-run");
+  run.append(createElement("summary", "", `処理 ${steps.length} 件が完了`));
+  const list = createElement("ol", "chat-steps");
+  steps.forEach(({ title, count, lines }) => {
+    const item = createElement("li");
+    item.append(createElement("span", "chat-step-title", title));
+    if (listOf(lines).length) {
+      // 式は「名前<タブ>式」
+      const block = createElement("pre", "chat-code chat-code--calc");
+      block.append(createElement("code", "", `${listOf(lines).map(({ term, text }) => `${term}\t${text}`).join("\n")}\n`));
+      item.append(block);
+    } else {
+      item.append(createElement("span", "chat-step-result", `✓ ${count} 件`));
+    }
+    list.append(item);
+  });
+  run.append(list);
+  revealChat(addChatMessage("bot", run));
+}
+
+/* ---------- 選択肢 ---------- */
+
+// 回答のあとのボタン（もっと安く・作る量を変える など）。選ぶと、操作をそのまま API に送る
+function createFollowUps(message: Element, actions: TurnAction[], listClass = "chat-follow-ups") {
+  const list = createElement("div", listClass);
+  actions.forEach((action, index) => {
+    const className = listClass === "chat-follow-ups" ? "chat-follow" : index === 0 ? "chip chip--primary" : "chip";
+    list.append(
+      createChatButton(action.label, className, () => {
+        list.remove();
+        chooseAction(action);
+      }),
+    );
+  });
+  message.append(list);
+  setChatPending(list);
+  return list;
+}
+
+const actionLabeled = (text: string) => currentActions.find((action) => action.label === text.trim());
+
+// 選択肢のほかに自由に答える欄。読み取れるのは、ボタンの名前か、数値だけの入力（書き方は prompt.hint）
+function createOtherInput(reply: TurnResponse["reply"], step: string | null) {
+  const prompt = reply.prompt;
+  if (!prompt?.placeholder) return null;
+  return createOtherOption(prompt.placeholder, prompt.hint, (text) => {
+    const action = actionLabeled(text);
+    const op = action?.op ?? numericOpOf(text, step);
+    if (!op) return false;
+    chooseAction({ label: action?.label ?? text, op });
+    return true;
+  });
+}
+
+// 質問と候補の選択肢は入力欄の上のパネルに、回答のあとのボタンは吹き出しの下に出す
+function showChoices(data: TurnResponse, message: HTMLElement) {
+  const { reply } = data;
+  const kind = reply.kind;
+  const actions = listOf(reply.actions);
+  const choices = actions.filter((action) => action.group !== "follow");
+  const follows = actions.filter((action) => action.group === "follow");
+  if (kind !== "guide_question" && kind !== "guide_candidates") {
+    if (choices.length) createFollowUps(message, choices, "chat-actions");
+    if (follows.length) createFollowUps(message, follows);
+    return;
+  }
+  const followUps = follows.length ? createFollowUps(message, follows) : null;
+  const question = reply.question ?? "";
+  const content: Node[] = [];
+  if (kind === "guide_question" && reply.detail) content.push(createElement("p", "chat-question-note", reply.detail));
+  choices.forEach((action) => {
+    const button = createPanelOption(action.label, action.sub, () => chooseAction(action));
+    if (typeof action.op.pick_key === "string") button.dataset.plan = action.op.pick_key;
+    content.push(button);
+  });
+  const other = createOtherInput(reply, typeof data.state.step === "string" ? data.state.step : null);
+  if (other) content.push(other);
+  if (!choices.length && !other) return;
+  const panel: ChatPart = createChoicePanel(question, content);
+  if (kind === "guide_question") {
+    panel.classList.add("chat-options");
+    panel.questionMessage = message;
+  }
+  if (followUps) panel.followUps = followUps;
+  setChatPending(panel);
+  showPanel(panel);
+}
+
+// 分野の質問は、最初の画面（アイコンと見出し）の選択肢にする
+function showQuestion(data: TurnResponse) {
+  const { reply } = data;
+  const log = find("#chat-log");
+  const choices = listOf(reply.actions).filter((action) => action.group !== "follow");
+  if (data.state.step === "field" && !log.children.length && choices.length) {
+    showFieldEntry(choices);
+    return;
+  }
+  const message = addChatMessage("bot", ...blocksOf(reply.blocks), createElement("p", "chat-question", reply.question ?? ""));
+  showChoices(data, message);
+  revealChatEnd();
+}
+
+function showCandidates(data: TurnResponse) {
+  const { reply } = data;
+  const picks = listOf(reply.actions).filter((action) => action.group !== "follow");
+  const table = listOf(reply.blocks).find((block) => block.type === "table" && block.id === "candidates");
+  let message: HTMLElement;
+  if (table) {
+    const pickKeys = new Map(picks.flatMap((action) => (typeof action.op.pick_key === "string" ? [[action.label, action.op.pick_key] as const] : [])));
+    const answer = createElement("div", "candidate-answer");
+    const premise = createPremiseRow(listOf(reply.premise));
+    answer.append(createSummary(reply.headline), ...(premise ? [premise] : []));
+    listOf(reply.blocks).forEach((block) => {
+      const element = block === table ? candidatesOf(block, pickKeys) : guideBlockOf(block);
+      if (element) answer.append(element);
+    });
+    message = addChatMessage("bot", answer);
+  } else {
+    // 出し直しの案内。もう一度切り替えると、この案内は消える
+    message = addChatMessage("bot", createElement("p", "", reply.headline));
+    message.classList.add("chat-resume");
+  }
+  showChoices(data, message);
+  revealChat(message, "start");
+  statusLine.textContent = table ? `候補を ${listOf(table.rows).length} 件表示しました。` : "候補の続きを表示しました。";
+}
+
+function showResult(data: TurnResponse) {
+  const { reply } = data;
+  const report = createElement("div", "report report--mix");
+  const premise = createPremiseRow(listOf(reply.premise));
+  report.append(createSummary(reply.headline, reply.detail ?? ""), ...(premise ? [premise] : []), ...blocksOf(reply.blocks));
+  const message = addChatMessage("bot", report);
+  showChoices(data, message);
+  revealChat(message, "start");
+  statusLine.textContent = "結果を表示しました。";
+}
+
+// 選択肢のない短い案内（新しい設計を始めるかの確認、結果のあとのボタンの出し直し）
+function showNotice(data: TurnResponse) {
+  const { reply } = data;
+  const text = reply.headline ? (reply.detail ? createSummary(reply.headline, reply.detail) : createElement("p", "", reply.headline)) : null;
+  const message = addChatMessage("bot", ...(text ? [text] : []));
+  showChoices(data, message);
+  revealChat(message);
+  statusLine.textContent = reply.headline || "ボタンを出し直しました。";
+}
+
+/* ---------- 決めた内容 ---------- */
+
+function renderGuideTrail() {
+  const trail = find<HTMLElement>("#chat-trail");
+  trail.hidden = (chatMode !== "sim" && !designDone) || !trailItems.length;
+  trail.replaceChildren(
+    ...trailItems.map(({ name, text, op }) => {
+      const item = createElement("li");
+      const button = createChatButton(text, "chat-trail__item", () => chooseAction({ label: `${name}を直す`, op }));
+      button.title = `${name}を直す`;
+      item.append(button);
+      return item;
+    }),
+  );
+}
+
+// 履歴の題: 決めた内容（分野・配合・作る量。配合がなければ、断熱性と強度）。分野だけなら null
+function titleOf({ trail }: TurnResponse) {
+  const text = (step: string) => listOf(trail).find((item) => item.step === step)?.text;
+  const field = text("field");
+  if (!field) return null;
+  const pick = text("pick")?.replace(/（[^（）]*）$/, "");
+  const parts = (pick ? [pick, text("quantity")] : [text("insulation"), text("strength")]).filter(Boolean);
+  return parts.length ? [field, ...parts].join("・") : null;
+}
+
+/* ---------- 入口 ---------- */
+
+// ガイドの回答を出す。notices（回答の前の短い文）→ 処理 → 本体 → 区切りの順
+function showGuideReply(data: TurnResponse) {
+  const { reply } = data;
+  listOf(reply.notices).forEach((text) => addChatMessage("bot", createElement("p", "", text)));
+  const steps = listOf(data.steps);
+  if (steps.length) showSteps(steps);
+  lastGuide = data;
+  currentActions = listOf(reply.actions);
+  // ガイドの回答が来たら、ガイドモード（完了していなければ）
+  if (!designDone && data.state.done !== true) enterGuideMode();
+  if (reply.kind === "guide_question") showQuestion(data);
+  else if (reply.kind === "guide_candidates") showCandidates(data);
+  else if (reply.kind === "guide_result") showResult(data);
+  else showNotice(data);
+  if (reply.divider) addChatDivider(reply.divider);
+  if (data.state.done === true) completeDesign();
+  setGuideState(data);
+}
+
+// 決めた内容の帯と、履歴の題を、回答に合わせる（通常の会話の回答も、ガイドの設計があれば trail を持つ）
+function setGuideState(data: TurnResponse) {
+  trailItems = listOf(data.trail);
+  guideTitle = titleOf(data) ?? guideTitle;
+  guideField = trailItems.find((item) => item.step === "field")?.text ?? guideField;
+  renderGuideTrail();
+}
+
+// 失敗のあと・質問に答えたあとなど、押せるものが消えたとき、直前の質問（または結果のボタン）を出し直す
+function reshowChoices() {
+  const data = lastGuide;
+  if (!data || (chatMode !== "sim" && !designDone)) return;
+  const kind = data.reply.kind;
+  if (kind === "guide_question") {
+    showQuestion(data);
+    return;
+  }
+  const message = addChatMessage("bot");
+  showChoices(data, message);
+  revealChat(message);
+}
+
+// 選んだ候補の行に印を付ける
+function markPickedCandidate(pickKey: string) {
+  [...document.querySelectorAll<HTMLElement>("#chat-log .candidate")].filter((row) => row.dataset.plan === pickKey).pop()?.classList.add("is-chosen");
+}
+
+const currentGuideTitle = () => guideTitle;
+const currentGuideField = () => guideField;
+const guideStep = (state: Record<string, unknown> | null) => (typeof state?.step === "string" ? state.step : null);
+
+export {
+  showGuideReply, setGuideState, reshowChoices, resetGuideView, renderGuideTrail, markPickedCandidate, guideBlockOf,
+  createFollowUps, showSteps, currentGuideTitle, currentGuideField, guideStep, actionLabeled,
+};

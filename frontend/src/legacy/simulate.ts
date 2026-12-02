@@ -8,19 +8,17 @@ import {
   MEASURES, MATERIALS, MIXES, CURINGS, mixTypeName, curingLabel, RESULTS, recipeOf, unitAmountOf, PACKAGE_KEY_COLUMNS,
   latestPricesOf, state, statusLine, materialsUsedOf, switchView,
 } from "./script.ts";
-import { REPORT } from "./report.ts";
 import type { ReportCondition } from "./report.ts";
 import { parseRequest, absorbedWaterOf } from "./plan.ts";
 import type { Found } from "./plan.ts";
 import { cloneOf, createElement, find, required } from "./dom.ts";
 import type { Cell, Mix } from "./types.ts";
-import { dismissPending, chooseField, resetPlan, resumeSimulation, renderTrail } from "./propose.ts";
-import {
-  SEARCH_TITLE, carryToSimulation, sendSearch, sendAfterDesign, answerInSimulation, setLastSearchMixes,
-  setDeclinedSuggestion,
-} from "./ask.ts";
-import { chatRestoring, recordAction, leaveHistory, renderHistory } from "./history.ts";
-import { resetTurnState } from "./chat-api.ts";
+import { dismissPending } from "./propose.ts";
+import { SEARCH_TITLE, carryToSimulation, sendSearch, answerInSimulation, setLastSearchMixes, setDeclinedSuggestion } from "./ask.ts";
+import { chatRestoring, recordAction, recordLog, leaveHistory, renderHistory } from "./history.ts";
+import { askTurn, chooseAction, resetTurnState, sendGuideText } from "./chat-api.ts";
+import { renderGuideTrail, resetGuideView } from "./guide-view.ts";
+import type { TurnAction, TurnOp } from "./chat-types.ts";
 
 // search は通常の会話、sim はガイドモード
 type ChatMode = "search" | "sim";
@@ -252,43 +250,61 @@ const chatMaterialsOf = (mix: Mix) => materialsUsedOf(mix).replace("\n", "／");
 
 const CHAT_ENTRY_TITLE = "今日は何を配合しますか？";
 
+// 最初の画面（通常の会話）。ガイドモードの最初の画面は、API が返した分野の選択肢で出す（showFieldEntry）
 function showChatEntry(focus: boolean) {
-  const search = chatMode === "search";
-  const entry = createElement("div", search ? "chat-entry" : "chat-entry chat-entry--choose");
+  const entry = createElement("div", "chat-entry");
   const icon = cloneOf(find<SVGElement>(".app-brand-icon"));
   icon.setAttribute("class", "chat-entry__icon");
   icon.setAttribute("width", "32");
   icon.setAttribute("height", "32");
-  const title = createElement("h2", "chat-entry__title", search ? SEARCH_TITLE : CHAT_ENTRY_TITLE);
+  const title = createElement("h2", "chat-entry__title", SEARCH_TITLE);
   title.id = "chat-entry-title";
   entry.append(icon, title);
-
-  let choices: HTMLElement | null = null;
-  if (!search) {
-    const list = createElement("div", "chat-entry__choices");
-    choices = list;
-    list.setAttribute("role", "group");
-    list.setAttribute("aria-labelledby", title.id);
-    REPORT.fields.forEach((field) => {
-      list.append(
-        createChatButton(field.name, "chip", () => {
-          recordAction("field", field.name);
-          entry.remove();
-          chatPending = null;
-          addChatMessage("bot", createElement("p", "", CHAT_ENTRY_TITLE));
-          addChatMessage("user", field.name);
-          chooseField(field);
-        }),
-      );
-    });
-    entry.append(choices);
-  }
   find("#chat-log").append(entry);
   chatPending = entry;
   chatRepeat = null;
   chatTextHandler = null;
-  const first = choices?.firstElementChild;
-  if (focus) (first instanceof HTMLElement ? first : find<HTMLElement>("#chat-input")).focus({ preventScroll: true });
+  if (focus) find<HTMLElement>("#chat-input").focus({ preventScroll: true });
+}
+
+// ガイドモードの最初の画面の「ガイドモードで配合を考える」から来たとき、最初の選択肢にフォーカスを置く
+let entryFocus = false;
+
+// ガイドモードの最初の画面（アイコンと見出しと、分野の選択肢）。選択肢は API の回答の actions（選ぶと、その操作をそのまま送る）
+function showFieldEntry(actions: TurnAction[]) {
+  const entry = createElement("div", "chat-entry chat-entry--choose");
+  const icon = cloneOf(find<SVGElement>(".app-brand-icon"));
+  icon.setAttribute("class", "chat-entry__icon");
+  icon.setAttribute("width", "32");
+  icon.setAttribute("height", "32");
+  const title = createElement("h2", "chat-entry__title", CHAT_ENTRY_TITLE);
+  title.id = "chat-entry-title";
+  const list = createElement("div", "chat-entry__choices");
+  list.setAttribute("role", "group");
+  list.setAttribute("aria-labelledby", title.id);
+  actions.forEach((action) => list.append(createChatButton(action.label, "chip", () => chooseAction(action))));
+  entry.append(icon, title, list);
+  find("#chat-log").append(entry);
+  chatPending = entry;
+  chatRepeat = null;
+  chatTextHandler = null;
+  if (entryFocus && !chatRestoring) {
+    const first = list.firstElementChild;
+    if (first instanceof HTMLElement) first.focus({ preventScroll: true });
+  }
+  entryFocus = false;
+}
+
+// 選んだ内容を、自分の吹き出しにする。選択肢（入力欄の上のパネル・吹き出しの下のボタン）は畳む。最初の画面の選択肢なら、見出しも吹き出しにする
+function addUserChoice(label: string) {
+  const entry = document.querySelector("#chat-log .chat-entry--choose");
+  dismissPending();
+  find("#chat-panel-slot").replaceChildren();
+  if (entry) {
+    entry.remove();
+    addChatMessage("bot", createElement("p", "", CHAT_ENTRY_TITLE));
+  }
+  addChatMessage("user", label);
 }
 
 /* ---------- ガイドモードの開始と終了 ---------- */
@@ -299,7 +315,7 @@ function renderMode() {
   toggle.setAttribute("aria-pressed", String(chatMode === "sim"));
   toggle.dataset.tip = chatMode === "sim" ? "ガイドモードを終了" : "ガイドモードを開始";
   find<HTMLTextAreaElement>("#chat-input").placeholder = designDone ? DONE_PLACEHOLDER : CHAT_MODES[chatMode].placeholder;
-  renderTrail();
+  renderGuideTrail();
 }
 
 // 続けて切り替えたら、前の区切りを置き換える
@@ -324,16 +340,22 @@ function dismissQuestion() {
   chatPending = null;
 }
 
-// resume は、ガイドモードに戻したとき続きの質問を出すか
+// ガイドモードを始める操作（条件なし）。いまの質問を出し直す（ガイドの途中なら）か、分野から聞く
+const START_GUIDE: TurnOp = { type: "start_guide" };
+
+// resume は、ガイドモードにしたとき API に始める操作を送って、最初の質問（途中なら、いまの質問）を出すか。
+// 履歴の作り直しでは送らない（保存した回答を出す）。resume がないときは、呼ぶ側が操作を送る
 function setMode(mode: ChatMode, { resume = true }: { resume?: boolean } = {}) {
   if (chatBusy || designDone || mode === chatMode) return;
   chatMode = mode;
   renderMode();
+  const send = mode === "sim" && resume && !chatRestoring;
   const log = find("#chat-log");
   if (log.querySelector(".chat-entry")) {
     log.replaceChildren();
     chatPending = null;
-    showChatEntry(false);
+    if (mode === "search") showChatEntry(false);
+    else if (send) void askTurn({ type: "op", op: START_GUIDE }, { mode: "sim" });
     return;
   }
   if (!log.children.length) return;
@@ -341,9 +363,16 @@ function setMode(mode: ChatMode, { resume = true }: { resume?: boolean } = {}) {
   chatRepeat = null;
   chatTextHandler = null;
   addChatDivider(CHAT_MODES[mode].divider);
-  if (mode === "sim" && resume) resumeSimulation();
+  if (send) void askTurn({ type: "op", op: START_GUIDE }, { mode: "sim" });
   else revealChat(required(log.lastElementChild, "最後の発言"));
   statusLine.textContent = CHAT_MODES[mode].divider;
+}
+
+// ガイドの回答が来たら、ガイドモードにする（区切りも質問も出さない。回答が出す）
+function enterGuideMode() {
+  if (designDone || chatMode === "sim") return;
+  chatMode = "sim";
+  renderMode();
 }
 
 // 初めての完了なら true
@@ -355,7 +384,14 @@ function completeDesign() {
   return true;
 }
 
-// 完了した会話の内容があれば引き継ぐ
+// 新しい会話を始めて、ガイドモードの最初から（または、引き継ぐ内容から）始める。完了した設計のあとの「新しい会話で始める」
+function startGuideChat(op: TurnOp) {
+  startNewChat();
+  setMode("sim", { resume: false });
+  void askTurn({ type: "op", op }, { mode: "sim" });
+}
+
+// 完了した会話の内容があれば引き継ぐ（旧モックの流れ）
 function startDesignChat({ text = null, found = {} }: { text?: string | null; found?: Found } = {}) {
   startNewChat();
   setMode("sim");
@@ -686,13 +722,12 @@ function sendChatText() {
   const input = find<HTMLTextAreaElement>("#chat-input");
   const text = input.value.trim();
   if (chatBusy || !text) return;
-  recordAction("text", text);
   input.value = "";
   resizeChatInput();
   updateChatSend();
-  if (designDone) sendAfterDesign(text);
-  else if (chatMode === "search") sendSearch(text);
-  else sendGuidedText(text);
+  // ガイドモード・完了後は、ボタンの名前と数値だけの入力を操作にして送り、それ以外は AI へ。通常の会話は、AI へ
+  if (designDone || chatMode === "sim") sendGuideText(text);
+  else sendSearch(text);
   input.focus({ preventScroll: true });
 }
 
@@ -707,7 +742,8 @@ function startNewChat({ stay = false }: { stay?: boolean } = {}) {
   setLastSearchMixes([]);
   setDeclinedSuggestion(null);
   resetTurnState();
-  resetPlan();
+  resetGuideView();
+  entryFocus = false;
   renderMode();
   find("#chat-log").replaceChildren();
   find("#chat-panel-slot").replaceChildren();
@@ -723,7 +759,8 @@ function startNewChat({ stay = false }: { stay?: boolean } = {}) {
 // 会話の途中の切り替えは、履歴に残す
 function switchModeByUser(mode: ChatMode) {
   const talking = find("#chat-log").children.length && !document.querySelector("#chat-log .chat-entry");
-  if (talking && !chatBusy && !designDone && mode !== chatMode) recordAction("mode", mode);
+  // ガイドモードにするときは、API の回答と一緒に記録する（askTurn）。やめるときは、ここで記録する
+  if (talking && !chatBusy && !designDone && mode === "search" && mode !== chatMode) recordLog([{ t: "m", v: "search" }]);
   setMode(mode);
 }
 
@@ -749,8 +786,8 @@ find<HTMLElement>("#new-chat").addEventListener("click", () => startNewChat());
 find<HTMLElement>("#guide-toggle").addEventListener("click", () => switchModeByUser(chatMode === "sim" ? "search" : "sim"));
 
 find<HTMLElement>("#guide-start").addEventListener("click", () => {
+  entryFocus = true;
   switchModeByUser("sim");
-  document.querySelector<HTMLElement>(".chat-entry__choices button")?.focus({ preventScroll: true });
 });
 
 renderMode();
@@ -766,5 +803,5 @@ export {
   createChatButton, askButtons, createOtherOption, createChoicePanel, createPanelOption, showPanel, askChoice,
   chatConditionLabel, chatMaterialsOf, addChatDivider, dismissQuestion, setMode, completeDesign, startDesignChat,
   carryIntoChat, chatQuery, showProcessing, showWaiting, sendGuidedText, sendChatText, startNewChat, renderSimulate,
-  setChatPending, setChatRepeat, setChatTextHandler,
+  setChatPending, setChatRepeat, setChatTextHandler, enterGuideMode, showFieldEntry, addUserChoice, startGuideChat,
 };

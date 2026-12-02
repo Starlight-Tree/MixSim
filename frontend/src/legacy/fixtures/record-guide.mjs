@@ -1,6 +1,6 @@
 // ガイドモードのテストに使う、API（Go）の実際の回答を取る。実 Gemini は呼ばない（ボタンの操作だけを送る）。
 //
-//   使い捨ての DB と API を起動してから（手順は docs/development.md の「検査」）:
+//   使い捨ての DB と API を起動してから（手順は docs/development.md の「検査」の「ガイドモードの回答の録り直し」）:
 //   API=http://127.0.0.1:18600 node frontend/src/legacy/fixtures/record-guide.mjs      （リポジトリの直下で。Node 24 以上）
 //
 // 出すもの（このフォルダー）:

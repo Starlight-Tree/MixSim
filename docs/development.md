@@ -78,7 +78,7 @@ Google の設定は、このアプリ専用にします。同意画面はクラ�
 
 ## ガイドモードの画面
 
-ガイドモードと、完了後の会話は、API（`POST /api/chat/turn`。[api.md](api.md#ガイドモード)）で動きます。画面（`frontend/src/legacy/guide-view.ts`・`chat-api.ts`）は、返事の数値（`v`）と表示の文字（`t`）をそのまま描き、計算しません。ボタンの操作（`actions[].op`・`trail[].op`）は、そのまま送り返します（AI も回数もログインも使いません）。画面が自分で作る操作は、`start_guide`（最初の 1 回）と、数値だけの入力から作る `guide_apply`（`guide-input.ts`）だけで、それ以外の自由入力は AI（`type:"text"`。ログインが要る）に送ります。会話の履歴は、API の回答をブラウザーの `localStorage` に保存し、開き直すときは API を呼ばずに、保存した回答を出します（古い形の履歴は、作り直せるところまで）。旧モックの計算（`propose.ts`・`plan.ts` など）は、呼ばれないまま残しています。テストは、使い捨ての DB と API から録った実際の回答（`frontend/src/legacy/fixtures/`。作り直す手順は `record-guide.mjs` の先頭）を、jsdom の画面に流します（`cd frontend && npm test`）。
+ガイドモードと、完了後の会話は、API（`POST /api/chat/turn`。[api.md](api.md#ガイドモード)）で動きます。画面（`frontend/src/legacy/guide-view.ts`・`chat-api.ts`）は、返事の数値（`v`）と表示の文字（`t`）をそのまま描き、計算しません。ボタンの操作（`actions[].op`・`trail[].op`）は、そのまま送り返します（AI も回数もログインも使いません）。画面が自分で作る操作は、`start_guide`（最初の 1 回）と、数値だけの入力から作る `guide_apply`（`guide-input.ts`）だけで、それ以外の自由入力は AI（`type:"text"`。ログインが要る）に送ります。会話の履歴は、API の回答をブラウザーの `localStorage` に保存し、開き直すときは API を呼ばずに、保存した回答を出します（古い形の履歴は、作り直せるところまで）。旧モックの計算（`propose.ts`・`plan.ts` など）は、呼ばれないまま残しています。テストは、使い捨ての DB と API から録った実際の回答（`frontend/src/legacy/fixtures/`。録り直す手順は「検査」の「ガイドモードの回答の録り直し」）を、jsdom の画面に流します（`cd frontend && npm test`）。
 
 ## 検査
 
@@ -89,6 +89,26 @@ scripts/check-versions.sh    # Go と Node の版の整合
 ```
 
 DB のテストは、`mixsim_test_*` のデータベースを作っては消します。接続先のホストが `test-db`・`localhost`・`127.0.0.1`・`::1` のどれでもなければ、テストは止まります（`backend/guards_test.go`）。
+
+### ガイドモードの回答の録り直し
+
+画面のテスト（`cd frontend && npm test`）は、API の実際の回答（`frontend/src/legacy/fixtures/guide-*.json`）を使います。API の回答の形や文を変えたら、録り直します。実際の AI（Gemini）は呼びません。ホストで、使い捨ての DB と API を別のポート（18600）に起動して流します（開発用の DB と API は使いません。Go は、イメージの中で動くので、ホストに要りません）。リポジトリの直下で:
+
+```bash
+docker network create mixsim-rec
+docker run -d --rm --name mixsim-rec-db --network mixsim-rec -e POSTGRES_USER=mixsim -e POSTGRES_PASSWORD=rec -e POSTGRES_DB=mixsim postgres:17
+docker build -t mixsim-rec-api backend
+until docker exec mixsim-rec-db pg_isready -h 127.0.0.1 -U mixsim -d mixsim; do sleep 1; done
+DB=postgresql://mixsim:rec@mixsim-rec-db:5432/mixsim
+docker run --rm --network mixsim-rec -e DATABASE_URL=$DB mixsim-rec-api migrate
+docker run --rm --network mixsim-rec -e DATABASE_URL=$DB -e DEMO_DATA=allow mixsim-rec-api seed
+docker run -d --rm --name mixsim-rec-api --network mixsim-rec -e DATABASE_URL=$DB -p 127.0.0.1:18600:8000 mixsim-rec-api
+curl -fsS http://127.0.0.1:18600/health        # {"status":"ok"} になるまで、数秒待つ
+API=http://127.0.0.1:18600 node frontend/src/legacy/fixtures/record-guide.mjs     # Node 24 以上
+docker stop mixsim-rec-api mixsim-rec-db && docker network rm mixsim-rec && docker rmi mixsim-rec-api
+```
+
+API を変えていなければ、`git status frontend/src/legacy/fixtures` に差分は出ません（そのまま同じ内容が録れます）。差分が出たら、回答の変更が意図どおりかを確かめてから、`cd frontend && npm test` を流します。
 
 ## 公開中の構成
 

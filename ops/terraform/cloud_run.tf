@@ -61,6 +61,20 @@ resource "google_cloud_run_v2_service" "api" {
           }
         }
       }
+      # チャットの自由入力（AI）。モデルと上限は既定（gemini-3.5-flash-lite・1 人 20 回・全体 100 回/日）
+      env {
+        name  = "CHAT_PROVIDER"
+        value = "gemini_api"
+      }
+      env {
+        name = "GEMINI_API_KEY"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.gemini_api_key.secret_id
+            version = "latest"
+          }
+        }
+      }
     }
   }
 
@@ -83,6 +97,7 @@ resource "google_cloud_run_v2_service" "api" {
   depends_on = [
     google_project_service.enabled,
     google_secret_manager_secret_iam_member.database_url_api,
+    google_secret_manager_secret_iam_member.gemini_api_key_api,
   ]
 }
 

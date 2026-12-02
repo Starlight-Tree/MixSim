@@ -19,6 +19,12 @@ import {
   id = "projects/${local.project_id}/secrets/database-url"
 }
 
+# Gemini のキーの入れ物（gcloud secrets create で作成済みであること。なければ plan が失敗する）
+import {
+  to = google_secret_manager_secret.gemini_api_key
+  id = "projects/${local.project_id}/secrets/gemini-api-key"
+}
+
 import {
   to = google_secret_manager_secret_iam_member.database_url_api
   id = "projects/${local.project_id}/secrets/database-url roles/secretmanager.secretAccessor serviceAccount:mixsim-api@${local.project_id}.iam.gserviceaccount.com"

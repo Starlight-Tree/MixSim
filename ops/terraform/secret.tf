@@ -17,6 +17,32 @@ resource "google_secret_manager_secret" "database_url" {
   depends_on = [google_project_service.enabled]
 }
 
+# チャットの自由入力で使う Gemini API のキー（全プロジェクト共通の無料キー）。
+# 入れ物は、先に gcloud secrets create で版つきで作り、取り込む（imports.tf）。Cloud Run が最新の版を読むには、版が先に要る。
+resource "google_secret_manager_secret" "gemini_api_key" {
+  secret_id = "gemini-api-key"
+
+  replication {
+    auto {}
+  }
+
+  lifecycle {
+    prevent_destroy = true
+  }
+
+  depends_on = [google_project_service.enabled]
+}
+
+resource "google_secret_manager_secret_iam_member" "gemini_api_key_api" {
+  secret_id = google_secret_manager_secret.gemini_api_key.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = google_service_account.api.member
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
 resource "google_secret_manager_secret_iam_member" "database_url_api" {
   secret_id = google_secret_manager_secret.database_url.secret_id
   role      = "roles/secretmanager.secretAccessor"

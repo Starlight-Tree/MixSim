@@ -23,7 +23,7 @@ describe("ガイドモードの開始", () => {
     expect(api.calls[0]?.input).toEqual({ type: "op", op: { type: "start_guide" } });
     expect(api.calls[0]?.state).toBeUndefined();
     expect(buttons().map((item) => item.label)).toEqual(["コンクリート", "ポリウレタンフォーム", "その他"]);
-    expect(textOf(log().querySelector(".chat-entry__title")!)).toBe("今日は何を配合しますか？");
+    expect(textOf(log().querySelector(".chat-entry__title")!)).toBe("何の配合を考えますか？");
     expect(document.querySelector("#guide-toggle")?.getAttribute("aria-pressed")).toBe("true");
     await choose("コンクリート");
     expect(lastBot().textContent).toContain("断熱性はどのくらい必要ですか？");

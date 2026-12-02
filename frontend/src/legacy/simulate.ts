@@ -168,7 +168,7 @@ function showPanel(panel: HTMLElement) {
 
 const chatConditionLabel = ({ curingId, age }: ReportCondition) =>
   `${curingLabel(required(CURINGS.get(curingId), `養生 ${curingId}`))}・材齢 ${age} 日`;
-const CHAT_ENTRY_TITLE = "今日は何を配合しますか？";
+const CHAT_ENTRY_TITLE = "何の配合を考えますか？";
 
 // 最初の画面（通常の会話）。ガイドモードの最初の画面は、API が返した分野の選択肢で出す（showFieldEntry）
 function showChatEntry(focus: boolean) {

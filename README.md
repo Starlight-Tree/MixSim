@@ -14,8 +14,8 @@ A web app (UI in Japanese) for browsing material mixes and their properties, bui
 
 ## Features
 
-- **Chat (mock):** ask questions using set phrasings. No AI or SQL runs.
-- **Guide mode (mock):** pick the performance you need to get candidate mixes and material amounts (concrete only).
+- **Chat:** ask about materials and mixes in plain language (Google sign-in required). The AI (Gemini) only turns the question into a fixed operation; the API (Go) computes every number and table. Daily limits apply.
+- **Guide mode:** pick the performance you need to get candidate mixes and material amounts (concrete only). The Go API does the calculation, with no AI and no sign-in.
 - **Mix and material masters:** lists and details.
 - **Property data:** compare concrete and thermal insulation in tables and charts.
 

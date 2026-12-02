@@ -35,7 +35,8 @@ const CHAT_MODES: Record<ChatMode, { placeholder: string; divider: string }> = {
 let chatMode: ChatMode = "search";
 // 設計が完了した会話は、ガイドモードに切り替えない
 let designDone = false;
-const DONE_PLACEHOLDER = "続けて質問する…";
+// 会話が始まったあと（最初の画面ではない）と、設計の完了後の入力欄
+const FOLLOW_UP_PLACEHOLDER = "続けて質問する…";
 
 // 返事を待つ部品（followUps は、出し直す質問の前の候補の表。questionMessage は、質問の吹き出し）と、質問を出し直す関数
 type ChatPart = HTMLElement & { followUps?: ChatPart; questionMessage?: HTMLElement };
@@ -58,6 +59,7 @@ function addChatMessage(from: "bot" | "user", ...content: Cell[]) {
   const message = createElement("div", `chat-msg chat-msg--${from}`);
   message.append(createElement("span", "visually-hidden", from === "bot" ? "MixSim: " : "あなた: "), ...content);
   find("#chat-log").append(message);
+  if (from === "user") updatePlaceholder();
   return message;
 }
 
@@ -230,8 +232,17 @@ function renderMode() {
   toggle.hidden = designDone;
   toggle.setAttribute("aria-pressed", String(chatMode === "sim"));
   toggle.dataset.tip = chatMode === "sim" ? "ガイドモードを終了" : "ガイドモードを開始";
-  find<HTMLTextAreaElement>("#chat-input").placeholder = designDone ? DONE_PLACEHOLDER : CHAT_MODES[chatMode].placeholder;
+  updatePlaceholder();
   renderGuideTrail();
+}
+
+// 会話が始まっている（最初の画面ではない）
+const isTalking = () => find("#chat-log").children.length > 0 && !document.querySelector("#chat-log .chat-entry");
+
+// 会話が始まったあとは、検索もガイドも「続けて」。最初の画面だけ、モードごとの文
+function updatePlaceholder() {
+  const follow = designDone || isTalking();
+  find<HTMLTextAreaElement>("#chat-input").placeholder = follow ? FOLLOW_UP_PLACEHOLDER : CHAT_MODES[chatMode].placeholder;
 }
 
 // 続けて切り替えたら、前の区切りを置き換える

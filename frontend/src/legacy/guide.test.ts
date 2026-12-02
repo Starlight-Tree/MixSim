@@ -222,6 +222,23 @@ describe("検索の回答からの引き継ぎ・質問のあとの続き", () =
     expectShown({ ...steps[0]!, label: "ガイドモードで進める" });
   });
 
+  it("入力欄の文言は、最初の画面では「質問してみましょう…」、会話が始まったあとは、通常の会話もガイドの途中も「続けて質問する…」", async () => {
+    const placeholder = () => document.querySelector<HTMLTextAreaElement>("#chat-input")?.placeholder;
+    await mountPage(scriptedApi(scenario("materials")).fetchImpl);
+    expect(placeholder()).toBe("質問してみましょう…");
+    await typeText("セメントと水の違いは？");
+    expect(placeholder()).toBe("続けて質問する…");
+
+    await mountPage(scriptedApi(scenario("highInsulation")).fetchImpl);
+    expect(placeholder()).toBe("質問してみましょう…");
+    click(document.querySelector("#guide-toggle"));
+    await settle();
+    await choose("コンクリート");
+    expect(placeholder()).toBe("続けて質問する…");
+    await choose("高い断熱がほしい");
+    expect(placeholder()).toBe("続けて質問する…");
+  });
+
   it("通常の会話の回答（材料の比較）の項目と値・名前ごとの説明も出る", async () => {
     const steps = scenario("materials");
     const api = scriptedApi(steps);

@@ -258,6 +258,35 @@ describe("失敗と入力", () => {
     expect(textOf(lastBot())).toContain("圧縮強度はどのくらい必要ですか？");
   });
 
+  it("1 日の上限（429）は、Retry-After から、いつ戻るかを案内する（日本時間の 0 時）。続けて送りすぎも、待つ時間を添える", async () => {
+    const api = scriptedApi(scenario("highInsulation"));
+    let next: Response | null = null;
+    await mountPage(async (url, init) => {
+      if (next) {
+        const response = next;
+        next = null;
+        return response;
+      }
+      return api.fetchImpl(url, init);
+    });
+    click(document.querySelector("#guide-toggle"));
+    await settle();
+    await choose("コンクリート");
+    next = new Response(JSON.stringify({ detail: "x", code: "quota_user" }), { status: 429, headers: { "retry-after": "19200" } });
+    await choose("高い断熱がほしい");
+    expect(textOf(log())).toContain("今日の自由入力は、上限に達しました。日本時間の 0 時（あと約 5 時間 20 分）に、また使えます。ボタンの操作は、そのまま使えます。");
+    next = new Response(JSON.stringify({ detail: "x", code: "quota_all" }), { status: 429, headers: { "retry-after": "600" } });
+    await choose("高い断熱がほしい");
+    expect(textOf(log())).toContain("今日の自由入力は、全体の上限に達しました。日本時間の 0 時（あと約 10 分）に");
+    next = new Response(JSON.stringify({ detail: "x", code: "too_fast" }), { status: 429, headers: { "retry-after": "8" } });
+    await choose("高い断熱がほしい");
+    expect(textOf(log())).toContain("続けて送りすぎです。あと約 8 秒たってから、もう一度送ってください。");
+    // Retry-After が無いときは、固定の文
+    next = new Response(JSON.stringify({ detail: "x", code: "too_fast" }), { status: 429 });
+    await choose("高い断熱がほしい");
+    expect(textOf(log())).toContain("続けて送りすぎです。少し待ってから、もう一度送ってください。");
+  });
+
   it("範囲外の数値で API が 400 を返したら、書き方（prompt.hint）を添えて案内し、質問を出し直す。「その他」の欄は 200 文字まで", async () => {
     const api = scriptedApi(scenario("highInsulation"));
     let failNext = false;

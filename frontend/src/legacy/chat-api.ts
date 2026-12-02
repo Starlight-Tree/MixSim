@@ -18,12 +18,13 @@ import {
   showSteps,
 } from "./guide-view.ts";
 import { numericOpOf } from "./guide-input.ts";
-import { alignClassOf, isRecord, listOf } from "./turn-util.ts";
+import { alignClassOf, isRecord, listOf, secondsToJstMidnight, waitText } from "./turn-util.ts";
 import type { LogItem } from "./history.ts";
 import type { TurnAction, TurnBlock, TurnInput, TurnOp, TurnReply, TurnResponse } from "./chat-types.ts";
 import type { Cell } from "./types.ts";
 
-type TurnFailure = { status: number; code: string };
+// retryAfter は、API の Retry-After（待つ秒。上限に達したときは、日本時間の 0 時まで）
+type TurnFailure = { status: number; code: string; retryAfter?: number };
 
 // 会話の状態は、API が返したものを次の発話にそのまま付ける（API が毎回検査する。権限や回数は入っていない）
 let turnState: Record<string, unknown> | null = null;
@@ -57,7 +58,8 @@ async function postTurn(input: TurnInput): Promise<{ data: TurnResponse } | { fa
     return { data: body as unknown as TurnResponse };
   }
   const code = isRecord(body) ? (typeof body.code === "string" ? body.code : typeof body.error === "string" ? body.error : "") : "";
-  return { failure: { status: response.status, code } };
+  const retry = Number(response.headers.get("retry-after"));
+  return { failure: { status: response.status, code, ...(Number.isFinite(retry) && retry > 0 ? { retryAfter: retry } : {}) } };
 }
 
 /* ---------- 出す（通常の会話） ---------- */
@@ -98,6 +100,9 @@ function refsOf(refs: NonNullable<TurnReply["refs"]>) {
   return count ? row : null;
 }
 
+// 自由入力の残りが、この回数以下になったら、回答に残りを添える
+const QUOTA_NOTICE_LEFT = 5;
+
 function showSearchReply(data: TurnResponse) {
   const { reply } = data;
   const steps = listOf(data.steps);
@@ -114,7 +119,14 @@ function showSearchReply(data: TurnResponse) {
   });
   const refs = refsOf(listOf(reply.refs));
   if (refs) report.append(refs);
-  if (data.quota) report.append(createNote(`今日の自由入力: ${data.quota.used} / ${data.quota.limit} 回`));
+  // 残りが少ないときだけ知らせる（普段は数を見せない）
+  if (data.quota) {
+    const left = data.quota.limit - data.quota.used;
+    if (left <= QUOTA_NOTICE_LEFT) {
+      const reset = `日本時間の 0 時（${waitText(secondsToJstMidnight(Date.now()))}）に戻ります`;
+      report.append(createNote(left > 0 ? `今日の自由入力は、あと ${left} 回です（${reset}）。ボタンの操作は、回数に関係なく使えます。` : `今日の自由入力は、これで上限です。${reset}。ボタンの操作は使えます。`));
+    }
+  }
   const message = addChatMessage("bot", report);
 
   const actions = listOf(reply.actions);
@@ -130,25 +142,35 @@ function showSearchReply(data: TurnResponse) {
 /* ---------- 出す（失敗） ---------- */
 
 const TEXT_OF_FAILURE: Record<string, string> = {
-  quota_user: "今日の自由入力の上限に達しました。ボタンの操作は使えます。明日、また使えます。",
-  quota_all: "今日の自由入力は、全体の上限に達しました。ボタンの操作は使えます。明日、また使えます。",
-  too_fast: "続けて送りすぎです。少し待ってから、もう一度送ってください。",
   chat_disabled: "自由入力は、今は使えません。ボタンの操作は使えます。",
   llm_limited: "自由入力は、今は混み合っています。少し待ってから、もう一度送ってください。",
   llm_unavailable: "回答を作れませんでした。少し待ってから、もう一度送ってください（今回も回数に数えています）。",
-  rate_limited: "アクセスが続いたため、一時的に止めています。1 分ほど待ってから、もう一度送ってください。",
 };
+
+// 上限に達した（1 日の分）。いつ戻るかを添える
+const textOfQuota = (code: string, retryAfter: number | undefined) =>
+  `今日の自由入力は、${code === "quota_all" ? "全体の" : ""}上限に達しました。日本時間の 0 時（${waitText(retryAfter ?? secondsToJstMidnight(Date.now()))}）に、また使えます。ボタンの操作は、そのまま使えます。`;
+
+// 続けて送りすぎ・アクセスが続いた。待つ時間が分かるときは添える
+const textOfWait = (lead: string, retryAfter: number | undefined, fallback: string) =>
+  `${lead}${retryAfter ? `${waitText(retryAfter)}たって` : fallback}から、もう一度送ってください。`;
 
 // API が操作を受け付けなかった（範囲外の数値など。API が値を検査する）。いまの質問の書き方を添える
 const textOfInvalid = () => `その入力は受け付けられませんでした（値が範囲外かもしれません）。${currentPromptHint()}`;
 
-function showFailure({ status, code }: TurnFailure) {
+function showFailure({ status, code, retryAfter }: TurnFailure) {
   const text =
     status === 401
       ? "自由入力は、ログインした人だけが使えます。"
       : status === 400 && code === "invalid_request"
         ? textOfInvalid()
-        : (TEXT_OF_FAILURE[code] ?? "回答を作れませんでした。もう一度送ってください。");
+        : code === "quota_user" || code === "quota_all"
+          ? textOfQuota(code, retryAfter)
+          : code === "too_fast"
+            ? textOfWait("続けて送りすぎです。", retryAfter, "少し待って")
+            : code === "rate_limited"
+              ? textOfWait("アクセスが続いたため、一時的に止めています。", retryAfter, "1 分ほど待って")
+              : (TEXT_OF_FAILURE[code] ?? "回答を作れませんでした。もう一度送ってください。");
   const paragraph = createElement("p", "", text);
   const message = addChatMessage("bot", paragraph);
   if (status === 401) {

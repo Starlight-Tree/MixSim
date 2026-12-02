@@ -82,6 +82,13 @@ services:
       AUTH_AUDIENCE: "mixsim"
       # 材料を登録できる人のメールアドレス（カンマ区切り。.env に書く）。空なら、だれも登録できない
       MATERIAL_REGISTER_EMAILS: "${MATERIAL_REGISTER_EMAILS:-}"
+      # チャットの自由入力（AI）。値は .env か環境変数に書く（ここには書かない）。CHAT_PROVIDER が空なら、自由入力だけ 503（ボタンの操作は使える）。説明は .env.example
+      CHAT_PROVIDER: "${CHAT_PROVIDER:-}"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      GEMINI_MODEL: "${GEMINI_MODEL:-}"
+      CHAT_DAILY_LIMIT_USER: "${CHAT_DAILY_LIMIT_USER:-}"
+      CHAT_DAILY_LIMIT_ALL: "${CHAT_DAILY_LIMIT_ALL:-}"
+      CHAT_MAX_OUTPUT_TOKENS: "${CHAT_MAX_OUTPUT_TOKENS:-}"
     ports:
       - "127.0.0.1:8600:8000"
     depends_on:

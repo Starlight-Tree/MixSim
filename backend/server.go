@@ -43,11 +43,18 @@ type server struct {
 	authn   authenticator // nil = ログインは未設定（材料の登録は 503）
 	allowed registrants   // 材料を登録してよい人
 	logf    func(string, ...any)
+	chat    *chatService // nil = チャットの自由入力は 503（ボタンの操作は使える）
 }
 
-// newServer は経路を組み立てる。POST /api/materials（許可した人のログインが必要）のほかは読み取りだけで、決めた方法以外は 405。
+// newServer は経路を組み立てる。POST /api/materials（許可した人のログインが必要）と POST /api/chat/turn のほかは読み取りだけで、決めた方法以外は 405。
+// チャットは未設定（自由入力は 503 chat_disabled）。
 func newServer(s store, authn authenticator, allowed registrants, logf func(string, ...any)) http.Handler {
-	srv := &server{store: s, authn: authn, allowed: allowed, logf: logf}
+	return newServerWithChat(s, authn, allowed, logf, nil)
+}
+
+// newServerWithChat は、チャットの設定つき。
+func newServerWithChat(s store, authn authenticator, allowed registrants, logf func(string, ...any), chat *chatService) http.Handler {
+	srv := &server{store: s, authn: authn, allowed: allowed, logf: logf, chat: chat}
 	routes := []struct {
 		path    string
 		handler http.HandlerFunc
@@ -71,6 +78,8 @@ func newServer(s store, authn authenticator, allowed registrants, logf func(stri
 		}
 		mux.HandleFunc(route.path, methodNotAllowed(allow))
 	}
+	mux.HandleFunc("POST /api/chat/turn", srv.chatTurn)
+	mux.HandleFunc("/api/chat/turn", methodNotAllowed("POST"))
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "見つかりません")
 	})

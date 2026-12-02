@@ -64,9 +64,14 @@ func serveMain() int {
 	}
 	defer pool.Close()
 
+	chat, err := newChatFromEnv(os.Getenv, pgStore{pool: pool}, log.Printf)
+	if err != nil {
+		log.Printf("設定エラー: %v", err)
+		return 1
+	}
 	srv := &http.Server{
 		Addr:              ":" + port(),
-		Handler:           newServer(newCachedStore(pgStore{pool: pool}), newAuthenticator(os.Getenv, log.Printf), newRegistrants(os.Getenv, log.Printf), log.Printf),
+		Handler:           newServerWithChat(newCachedStore(pgStore{pool: pool}), newAuthenticator(os.Getenv, log.Printf), newRegistrants(os.Getenv, log.Printf), log.Printf, chat),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,

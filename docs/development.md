@@ -58,6 +58,24 @@ Google の設定は、このアプリ専用にします。同意画面はクラ�
 - 開発コンテナからはリポジトリがそのまま見えるので、`.env` の値も読めます。
 - ログインを設定すると、画面のサーバーは、ログインの表を読み書きするために DB に接続します。手元の接続の権限は `api` と同じで、表ごとには分けていません。
 
+## チャットの AI（Gemini API）
+
+チャットの自由入力は、API（Go）が Gemini API を呼んで、発話を操作に翻訳します（経路と誤りは [api.md](api.md#チャット)）。ボタンの操作は AI を使わないので、設定がなくても動きます。設定が足りない間は、自由入力だけが 503 `chat_disabled` です（API は起動します。理由はログに出ます。キーの値は出ません）。
+
+環境変数は `api` のコンテナに渡ります（`docker-compose.yml` は名前だけを書き、値は持ちません）。値は `.env` か、シェルの環境変数に書きます（見本は `.env.example`。**値をリポジトリ・チャット・Issue に書かない**）。
+
+| 名前 | 意味 |
+|---|---|
+| `CHAT_PROVIDER` | `gemini_api`（今はこれだけ）。空なら使わない |
+| `GEMINI_API_KEY` | Gemini API のキー。空白・改行・全角が混ざっていると使えない |
+| `GEMINI_MODEL` | 空なら `gemini-3.5-flash-lite`。`-latest` の別名は使えない |
+| `CHAT_DAILY_LIMIT_USER` / `CHAT_DAILY_LIMIT_ALL` | 1 日（日本時間）の自由入力の上限。1 人 20・全体 100 が既定 |
+| `CHAT_MAX_OUTPUT_TOKENS` | 1 回の出力の上限（思考を含む）。既定 1024 |
+
+キーは、請求を付けていない、このアプリ専用の Google のプロジェクトで作ります（請求を付けると有料の扱いになり、無料の枠の保証がなくなります）。無料のキーに送った入力は、製品の改善に使われ、人が読むことがあります。送るのは架空のデータと試しの発話だけにします。
+
+反映は `docker compose up -d api`（`CHAT_PROVIDER` などを変えたとき）です。DB に `chat_usage_daily` の表が要るので、初めては `docker compose run --rm --build migrate`（0003）も流します。テストは偽の HTTP サーバーだけを使い、実際の Gemini は呼びません。
+
 ## 検査
 
 ```bash
@@ -105,6 +123,7 @@ npx wrangler deploy --config wrangler.jsonc --dry-run --outdir /tmp/mixsim-dry  
 - 入れ直すには、DB を空にしてから `migrate` と `seed` を流します。DB のボリュームを消すと、中のデータは戻りません。
 - DB を直接変えた後（`seed` や `psql`）は、`docker compose restart api` で、API が覚えている内容を捨てます。
 - 熱伝導率の結果には、平均温度（`test_temperature_c`）を入れます。ない結果は画面に出ず、違う温度が混ざると画面は読み込みエラーになります。
+- `seed.sql` を変えたら、チャットの計算の照合に使うデータも作り直します（`backend/testdata/chat/`。API の応答の固定と、画面の JS の出力の正解データ。手順は `backend/testdata/chat/gen/gen-golden.mjs` の先頭）。直さないと `TestChatFixtures` が失敗します。
 
 ## 本番の DB
 

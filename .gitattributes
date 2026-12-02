@@ -1,2 +1,0 @@
-# GitHub の言語の統計: .sql を PL/pgSQL ではなく SQL として数える（SQL は既定ではバーに出ないので、linguist-detectable で出す）
-*.sql linguist-language=SQL linguist-detectable

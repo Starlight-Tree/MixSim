@@ -9,7 +9,6 @@ import {
   RESULTS, unitsOf, airDryMoistureOf, airDryGravityOf, costPerM3Of, createSvg, fillTable, niceStep,
   nearestIndex, bindChartReader,
 } from "./script.ts";
-import { failedTargetsOf } from "./plan.ts";
 import { createChatButton, chatConditionLabel } from "./simulate.ts";
 import { createElement, required } from "./dom.ts";
 import type { Cell, Column, Mix, ReportMix } from "./types.ts";
@@ -115,30 +114,12 @@ function createKeys(items: { mark: string; text: string }[]) {
 
 /* ---------- 結論の文 ---------- */
 
-const targetLabelOf = (key: string) => (key === "strength" ? "強度" : metricOf(key).label);
-
-// 目標に届かないときの文（届けば空）
-function failedSentenceOf(subject: string, plan: ReportValues, target: ReportTarget) {
-  const failed = failedTargetsOf(plan, target);
-  if (!failed.length) return "";
-  const names = failed.map(({ key }) => targetLabelOf(key)).join("と");
-  const details = failed.map(
-    ({ key, sense }) =>
-      `${targetLabelOf(key)}は ${metricText(key, plan[reportKeyOf(key)])}（目標 ${required(target[reportKeyOf(key)], "目標の値").toLocaleString("ja-JP")} ${sense}）`,
-  );
-  return `${subject}は、目標の${names}に届きません。${details.join("、")}です。`;
-}
-
 // 結論を太字にする
 function createSummary(headline: string, detail = "") {
   const summary = createElement("p", "report-summary");
   summary.append(createElement("strong", "", headline), detail);
   return summary;
 }
-
-const formatSmall = (value: number | null) => (value === null ? "—" : value < 1 ? formatFixed(2)(value) : formatFixed(0)(value));
-
-/* ---------- グラフの共通 ---------- */
 
 const REPORT_CHART_WIDTH = 720;
 const REPORT_CHART_HEIGHT = 280;
@@ -245,7 +226,7 @@ function strengthPointsOf(mix: ReportMix, curingId: number): StrengthPoint[] {
   );
 }
 
-// グラフの値。API（Go）の strength_curve と同じ形で、旧モックの createStrengthSection も、同じ形に直して描く。
+// グラフの値。API（Go）の strength_curve と同じ形。
 // known は実測の点（text は点の横の文字）、days は材齢 1〜28 日の曲線と幅、limit は目標の強度（なければ null）
 type StrengthChartData = {
   name: string;
@@ -434,7 +415,7 @@ function placePointLabels(marks: Mark[], taken: Box[], plotBottom: number) {
 
 const CHOSEN_NOTE = "選んだ配合";
 
-// 散布図の値。API（Go）の position と同じ形で、旧モックの createPositionSection も、同じ形に直して描く。
+// 散布図の値。API（Go）の position と同じ形。
 // 点の値は、数値 v（ない値は null）と表示の文字 t。front は、より良い配合がない点の名前（label）を横の値の順に並べたもの
 type PositionPoint = { name: string; label: string; chosen: boolean; values: Partial<Record<ReportKey, { v: number | null; t: string }>> };
 type PositionAxis = { key: ReportKey; heading: string; unit: string; front: string[]; goalX: number | null; hasArea: boolean };
@@ -613,21 +594,22 @@ function createPositionSection(mix: ReportMix, condition: ReportCondition, targe
 
 /* ---------- 前の結果との差 ---------- */
 
-// 表の桁で丸めてから引く
-function differenceCells(from: number | null, to: number | null, format: (value: number) => string) {
-  if (from === null || to === null) return "—";
-  const rounded = (value: number) => Number(format(value).replaceAll(",", ""));
-  const diff = rounded(to) - rounded(from);
-  if (Math.abs(diff) < 1e-9) return "±0";
-  // 1% 未満は割合を出さない
-  const ratio = rounded(from) === 0 ? 0 : Math.abs(Math.round((diff / rounded(from)) * 100));
-  const percent = ratio ? `（${diff > 0 ? "+" : "−"}${ratio}%）` : "";
-  return `${diff > 0 ? "+" : "−"}${format(Math.abs(diff))}${percent}`;
-}
-
 export type { ReportCondition, ReportKey, ReportTarget, ReportValues, StrengthChartData, PositionData };
 export {
-  REPORT, formatFixed, REPORT_METRICS, metricText, headingOf, reportValuesOf, shortMixName, createReportSection,
-  createNote, createReportTable, failedSentenceOf, createSummary, formatSmall, createStrengthSection,
-  createPositionSection, differenceCells, createStrengthChart, createPositionPlot, isReportKey,
+  REPORT,
+  formatFixed,
+  REPORT_METRICS,
+  metricText,
+  headingOf,
+  reportValuesOf,
+  shortMixName,
+  createReportSection,
+  createNote,
+  createReportTable,
+  createSummary,
+  createStrengthSection,
+  createPositionSection,
+  createStrengthChart,
+  createPositionPlot,
+  isReportKey,
 };

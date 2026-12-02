@@ -31,8 +31,5 @@ export const closestOf = (target: EventTarget | null, selector: string) => (targ
 // 複製（子も含む）。cloneNode の戻り値は Node なので、元と同じ型に直す
 export const cloneOf = <Cloned extends Element>(element: Cloned) => element.cloneNode(true) as Cloned;
 
-// false・null・undefined・空文字を除く（条件つきで足す部品の並びを整える）
-export const compact = <Item>(items: (Item | false | null | undefined | "")[]) => items.filter((item): item is Item => Boolean(item));
-
 // 子の要素（HTMLElement だけ）
 export const childElements = (parent: Element) => [...parent.children].filter((child) => child instanceof HTMLElement);

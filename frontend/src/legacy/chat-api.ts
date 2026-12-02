@@ -267,7 +267,12 @@ function sendGuideText(text: string) {
   else void askTurn({ type: "text", text }, { user: text });
 }
 
-const getTurnState = () => turnState;
-
 export type { TurnInput, AskOptions };
-export { askTurn, resetTurnState, renderResponse, chooseAction, startGuide, sendGuideText, getTurnState };
+export {
+  askTurn,
+  resetTurnState,
+  renderResponse,
+  chooseAction,
+  startGuide,
+  sendGuideText,
+};

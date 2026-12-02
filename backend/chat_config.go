@@ -5,8 +5,8 @@ package main
 //	CHAT_PROVIDER           AI の提供元。gemini_api だけ使える。空は、自由入力だけ 503（起動は止めない。ボタンの操作は使える）
 //	GEMINI_API_KEY          Gemini API のキー（CHAT_PROVIDER=gemini_api のとき）。空・形が不正（空白・改行・全角を含む）なら、理由を出して自由入力だけ 503
 //	GEMINI_MODEL            モデル。既定 gemini-3.5-flash-lite。-latest の別名は使えない
-//	CHAT_DAILY_LIMIT_USER   1 人の 1 日（日本時間）の自由入力の上限。既定 20。0 は、全員が断られる
-//	CHAT_DAILY_LIMIT_ALL    全体の 1 日の上限。既定 100
+//	CHAT_DAILY_LIMIT_USER   1 人の 1 日（日本時間）の自由入力の上限。既定 50。0 は、全員が断られる
+//	CHAT_DAILY_LIMIT_ALL    全体の 1 日の上限。既定 300
 //	CHAT_MAX_OUTPUT_TOKENS  1 回の出力の上限（思考を含む）。既定 1024（64〜8192）
 //
 // 回数の上限・出力の上限の値が正しくないときは、起動を止める。提供元の設定（キー・モデル・提供元の名前）が正しくないときは、

@@ -69,7 +69,7 @@ Google の設定は、このアプリ専用にします。同意画面はクラ�
 | `CHAT_PROVIDER` | `gemini_api`（今はこれだけ）。空なら使わない |
 | `GEMINI_API_KEY` | Gemini API のキー。空白・改行・全角が混ざっていると使えない |
 | `GEMINI_MODEL` | 空なら `gemini-3.5-flash-lite`。`-latest` の別名は使えない |
-| `CHAT_DAILY_LIMIT_USER` / `CHAT_DAILY_LIMIT_ALL` | 1 日（日本時間）の自由入力の上限。1 人 20・全体 100 が既定 |
+| `CHAT_DAILY_LIMIT_USER` / `CHAT_DAILY_LIMIT_ALL` | 1 日（日本時間）の自由入力の上限。1 人 50・全体 300 が既定 |
 | `CHAT_MAX_OUTPUT_TOKENS` | 1 回の出力の上限（思考を含む）。既定 1024 |
 
 キーは、請求を付けていない、このアプリ専用の Google のプロジェクトで作ります（請求を付けると有料の扱いになり、無料の枠の保証がなくなります）。無料のキーに送った入力は、製品の改善に使われ、人が読むことがあります。送るのは架空のデータと試しの発話だけにします。

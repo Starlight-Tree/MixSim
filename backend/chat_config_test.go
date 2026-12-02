@@ -66,7 +66,7 @@ func TestChatConfigProvider(t *testing.T) {
 
 func TestChatConfigLimits(t *testing.T) {
 	service, err := newChatFromEnv(envOf(nil), newMemoryUsage(), t.Logf)
-	if err != nil || service.userLimit != 20 || service.allLimit != 100 || service.maxOutputTokens != 1024 {
+	if err != nil || service.userLimit != 50 || service.allLimit != 300 || service.maxOutputTokens != 1024 {
 		t.Fatalf("既定: %+v %v", service, err)
 	}
 	service, err = newChatFromEnv(envOf(map[string]string{"CHAT_DAILY_LIMIT_USER": "5", "CHAT_DAILY_LIMIT_ALL": " 50 ", "CHAT_MAX_OUTPUT_TOKENS": "2048"}), newMemoryUsage(), t.Logf)

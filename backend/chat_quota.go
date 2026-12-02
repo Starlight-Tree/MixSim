@@ -14,10 +14,10 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// 回数の上限の既定（本人の決定待ち。docs/api.md「チャットの上限」。環境変数 CHAT_DAILY_LIMIT_USER・CHAT_DAILY_LIMIT_ALL で変える）
+// 回数の上限の既定（無料キーの枠は、キーを使うプロジェクト全体で共有。実際の値は AI Studio の rate-limit の画面で確かめる。docs/api.md「回数と上限」。環境変数 CHAT_DAILY_LIMIT_USER・CHAT_DAILY_LIMIT_ALL で変える）
 const (
-	defaultDailyLimitUser = 20
-	defaultDailyLimitAll  = 100
+	defaultDailyLimitUser = 50
+	defaultDailyLimitAll  = 300
 	// 同じ人の 1 分あたりの回数、全体の同時の数（同じ人の同時は 1）
 	chatPerUserPerMinute = 6
 	chatGlobalConcurrent = 4

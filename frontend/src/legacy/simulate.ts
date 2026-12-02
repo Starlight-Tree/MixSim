@@ -35,7 +35,7 @@ const CHAT_MODES: Record<ChatMode, { placeholder: string; divider: string }> = {
 let chatMode: ChatMode = "search";
 // 設計が完了した会話は、ガイドモードに切り替えない
 let designDone = false;
-const DONE_PLACEHOLDER = "結果について聞く・直す…";
+const DONE_PLACEHOLDER = "続けて質問する…";
 
 // 返事を待つ部品（followUps は、出し直す質問の前の候補の表。questionMessage は、質問の吹き出し）と、質問を出し直す関数
 type ChatPart = HTMLElement & { followUps?: ChatPart; questionMessage?: HTMLElement };

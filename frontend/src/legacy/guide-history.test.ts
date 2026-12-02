@@ -49,7 +49,7 @@ describe("ガイドモードの会話の履歴", () => {
     expect(log().querySelector(".candidate.is-chosen")?.getAttribute("data-plan")).toBe("m4");
     expect(log().querySelectorAll(".report--mix svg")).toHaveLength(2);
     expect(document.querySelector<HTMLElement>("#guide-toggle")?.hidden).toBe(true);
-    expect(document.querySelector<HTMLTextAreaElement>("#chat-input")?.placeholder).toBe("結果について聞く・直す…");
+    expect(document.querySelector<HTMLTextAreaElement>("#chat-input")?.placeholder).toBe("続けて質問する…");
     expect(document.querySelector('[data-view="simulate"]')?.classList.contains("is-restoring")).toBe(false);
     // 開いただけでは、保存は増えない
     expect(saved()).toHaveLength(1);

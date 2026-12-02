@@ -74,7 +74,7 @@ describe("通しの道（分野 → 断熱性 → 強度 → 候補の表 → �
     expect(report.querySelector<HTMLElement>("button.report-axis[aria-pressed='true']")?.textContent).toBe("材料費");
     // 完了: ガイドのアイコンは隠れ、入力欄は結果への質問用になり、区切りが出る
     expect(document.querySelector<HTMLElement>("#guide-toggle")?.hidden).toBe(true);
-    expect(document.querySelector<HTMLTextAreaElement>("#chat-input")?.placeholder).toBe("結果について聞く・直す…");
+    expect(document.querySelector<HTMLTextAreaElement>("#chat-input")?.placeholder).toBe("続けて質問する…");
     expect(dividers()).toContain("設計が完了しました。このまま、結果について聞いたり直したりできます。");
     expect(followUps()).toEqual(["作る量を変える", "ほかの候補を見る", "割増を変える", "ミキサーを変える", "別の配合を考える"]);
   });

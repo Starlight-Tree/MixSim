@@ -20,6 +20,7 @@ const (
 	chatCuringWaterID = 1  // 水中
 	chatCuringAirID   = 2  // 気中
 	chatDefaultAge    = 28 // 日
+	chatAirDryAge     = 28 // 気乾の含水率を測る材齢（日）
 )
 
 // 測定の値の決め方（script.js の MEASURES）。表とグラフは、決めた測定方法（と含水状態）の値だけを使う。
@@ -100,6 +101,10 @@ type chatData struct {
 	ages        []int // 測定のある材齢（小さい順）
 	// 熱伝導率の測定の平均温度（測定結果は 1 つの温度だけ）
 	conductivityTemperature float64
+	// 気乾の含水率（材齢 28 日の測定。配合と養生ごとの平均）。ガイドの気乾比重に使う
+	airDryMoisture map[[2]int]float64
+	// 軽量骨材の吸水分（kg/m³。配合ごと。練混ぜの記録に体積と吸水分がなければない）。ガイドの量る水に使う
+	absorbedWater map[int]float64
 	// 材料の名前ごとの件数（同名は会社名を添える）
 	nameCount map[string]int
 }
@@ -117,6 +122,7 @@ func newChatData(ref ReferenceData, materials []Material, mixes []Mix, testResul
 		mixes: mixes, mixByID: map[int]*Mix{}, materials: materials, materialIDs: map[int]*Material{},
 		typeNames: map[int]string{}, companies: map[int]string{}, curingSteps: map[int][]string{},
 		results: map[chatResultKey]*chatResult{}, nameCount: map[string]int{},
+		airDryMoisture: map[[2]int]float64{}, absorbedWater: map[int]float64{},
 	}
 	for i := range d.mixes {
 		d.mixByID[d.mixes[i].ID] = &d.mixes[i]
@@ -167,6 +173,47 @@ func newChatData(ref ReferenceData, materials []Material, mixes []Mix, testResul
 			for _, s := range batch.Specimens {
 				specimens[s.ID] = specimenKey{mixID: mix.ID, curingID: s.CuringConditionID}
 			}
+		}
+	}
+
+	// 気乾の含水率: 含水率の測定（材齢 28 日）を、配合と養生ごとに平均する（小数 3 桁。src/lib/legacy-db.ts の airDryMoisture と同じ）
+	type moistureSum struct {
+		sum float64
+		n   int
+	}
+	moistureSums := map[[2]int]*moistureSum{}
+	for _, row := range testResults {
+		if !moistureMethods[row.TestMethodID] || row.AgeDays != chatAirDryAge {
+			continue
+		}
+		specimen, ok := specimens[row.SpecimenID]
+		if !ok {
+			return nil, chatDataError("供試体 %d がありません", row.SpecimenID)
+		}
+		key := [2]int{specimen.mixID, specimen.curingID}
+		if moistureSums[key] == nil {
+			moistureSums[key] = &moistureSum{}
+		}
+		moistureSums[key].sum += row.Value
+		moistureSums[key].n++
+	}
+	for key, m := range moistureSums {
+		d.airDryMoisture[key] = jsRound(m.sum/float64(m.n)*1000) / 1000
+	}
+	// 吸水分: 体積と吸水分がそろった、いちばん新しい練混ぜの記録（日付、同じ日は回の番号が大きいほう）。吸水分 ÷ 練り上がりの体積（小数 1 桁）
+	for i := range mixes {
+		var latest *Batch
+		for j := range mixes[i].Batches {
+			b := &mixes[i].Batches[j]
+			if b.FreshVolumeL == nil || b.AbsorbedWaterKg == nil {
+				continue
+			}
+			if latest == nil || b.MixedOn > latest.MixedOn || (b.MixedOn == latest.MixedOn && b.BatchNo > latest.BatchNo) {
+				latest = b
+			}
+		}
+		if latest != nil {
+			d.absorbedWater[mixes[i].ID] = jsRound(*latest.AbsorbedWaterKg*10000 / *latest.FreshVolumeL) / 10
 		}
 	}
 
@@ -274,8 +321,8 @@ func isLightweight(m *Material) bool { return m.Category == "軽量骨材" }
 
 /* ---------- 単価と材料費 ---------- */
 
-// priceOptions は、荷姿と仕入先の組ごとの最新の単価を、kg 単価の安い順に（script.js の priceOptions）。kg に換算できない荷姿は含めない。
-func priceOptions(m *Material) []MaterialPackage {
+// latestPackages は、荷姿と仕入先の組ごとの、いちばん新しい単価（script.js の latestPricesOf）。出てきた順。
+func latestPackages(m *Material) []MaterialPackage {
 	var latest []MaterialPackage
 	index := map[string]int{}
 	for _, p := range m.Packages {
@@ -293,6 +340,12 @@ func priceOptions(m *Material) []MaterialPackage {
 		index[key] = len(latest)
 		latest = append(latest, p)
 	}
+	return latest
+}
+
+// priceOptions は、荷姿と仕入先の組ごとの最新の単価を、kg 単価の安い順に（script.js の priceOptions）。kg に換算できない荷姿は含めない。
+func priceOptions(m *Material) []MaterialPackage {
+	latest := latestPackages(m)
 	options := latest[:0:0]
 	for _, p := range latest {
 		if p.YenPerKg != nil {
@@ -322,7 +375,7 @@ func costPerM3(units []chatUnit) (float64, bool) {
 		if p := lowestKgPrice(u.material); p != nil {
 			price = *p
 		}
-		sum += *u.kg * price
+		sum += float64(*u.kg * price)
 	}
 	return jsRound(sum), true
 }
@@ -498,6 +551,7 @@ const (
 	metricConductivity = "conductivity"
 	metricGravity      = "gravity"
 	metricCost         = "cost"
+	metricAirDry       = "airDryGravity" // 気乾比重（ガイドの候補の表）
 )
 
 func metricText(key string, v *float64) string {
@@ -510,7 +564,7 @@ func metricText(key string, v *float64) string {
 			return fixedText(*v, 2)
 		}
 		return fixedText(*v, 1)
-	case metricConductivity, metricGravity:
+	case metricConductivity, metricGravity, metricAirDry:
 		if *v < 1 {
 			return fixedText(*v, 3)
 		}
@@ -530,6 +584,8 @@ func (d *chatData) metricHeading(key string) string {
 		return "熱伝導率 " + numberText(d.conductivityTemperature) + "℃"
 	case metricGravity:
 		return "絶乾比重"
+	case metricAirDry:
+		return "気乾比重"
 	}
 	return "材料費"
 }
@@ -550,6 +606,8 @@ func metricUnit(key string) string {
 		return conductivityUnit
 	case metricGravity:
 		return "水=1"
+	case metricAirDry:
+		return "−"
 	}
 	return "円/m³"
 }

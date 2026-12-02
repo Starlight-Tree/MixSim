@@ -93,6 +93,7 @@ type chatResponse struct {
 	Reply      chatReply        `json:"reply"`
 	Steps      []chatStep       `json:"steps"`
 	State      chatState        `json:"state"`
+	Trail      []chatTrail      `json:"trail,omitempty"` // ガイドで決めた内容（ガイドの設計があるときだけ）
 	Quota      *chatQuota       `json:"quota,omitempty"` // text のときだけ
 }
 
@@ -261,8 +262,9 @@ func (s *server) chatOpTurn(w http.ResponseWriter, r *http.Request, req chatRequ
 	}
 	turn, err := data.execute(state, *req.Input.Op)
 	switch {
-	case errors.Is(err, errChatOpUnsupported):
-		writeChatError(w, http.StatusBadRequest, codeInvalidRequest, "この操作は、まだ使えません")
+	case errors.Is(err, errGuideData):
+		// ガイドに使う配合が登録にない（データの問題。操作の誤りではない）
+		s.chatFail(w, r, err)
 		return
 	case err != nil:
 		writeChatError(w, http.StatusBadRequest, codeInvalidRequest, "操作が正しくありません")
@@ -272,7 +274,7 @@ func (s *server) chatOpTurn(w http.ResponseWriter, r *http.Request, req chatRequ
 }
 
 func responseOf(turn chatTurn, quota *chatQuota) chatResponse {
-	return chatResponse{V: 1, Understood: turn.understood, Reply: turn.reply, Steps: turn.steps, State: turn.state, Quota: quota}
+	return chatResponse{V: 1, Understood: turn.understood, Reply: turn.reply, Steps: turn.steps, State: turn.state, Trail: turn.trail, Quota: quota}
 }
 
 // chatText は、自由入力。AI で操作に翻訳して、計算は Go がする。verified は、本文を読む前に確かめた人（Authorization がなければ nil）。
@@ -385,7 +387,7 @@ func (s *server) chatText(w http.ResponseWriter, r *http.Request, req chatReques
 			writeChatError(w, http.StatusServiceUnavailable, codeLLMLimited, "いま AI を使えません")
 		case errors.Is(err, ErrBadOutput):
 			s.logf("チャット 使えない応答 reason=%s ms=%d", providerReason(err), elapsed.Milliseconds())
-			writeJSON(w, http.StatusOK, responseOf(fixedTurn(state, kindUnreadable, textUnreadable), quota))
+			writeJSON(w, http.StatusOK, responseOf(data.fixedTurn(state, kindUnreadable, textUnreadable), quota))
 		default:
 			// ErrUnavailable・ErrBlocked・時間切れ・その他
 			s.logf("チャット 提供元の失敗 reason=%s ms=%d", providerReason(err), elapsed.Milliseconds())
@@ -399,7 +401,7 @@ func (s *server) chatText(w http.ResponseWriter, r *http.Request, req chatReques
 		" tokens=" + strconv.Itoa(result.Usage.Input) + "/" + strconv.Itoa(result.Usage.Output) + "/" + strconv.Itoa(result.Usage.Thinking)
 	if err != nil {
 		s.logf("チャット 検証で落としました %s", logTail)
-		writeJSON(w, http.StatusOK, responseOf(fixedTurn(state, kindUnreadable, textUnreadable), quota))
+		writeJSON(w, http.StatusOK, responseOf(data.fixedTurn(state, kindUnreadable, textUnreadable), quota))
 		return
 	}
 
@@ -409,15 +411,15 @@ func (s *server) chatText(w http.ResponseWriter, r *http.Request, req chatReques
 		turn, err = data.execute(state, *read.op)
 		if err != nil {
 			s.logf("チャット 操作を実行できません %s", logTail)
-			writeJSON(w, http.StatusOK, responseOf(fixedTurn(state, kindUnreadable, textUnreadable), quota))
+			writeJSON(w, http.StatusOK, responseOf(data.fixedTurn(state, kindUnreadable, textUnreadable), quota))
 			return
 		}
 		s.logf("チャット op=%s %s", read.op.Type, logTail)
 	case read.kind == opOutOfScope:
-		turn = fixedTurn(state, kindOutOfScope, textOutOfScope)
+		turn = data.fixedTurn(state, kindOutOfScope, textOutOfScope)
 		s.logf("チャット op=%s %s", opOutOfScope, logTail)
 	default:
-		turn = fixedTurn(state, kindClarify, textClarify)
+		turn = data.fixedTurn(state, kindClarify, textClarify)
 		s.logf("チャット op=%s %s", opClarify, logTail)
 	}
 	if read.hasMore {

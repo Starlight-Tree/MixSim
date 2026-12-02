@@ -124,3 +124,59 @@ func jsToFixed(v float64, digits int) string {
 
 // numberText は、JavaScript の String(number)（テンプレートに数値をそのまま入れたときの文字）。範囲の外の指数表記は使わない。
 func numberText(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
+
+// localeSignificant は、toLocaleString("ja-JP", {maximumSignificantDigits: digits}) と同じ文字（最短の 10 進表現を、文字のまま四捨五入する）。
+func localeSignificant(v float64, digits int) string {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return localeNumber(v, 0, 0)
+	}
+	if v == 0 {
+		return "0"
+	}
+	negative := v < 0
+	mantissa, exponent, _ := strings.Cut(strconv.FormatFloat(math.Abs(v), 'e', -1, 64), "e")
+	exp, _ := strconv.Atoi(exponent)
+	digitsText := strings.Replace(mantissa, ".", "", 1)
+	if len(digitsText) > digits {
+		roundUp := digitsText[digits] >= '5'
+		digitsText = digitsText[:digits]
+		if roundUp {
+			b := []byte(digitsText)
+			i := len(b) - 1
+			for ; i >= 0 && b[i] == '9'; i-- {
+				b[i] = '0'
+			}
+			if i < 0 {
+				b = append([]byte{'1'}, b...)
+				exp++
+				b = b[:len(b)-1]
+			} else {
+				b[i]++
+			}
+			digitsText = string(b)
+		}
+	}
+	// 数字の列と指数から、10 進の文字にする
+	point := exp + 1 // 小数点の位置（数字の列の先頭から数えた桁）
+	var whole, fraction string
+	switch {
+	case point <= 0:
+		whole, fraction = "0", strings.Repeat("0", -point)+digitsText
+	case point >= len(digitsText):
+		whole, fraction = digitsText+strings.Repeat("0", point-len(digitsText)), ""
+	default:
+		whole, fraction = digitsText[:point], digitsText[point:]
+	}
+	fraction = strings.TrimRight(fraction, "0")
+	text := groupThousands(whole)
+	if fraction != "" {
+		text += "." + fraction
+	}
+	if negative {
+		text = "-" + text
+	}
+	return text
+}
+
+// calcNumber は、式を計算し直すと表の量になる桁（有効数字 5 桁）。
+func calcNumber(v float64) string { return localeSignificant(v, 5) }

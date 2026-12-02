@@ -20,9 +20,20 @@ const (
 	opLookupMaterial = "lookup_materials"
 	opClarify        = "clarify"
 	opOutOfScope     = "out_of_scope"
-	// ボタン専用。回答の actions に載せるが、ガイドの計算を移すまで受け付けない
-	opStartGuide = "start_guide"
+	// ボタン専用（ガイド。AI は選ばない。ログインも回数も要らない）。計算と流れは guide_*.go
+	opStartGuide  = "start_guide"  // ガイドを始める（探した条件を引き継ぐ）
+	opNewDesign   = "new_design"   // 完了した設計のあと、新しい設計を始める
+	opGuideField  = "guide_field"  // 分野を選ぶ
+	opGuideApply  = "guide_apply"  // 条件を重ねる（選択肢・数値・ゆるめる条件）
+	opGuidePick   = "guide_pick"   // 候補から配合を選ぶ
+	opGuideRank   = "guide_rank"   // 候補を出し直す（もっと断熱・安く・強く・ほかの候補）
+	opGuideRedo   = "guide_redo"   // 決めた内容を直す
+	opGuideFix    = "guide_fix"    // どこを直すかを聞く
+	opGuideResume = "guide_resume" // いまの質問を出し直す（質問に答えたあと、ガイドに戻る）
 )
+
+// guideOps は、ガイドの操作。
+var guideOps = []string{opStartGuide, opNewDesign, opGuideField, opGuideApply, opGuidePick, opGuideRank, opGuideRedo, opGuideFix, opGuideResume}
 
 // 聞いた内容（asked）。
 const (
@@ -58,6 +69,30 @@ type chatOp struct {
 	StrengthMax     *float64 `json:"strength_max,omitempty"`
 	SortBy          string   `json:"sort_by,omitempty"`
 	Order           string   `json:"order,omitempty"`
+
+	// ガイドの操作（ボタン専用）。条件（start_guide・new_design・guide_apply）は、画面の Found と同じ項目
+	NoConductivity bool          `json:"no_conductivity,omitempty"` // 断熱は条件にしない
+	NoStrength     bool          `json:"no_strength,omitempty"`     // 強度は指定しない
+	SparePct       *float64      `json:"spare_pct,omitempty"`
+	MixerL         *float64      `json:"mixer_l,omitempty"`
+	Quantity       *chatQuantity `json:"quantity,omitempty"`
+	Ratio          *float64      `json:"ratio,omitempty"`    // P:C
+	Nominal        *int          `json:"nominal,omitempty"`  // 呼び強度
+	Beads          bool          `json:"beads,omitempty"`    // ビーズコンクリート
+	Priority       string        `json:"priority,omitempty"` // cost・insulation・strength
+	More           bool          `json:"more,omitempty"`     // ほかの候補
+	OtherField     string        `json:"other_field,omitempty"`
+	Field          string        `json:"field,omitempty"`    // guide_field
+	PickKey        string        `json:"pick_key,omitempty"` // guide_pick（m<配合の id>・r<P:C>）
+	Mode           string        `json:"mode,omitempty"`     // guide_rank（insulation・cost・strength・more）
+	Step           string        `json:"step,omitempty"`     // guide_redo
+}
+
+// hasGuideFields は、ガイドの操作だけが使う項目があるか（検索の操作には付けない）。
+func (op chatOp) hasGuideFields() bool {
+	return op.NoConductivity || op.NoStrength || op.SparePct != nil || op.MixerL != nil || op.Quantity != nil || op.Ratio != nil ||
+		op.Nominal != nil || op.Beads || op.Priority != "" || op.More || op.OtherField != "" || op.Field != "" || op.PickKey != "" ||
+		op.Mode != "" || op.Step != ""
 }
 
 func (op chatOp) limits() chatLimits {
@@ -66,9 +101,6 @@ func (op chatOp) limits() chatLimits {
 
 // errChatOp は、操作の形が正しくないとき（ボタンの入力・AI の出力の検証の後の二重の確認）。応答は固定の文。
 var errChatOp = errors.New("操作が正しくありません")
-
-// errChatOpUnsupported は、まだ使えない操作のとき。
-var errChatOpUnsupported = errors.New("この操作は、まだ使えません")
 
 /* ---------- 応答の形 ---------- */
 
@@ -80,13 +112,16 @@ type chatUnderstood struct {
 type chatColumn struct {
 	Key   string `json:"key"`
 	Label string `json:"label"`
-	Align string `json:"align"` // name・num・空
+	Align string `json:"align"`          // name・num・空
+	Unit  string `json:"unit,omitempty"` // 単位（ガイドの候補の表。列名の下に添える）
 }
 
 // chatCell は表の 1 マス。v は数値（数値のマスだけ）、t は表示の文字列。
 type chatCell struct {
-	V *float64 `json:"v,omitempty"`
-	T string   `json:"t"`
+	V    *float64 `json:"v,omitempty"`
+	T    string   `json:"t"`
+	Sub  string   `json:"sub,omitempty"`  // 補足（候補の表の、種類と主材料）
+	Best bool     `json:"best,omitempty"` // 列でいちばん良い値
 }
 
 type chatItem struct {
@@ -95,14 +130,21 @@ type chatItem struct {
 }
 
 // chatBlock は、回答の部品。type は table・facts（項目と値の並び）・notes（名前ごとの説明）。
+// ガイドは、summary（結論の文。title が太字、text が続き）・paragraph・note（text）・details（title の見出しで畳む。children）・
+// section（title の見出しの下に children）・strength_curve・position（グラフの値。描画は画面）も使う。
 type chatBlock struct {
-	Type    string       `json:"type"`
-	ID      string       `json:"id"`
-	Title   string       `json:"title,omitempty"`
-	Label   string       `json:"label,omitempty"` // 表の読み上げの名前
-	Columns []chatColumn `json:"columns,omitempty"`
-	Rows    [][]chatCell `json:"rows,omitempty"`
-	Items   []chatItem   `json:"items,omitempty"`
+	Type     string             `json:"type"`
+	ID       string             `json:"id"`
+	Title    string             `json:"title,omitempty"`
+	Label    string             `json:"label,omitempty"` // 表の読み上げの名前
+	Text     string             `json:"text,omitempty"`
+	Columns  []chatColumn       `json:"columns,omitempty"`
+	Rows     [][]chatCell       `json:"rows,omitempty"`
+	Items    []chatItem         `json:"items,omitempty"`
+	Children []chatBlock        `json:"children,omitempty"`
+	Verdict  *chatVerdict       `json:"verdict,omitempty"`
+	Strength *chatStrengthCurve `json:"strength,omitempty"`
+	Position *chatPosition      `json:"position,omitempty"`
 }
 
 type chatRef struct {
@@ -113,7 +155,15 @@ type chatRef struct {
 
 type chatAction struct {
 	Label string `json:"label"`
+	Sub   string `json:"sub,omitempty"`   // 補足（選択肢の説明）
+	Group string `json:"group,omitempty"` // choice（選択肢）・follow（回答のあとのボタン）。search の回答は空
 	Op    chatOp `json:"op"`
+}
+
+// chatPrompt は、選択肢のほかに自由に答えるときの入力欄の案内。答えは、画面が数値などから操作（guide_apply）にして送る。
+type chatPrompt struct {
+	Placeholder string `json:"placeholder"`
+	Hint        string `json:"hint"`
 }
 
 type chatReply struct {
@@ -124,12 +174,19 @@ type chatReply struct {
 	Blocks   []chatBlock  `json:"blocks"`
 	Refs     []chatRef    `json:"refs"`
 	Actions  []chatAction `json:"actions"`
+	// ガイドだけ。notices は、回答の前に出す短い文（読み取った内容の注意など）、question は選択肢への問い、
+	// divider は区切りの文、prompt は自由に答える欄の案内
+	Notices  []string    `json:"notices,omitempty"`
+	Question string      `json:"question,omitempty"`
+	Divider  string      `json:"divider,omitempty"`
+	Prompt   *chatPrompt `json:"prompt,omitempty"`
 }
 
-// chatStep は、実際に行った処理（件数つき）。
+// chatStep は、実際に行った処理（件数つき）。計算の式は lines（名前と式）に入れる。
 type chatStep struct {
-	Title string `json:"title"`
-	Count int    `json:"count"`
+	Title string     `json:"title"`
+	Count int        `json:"count"`
+	Lines []chatItem `json:"lines,omitempty"`
 }
 
 // 回答の種類（reply.kind）
@@ -140,6 +197,11 @@ const (
 	kindClarify        = "clarify"
 	kindOutOfScope     = "out_of_scope"
 	kindUnreadable     = "unreadable"
+	// ガイド
+	kindGuideQuestion   = "guide_question"   // 選択肢で聞く
+	kindGuideCandidates = "guide_candidates" // 候補の表
+	kindGuideResult     = "guide_result"     // 結果（練る量・使う材料と量）
+	kindGuideNotice     = "guide_notice"     // 短い案内（選択肢のない文）
 )
 
 // 固定の文（仮の文。画面の文は 5 章で決める）
@@ -156,6 +218,7 @@ type chatTurn struct {
 	understood []chatUnderstood
 	steps      []chatStep
 	state      chatState
+	trail      []chatTrail // ガイドで決めた内容（入力欄の上）。ガイドの設計があるときだけ
 }
 
 func emptyReply(kind, headline string) chatReply {
@@ -177,9 +240,13 @@ func validNumber(v *float64, max float64) bool {
 func (d *chatData) validateOp(op chatOp) error {
 	switch op.Type {
 	case opLookupMixes, opSearchMixes, opLookupMaterial:
-	case opStartGuide:
-		return errChatOpUnsupported
+		if op.hasGuideFields() {
+			return errChatOp
+		}
 	default:
+		if slices.Contains(guideOps, op.Type) {
+			return d.validateGuideOp(op)
+		}
 		return errChatOp
 	}
 	if op.CuringID != nil {
@@ -271,6 +338,9 @@ func (d *chatData) execute(state chatState, op chatOp) (chatTurn, error) {
 	if err := d.validateOp(op); err != nil {
 		return chatTurn{}, err
 	}
+	if slices.Contains(guideOps, op.Type) {
+		return d.executeGuide(state, op)
+	}
 	var turn chatTurn
 	switch op.Type {
 	case opLookupMixes:
@@ -280,9 +350,10 @@ func (d *chatData) execute(state chatState, op chatOp) (chatTurn, error) {
 	default:
 		turn = d.lookupMaterials(op)
 	}
-	// 直前の回答の配合を覚える（材料の回答は空に戻る）
+	// 直前の回答の配合を覚える（材料の回答は空に戻る）。ガイドの状態（モード・設計・進み）は、そのまま残す
 	state.RecentMixIDs = turn.state.RecentMixIDs
 	turn.state = state
+	d.inGuideAnswer(&turn)
 	return turn, nil
 }
 

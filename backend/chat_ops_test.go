@@ -59,9 +59,18 @@ func TestValidateOp(t *testing.T) {
 			t.Errorf("%s: 通りました (%v)", name, err)
 		}
 	}
-	// ガイドの操作は、まだ使えない
+	// ガイドの操作（ボタン専用）は guide_test.go で確かめる。検索の操作に、ガイドの項目は付けられない
+	for _, op := range []chatOp{
+		{Type: opSearchMixes, StrengthMin: fp(1), NoStrength: true},
+		{Type: opLookupMixes, MixIDs: []int{1}, Step: "quantity"},
+		{Type: opLookupMaterial, MaterialIDs: []int{1}, PickKey: "m1"},
+	} {
+		if err := d.validateOp(op); !errors.Is(err, errChatOp) {
+			t.Errorf("%s: 通りました (%v)", mustJSON(t, op), err)
+		}
+	}
 	for _, op := range []chatOp{{Type: opStartGuide}, {Type: opStartGuide, MixIDs: []int{1}}} {
-		if err := d.validateOp(op); !errors.Is(err, errChatOpUnsupported) {
+		if err := d.validateOp(op); err != nil {
 			t.Errorf("start_guide: %v", err)
 		}
 	}

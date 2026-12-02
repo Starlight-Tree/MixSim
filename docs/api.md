@@ -52,7 +52,7 @@ curl -i http://localhost:8600/api/materials \
 
 ## チャット
 
-`POST /api/chat/turn`。発話（自由入力）を AI で操作に翻訳し、計算・結論・表は Go が作ります。AI は「発話 → 操作」の翻訳を 1 回するだけで、結論を書く欄がありません。ボタンの操作は、AI も回数も使いません。今は通常の会話の 3 操作（登録の配合を答える・比べる／熱伝導率・強度で絞る／材料を答える・比べる）だけです。ガイドの操作（`start_guide` など）は、ガイドの計算を Go に移すときに足します（今は 400）。
+`POST /api/chat/turn`。発話（自由入力）を AI で操作に翻訳し、計算・結論・表は Go が作ります。AI は「発話 → 操作」の翻訳を 1 回するだけで、結論を書く欄がありません。ボタンの操作は、AI も回数も使いません。操作は、通常の会話の 3 操作（登録の配合を答える・比べる／熱伝導率・強度で絞る／材料を答える・比べる）と、ガイドの操作（9 つ。下の「[ガイドモード](#ガイドモード)」）です。ガイドの数値・結論・表・文も Go が作ります（AI は、ガイドの流れに関わりません）。
 
 AI の提供元は、Gemini API（キー認証）だけ実装しています（`CHAT_PROVIDER=gemini_api`。Agent Platform は未実装）。`CHAT_PROVIDER` が空、または `GEMINI_API_KEY`・`GEMINI_MODEL` の形が正しくないと、自由入力は 503 `chat_disabled` で、ボタンの操作だけ使えます（起動は止まらず、理由がログに出ます。キーの値は出ません）。
 
@@ -83,8 +83,8 @@ AI の提供元は、Gemini API（キー認証）だけ実装しています（`
 - `reply.kind` は `mix_lookup`・`search_result`・`material_lookup`・`clarify`（条件を読み取れない）・`out_of_scope`（範囲外。固定の文）・`unreadable`（AI の応答が検証を通らない。回数は戻さない）。
 - 表のマスは、数値のマスだけ `v`（数値）を持ち、`t` は表示の文字列です。書式は Go だけが持ちます（`toLocaleString` と同じ桁区切り・四捨五入。最短の 10 進表現を文字のまま四捨五入）。
 - `understood` は、AI が読み取った内容を、検証済みの値から Go が書いたものです（AI の文字列は出しません）。以上と以下・否定・別の配合の取り違えは検査できないので、毎回出します。
-- `state` は信用しません。モード・配合の id・配列の長さを毎回検査します（今は `mode` が `search` で、`design`・`last_result` が null のものだけ）。権限や回数は入れません。
-- 操作（`op.type`）は `lookup_mixes`（`mix_ids`・`curing_id`・`age_days`・`asked`）、`search_mixes`（`conductivity_max`・`conductivity_min`・`strength_min`・`strength_max`・`type_id`・`sort_by`・`order`）、`lookup_materials`（`material_ids`・`asked`）。値は、W/(m·K)・N/mm²・日です。
+- `state` は信用しません。モード・決めた内容・配合の id・配列の長さを毎回検査します。権限や回数は入れません。ガイドの項目は、下の「[ガイドモード](#ガイドモード)」の「状態」です。
+- 操作（`op.type`）は `lookup_mixes`（`mix_ids`・`curing_id`・`age_days`・`asked`）、`search_mixes`（`conductivity_max`・`conductivity_min`・`strength_min`・`strength_max`・`type_id`・`sort_by`・`order`）、`lookup_materials`（`material_ids`・`asked`）。値は、W/(m·K)・N/mm²・日です。ガイドの操作は、下の「ガイドモード」です（`start_guide` は、探した条件を引き継ぎます）。
 
 処理の順は、認証 → 大きさと形の検査 → 頻度・同時数（メモリー）→ データ（読み取りのキャッシュ）→ 回数の予約（DB）→ AI → 出力の検証 → 実行です。
 
@@ -114,7 +114,7 @@ AI を呼ぶ自由入力だけを数えます。値は仮で、環境変数で�
 
 | 状況 | 状態 | code | 回数 |
 |---|---|---|---|
-| 形が違う・長すぎる・知らない操作・まだ使えない操作 / 本文が 16 KB 超 / Content-Type | 400 / 413 / 415 | `invalid_request` | 使わない |
+| 形が違う・長すぎる・知らない操作・値が範囲外の操作・つじつまの合わない状態 / 本文が 16 KB 超 / Content-Type | 400 / 413 / 415 | `invalid_request` | 使わない |
 | 未ログイン・期限切れ・無効な JWT（`Authorization` を付けた `op` も。本文を読む前に断る）/ 鍵が取れない・未設定 | 401（`WWW-Authenticate: Bearer`）/ 503 | `login_required` / `login_unavailable` | 使わない |
 | 同じ人が処理中・短時間の連打 / 全体の同時 | 429（`Retry-After`） | `too_fast` | 使わない |
 | 1 人・全体の 1 日の上限（`Retry-After` は日本時間の 0 時まで） | 429 | `quota_user` / `quota_all` | 使わない |
@@ -150,6 +150,110 @@ AI を呼ぶ自由入力だけを数えます。値は仮で、環境変数で�
 | `CHAT_MAX_OUTPUT_TOKENS` | 1024 | 1 回の出力の上限（思考を含む。64〜8192） |
 
 回数・出力の上限の値が正しくないときは、API は起動しません。キー・モデル・提供元の名前が正しくないときは、起動したままチャットの自由入力だけを使えなくします。
+
+## ガイドモード
+
+配合を作る相談を、選択肢で順に決めていき、練る材料の量まで出す流れです。分野 → 断熱性 → 強度（届く範囲）→ 候補の表 →（もっと断熱・安く・強く・ほかの候補）→ 全部は満たせないときの緩和案 → 作る量（供試体・面積と厚さ・体積）→ 結果（練る量・使う材料と量・金額・1 m³ の配合・強度の曲線・ほかの配合との比較）。割増・ミキサー・決めた内容は、結果のあとも直せます。
+
+- 数値・結論・表・文は、すべて Go が作ります。AI は通りません（ログインも回数も要りません。認証の決まりは、上の `op` と同じです）。
+- 画面は、返事（`reply`・`steps`・`trail`）から描くだけです。計算の前提の値（2 配合の間の補間の両端・刻み・割増・ミキサー・選択肢）と、計算は、Go（`backend/guide_*.go`）が正本です。
+- 養生と材齢は、水中養生・4 週（材齢 28 日）に固定です。引き継ぐ条件が違うと、`notices` に「ガイドモードは、水中養生・4 週の値で比べます。」と出し、固定の値で比べます。
+- 提案できる配合は、登録の配合と、実測の 2 配合（P:C=4.5:1 と 6:1）の間を P:C 0.1 刻みで直線で結んだ配合（P:C=4.7:1 など。値は、予測モデルではありません）です。
+
+### 操作
+
+画面は、返事の `actions[].op`（と `trail[].op`）を、そのまま `input.op` に入れて送り返します。画面が自分で作る操作は、`start_guide`（最初の 1 回）と、数値の入力欄から作る `guide_apply` だけです。
+
+| `op.type` | 入力 | 動き |
+|---|---|---|
+| `start_guide` | 条件（下）。省くと分野から聞く | ガイドを始める。search の回答のボタンが持つ（探した条件・回答した配合を引き継ぐ）。ガイドの途中なら、条件を重ねる（条件が空なら、いまの質問を出し直す）。完了後は、新しい設計として始める |
+| `new_design` | 条件（同上） | 新しい設計を始める（状態を作り直す）。完了後に「別の配合を考える」を選んだときの「新しい会話で始める」 |
+| `guide_field` | `field`（`コンクリート`・`ポリウレタンフォーム`・`その他`） | 分野を選ぶ。準備中の分野は、`notices` に出して、分野を聞き直す |
+| `guide_apply` | 条件（1 つ以上） | 答えを重ね、影響する後の項目だけ聞き直す。選択肢（断熱性・強度・作る量・割増・ミキサー・ゆるめる条件）も、数値の入力欄も、この操作。`priority`・`more` だけなら、候補を出し直す |
+| `guide_pick` | `pick_key`（`m<配合の id>`・`r<P:C>`。候補の `actions` が持つ） | 候補から配合を選ぶ。作る量が決まっていれば結果、なければ作る量を聞く |
+| `guide_rank` | `mode`（`insulation`・`cost`・`strength`・`more`） | 候補を出し直す（もっと断熱・安く・強く・ほかの候補） |
+| `guide_redo` | `step`（`field`・`type`・`insulation`・`strength`・`pick`・`quantity`・`spare`・`mixer`） | 決めた内容を直す。完了後に `field` を選ぶと、新しい会話で始めるかを聞く |
+| `guide_fix` | なし | どこを直すかを聞く（決めた内容の一覧から選ぶ） |
+| `guide_resume` | なし | いまの質問（`state.step`）を出し直す。質問に答えたあと、ガイドに戻る |
+
+条件（`start_guide`・`new_design`・`guide_apply`）は、次の項目です（画面の JS の `Found` と同じ）。
+
+| 項目 | 意味 |
+|---|---|
+| `mix_ids` | 配合（1 件）。回答した配合を引き継ぐ |
+| `type_id` | 種類の指定（断熱 1・普通 2・高強度 3）。普通・高強度は、断熱性を聞かない |
+| `conductivity_max`・`no_conductivity` | 熱伝導率の上限（W/(m·K)）・断熱は条件にしない |
+| `strength_min`・`no_strength` | 圧縮強度の下限（N/mm²）・強度は指定しない |
+| `quantity` | 作る量。`{"method":"volume","volume":5}`（m³）・`{"method":"area","area":30,"thickness":100}`（m²・mm。片方だけも可。もう片方を聞く）・`{"method":"specimens","count":6,"diameter":100,"height":200}`（本・mm。寸法を省くと φ100×200） |
+| `spare_pct`・`mixer_l` | 割増（0〜100 %）・ミキサーの容量（L） |
+| `ratio`・`nominal`・`beads` | 配合を P:C・呼び強度・ビーズコンクリートで指定する（なければ「登録がありません」） |
+| `priority`・`more` | `cost`・`insulation`・`strength` の優先、ほかの候補 |
+| `other_field` | 別の分野（準備中なら断る。完了後は、新しい会話を勧める） |
+| `curing_id`・`age_days` | 水中・28 日と違えば、`notices` で知らせる（値は固定のまま） |
+
+### 回答の形
+
+回答の形は、上の「チャット」と同じです（`understood`・`reply`・`steps`・`state`）。ガイドの `understood` は空です。足したのは次の項目だけです（どれも、なければ省かれます）。
+
+```jsonc
+{ "v": 1, "understood": [],
+  "reply": {
+    "kind": "guide_question",       // guide_question・guide_candidates・guide_result・guide_notice
+    "headline": "", "detail": "", "premise": [], "blocks": [], "refs": [],
+    "notices": ["…"],               // 回答の前に出す短い文（読み取った内容の注意）
+    "question": "断熱性はどのくらい必要ですか？",   // 選択肢への問い（guide_question・guide_candidates）
+    "prompt": { "placeholder": "熱伝導率の上限（例: 0.095）", "hint": "「0.095」のように…" },   // 選択肢のほかに自由に答える欄
+    "actions": [ { "label": "高い断熱がほしい", "sub": "熱伝導率 0.1 W/(m·K) 以下・圧縮強度は 1.60 N/mm² まで",
+                   "group": "choice", "op": { "type": "guide_apply", "conductivity_max": 0.1 } } ],
+    "divider": "設計が完了しました。…" },   // 区切りの文（結果を初めて出したとき・質問に答えて戻るとき）
+  "steps": [ { "title": "量を計算する", "count": 7, "lines": [ { "term": "回数", "text": "99.9 L ÷ 60 L → 2 回（切り上げ）" } ] } ],
+  "trail": [ { "step": "insulation", "name": "断熱性", "text": "熱伝導率 0.1 以下", "op": { "type": "guide_redo", "step": "insulation" } } ],
+  "state": { "mode": "guide", "done": false, "step": "strength", "design": { … }, "recent_mix_ids": [], "shown_keys": [], "candidates": [], "last_result": null } }
+```
+
+| `reply.kind` | 中身 |
+|---|---|
+| `guide_question` | 選択肢で聞く。`question` が問い、`actions`（`group` が `choice`）が選択肢（`sub` は補足）、`detail` が問いの下の注記、`prompt` が自由に答える欄の案内。緩和案では、`blocks` の先頭（`summary`）が「条件を満たす配合はありません」の理由 |
+| `guide_candidates` | 候補の表。`headline` が結論、`premise` が前提条件、`blocks` が表（`candidates`。値のマスは `v` と `t`、いちばん良い値は `best`、配合の名前のマスの `sub` は種類と主材料）と注記。`question` が「どの配合の結果を見ますか？」、`group` が `choice` の `actions` が候補（`guide_pick`）、`follow` の `actions` が「もっと断熱」「もっと安く」「もっと強く」「ほかの候補を見る」「条件を直す」 |
+| `guide_result` | 結果。`headline` が練る量と回数、`detail` が目標に届かないときの文（と、聞かれたときの費用）、`premise` が前提条件、`blocks` が下の部品、`actions`（`follow`）が「作る量を変える」「ほかの候補を見る」「割増を変える」「ミキサーを変える」「別の配合を考える」。初めての結果だけ、`divider` が付き、`state.done` が true になる |
+| `guide_notice` | 選択肢のない短い案内。新しい設計を始めるかの確認（`actions`: 「新しい会話で始める」`new_design`、「今の結果を直す」`guide_apply` か「このまま会話する」`guide_resume`）と、結果のあとのボタンの出し直し |
+
+`blocks` の部品（`type`）: `table`・`facts`・`notes`（チャットと同じ）と、ガイドの `summary`（`title` が太字の結論、`text` が続き）・`paragraph`・`note`（`text`）・`section`（`title` の見出しと `children`）・`details`（`title` の見出しで畳む。`children`）・`strength_curve`・`position`。結果の `blocks` は、「使う材料と量」（`section`。量る水は、軽量骨材の吸水分を足した値。ミキサーの回数が 2 回以上なら、1 回の量の列が付く）・物性（`paragraph`。`verdict` が目標を満たすかの判定）・「詳しく見る」（`details`。変わる点・金額・1 m³ の配合・強度の伸び方・根拠・同じ種類の中の位置）の順です。数値のマスは、丸める前の値（`v`）と表示の文字（`t`）の両方を返します。
+
+- `strength_curve`: `known`（実測の点。材齢・`v`・`t`）、`curve`（材齢 1〜28 日の曲線と幅 `lower`・`upper`）、`band`（0.15）、`limit`（目標の強度。なければ null）。曲線は、材齢 7 日と 28 日の 2 点を通る S(t) = t / (a + b t) で、予測モデルではありません。
+- `position`: `points`（同じ種類の配合の値。`values` に `strength`・`conductivity`・`gravity`・`cost` の `v` と `t`。`chosen` が選んだ配合）、`axes`（横軸の候補。`front` が、より良い配合がほかにない点の名前を横の値の順に並べたもの＝パレート、`goal_x`・`has_area` が目標の範囲）、`goal_strength`。散布図の描画は画面です。
+- `steps`: 実際に行った処理です。候補を出したとき（4 週の測定結果・単位量・荷姿と単価の件数）、結果を出したとき（単位量・吸水分・荷姿と単価の件数と、量を計算した式 `lines`。式は「名前」と「式」）に付きます。同じ処理を出し直すかの記憶は持たないので、毎回付きます。
+
+### 状態
+
+`state` は、毎回、返ったものをそのまま次の要求に付けます（Go が毎回検査し直します）。ガイドが使う項目は次のとおりです。
+
+| 項目 | 中身 |
+|---|---|
+| `mode` | `search`（通常の会話）・`guide`。設計が完了すると `search` に戻ります（`done` が true）。完了後も、ガイドの操作は使えます |
+| `done` | 設計を完了した（結果を出した） |
+| `step` | いま聞いている項目: `field`・`insulation`・`strength`・`candidates`・`quantity`・`spare`・`mixer`・`relax`・`fix`・`new_design`・`result`（なければ null）。`guide_resume` が使う |
+| `design` | 決めた内容。`field`（空は未選択）・`type_id`・`conductivity`・`strength`（`{"answered":bool,"value":number\|null}`。未回答と「条件なし」を分ける）・`pick`（`{"mix_id":2}` か `{"ratio":4.7}`）・`quantity`・`spare_pct`・`mixer_l`・`wants_cost`。なければ null |
+| `shown_keys` | 出した候補の印（`m<id>`・`r<P:C>`。出した順）。「ほかの候補」が、出していない候補を選ぶのに使う |
+| `candidates` | 直前に出した候補の印。質問に答えたあと、選択肢を出し直すのに使う |
+| `last_result` | 結果を出したときの `design`（変わる点の比較用。配合と作る量がそろった形） |
+| `recent_mix_ids` | 直前の回答の配合（search の回答。ガイドの操作は変えません） |
+
+つじつまの合わない状態（設計がないのに `mode` が `guide`・完了・`step`・`last_result` がある、知らない項目・分野・種類・配合・`step`・範囲外の数値・配合と P:C の両方）は 400 です。
+
+### 質問に答えて戻る・結果の直し
+
+- ガイドの途中・完了後に、自由入力（AI）やボタンで検索の 3 操作を送ると、`state` のガイドの進み（`mode`・`step`・`design` など）は変えずに答えます。回答には、ガイドの開始の案内（`start_guide`）は付かず、代わりに「ガイドの続き」（完了後は「直しの続き」）の `guide_resume` と、`divider`（「ガイドの続きです。」「直しの続きです。」）が付きます。画面は、答えを出したあと、`guide_resume` を送って、質問を出し直します。
+- AI に、ガイドの操作は足していません（AI は、`lookup_mixes`・`search_mixes`・`lookup_materials` などだけを選びます）。数値だけの入力（「0.095」「5 m³」など）は、画面が `guide_apply` の操作にして送ります（`prompt.hint` が、その書き方の案内です）。
+- 結果の直し（作る量・配合・割増・ミキサー・断熱性・強度）は、結果の `actions` と `trail` の操作です。直した結果には、前の結果との違い（変わる点の表）が付きます（配合・量が同じなら付きません）。
+
+### エラー
+
+形が違う操作（知らない項目・範囲外の値・操作に合わない項目・条件が空の `guide_apply`・知らない配合や分野）と、つじつまの合わない状態は、400 `invalid_request` です（上の「誤り」）。ガイドに使う配合（P:C=4.5:1 と 6:1）が登録にないデータでは、500 `internal_error` です。回数は使いません。
+
+### 正しさの確かめ方
+
+画面の JS（`frontend/src/legacy/*.ts`）を基準にした正解データ（`backend/testdata/chat/guide-golden.json`。作り方は `backend/testdata/chat/gen/gen-guide-golden.mjs`）と、数値は相対誤差 1e-9、文字列は完全一致で照合します（`backend/chat_guide_golden_test.go`）。登録の配合 7 と 2 配合の間 14 × 養生 2 × 材齢 2 の値、目標の組と境目の値、作る量の 3 方式（割り切れる回数・0.1 m³ の境）× 割増 × ミキサーの金額と荷姿、緩和、パレート、通しの操作（選択肢を乱数でたどった 124 通りと、結果の格子）を比べています。同点は「先のもの」が勝ちます（`slices.SortStableFunc`。map の順に頼りません）。丸めは、最短の 10 進表現を文字のまま四捨五入します（`toLocaleString` と同じ文字）。
 
 ## 応答の決まり
 

@@ -1645,10 +1645,11 @@ tr.is-clickable.is-selected:hover {
   padding-bottom: 20px;
 }
 
-/* 最初の画面は中央に寄せる */
+/* 最初の画面は、アイコンと見出しの縦位置を、検索とガイドで同じにする（下に続く入力欄・選択肢の高さで動かさない） */
 [data-view='simulate']:has(.chat-entry) {
   position: relative;
-  justify-content: center;
+  justify-content: flex-start;
+  padding-top: 25vh;
   padding-bottom: 12vh;
 }
 

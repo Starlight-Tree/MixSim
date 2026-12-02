@@ -2360,6 +2360,8 @@ button.chat-option:hover { background: var(--tag-bg); }
   font: inherit;
   font-size: 16px;
   line-height: 1.65;
+  /* 打った文字は細めにする（400 だと、暗い背景で太く見える） */
+  font-weight: 300;
   resize: none;
 }
 
@@ -2384,8 +2386,9 @@ button.chat-option:hover { background: var(--tag-bg); }
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: var(--primary);
-  color: var(--on-primary);
+  /* 送るボタンは青にせず、文字色の丸（暗い背景では明るい丸、明るい背景では暗い丸） */
+  background: var(--text);
+  color: var(--bg);
   cursor: pointer;
 }
 

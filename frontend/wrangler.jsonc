@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "mixsim-web",
+  "name": "mixsim",
   // 入口は worker.ts（回数制限をかけてから、OpenNext が作る .open-next/worker.js に渡す）
   "main": "worker.ts",
   "compatibility_date": "2026-10-01",
@@ -13,7 +13,7 @@
   "ratelimits": [{ "name": "RATE_LIMITER", "namespace_id": "3600", "simple": { "limit": 60, "period": 60 } }],
   // 公開の値。API_BASE_URL は Cloud Run の API の URL（ないと、画面はデータを読めない）
   "vars": {
-    "BETTER_AUTH_URL": "https://mixsim-web.wataru-apps.workers.dev",
+    "BETTER_AUTH_URL": "https://mixsim.starlight-tree.workers.dev",
     "API_BASE_URL": "https://mixsim-api-927523822591.asia-northeast1.run.app"
   },
   // ログインの表（auth_）の DB への Hyperdrive。ID は秘密ではない。クエリのキャッシュは無効で作ってある（ログインの状態は、古い値を返せない）

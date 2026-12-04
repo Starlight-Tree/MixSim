@@ -1,6 +1,6 @@
 name: Deploy
 
-# 画面の Worker（mixsim-web）を、手動の実行で本番へ配備する。API（Cloud Run）は、ここでは配備しない。
+# 画面の Worker（mixsim）を、手動の実行で本番へ配備する。API（Cloud Run）は、ここでは配備しない。
 # ・自動では起動しない（workflow_dispatch だけ）。main の CI が成功したことは、実行する人が確かめる。
 # ・Cloudflare の API トークンは GitHub に置かない。GitHub の OIDC トークンで Infisical にログインし、実行時に取る。
 #   Infisical のマシン ID は、Subject を environment:production に固定する。
@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   deploy:
-    name: Deploy to Cloudflare (mixsim-web)
+    name: Deploy to Cloudflare (mixsim)
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20

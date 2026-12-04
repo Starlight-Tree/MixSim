@@ -116,7 +116,7 @@ API を変えていなければ、`git status frontend/src/legacy/fixtures` に�
 
 | 部分 | 動かす場所 | 配備と操作 |
 |---|---|---|
-| 画面（Next.js） | Cloudflare Workers の `mixsim-web` | 手元の端末から配備する（[手順](#cloudflare-workers-向けのビルドと配備)） |
+| 画面（Next.js） | Cloudflare Workers の `mixsim` | 手元の端末から配備する（[手順](#cloudflare-workers-向けのビルドと配備)） |
 | API（Go） | Cloud Run の `mixsim-api`（`asia-northeast1`） | 手元で `backend/` の Docker イメージ（linux/amd64）を作り、Artifact Registry に送って配備する |
 | DB | Prisma Postgres | 表の作成とサンプルデータは、GitHub Actions で流す（[本番の DB](#本番の-db)） |
 

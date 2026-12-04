@@ -2,7 +2,7 @@ locals {
   project_id     = var.project_id
   project_number = "927523822591"
   region         = "asia-northeast1"
-  web_origin     = "https://mixsim-web.wataru-apps.workers.dev"
+  web_origin     = "https://mixsim.starlight-tree.workers.dev"
 }
 
 # 下の 3 つは、リポジトリに書かない（terraform.tfvars か環境変数 TF_VAR_… で渡す。例は terraform.tfvars.example）。

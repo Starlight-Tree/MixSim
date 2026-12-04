@@ -492,7 +492,11 @@ func TestGeminiRejectsBadSettings(t *testing.T) {
 func TestChatWithGeminiProvider(t *testing.T) {
 	newHandler := func(t *testing.T, fake *fakeGemini) (http.Handler, *logBuffer, *memoryUsage) {
 		usage, logs := newMemoryUsage(), &logBuffer{}
+		// 日付つきの回数の行（"2026-12-02|user-0001"）を実行日に左右されないよう、時計を固定する（buildChatEnv と同じ）
+		clock := &fakeClock{now: time.Date(2026, 12, 2, 12, 0, 0, 0, japanTime)}
 		service := newChatService(fake.interpreter(t), usage, 20, 100)
+		service.now = clock.Now
+		service.limiter = newChatLimiter(clock.Now)
 		service.maxOutputTokens = 512
 		return newServerWithChat(newFixtureStore(t), chatFakeAuth{}, testRegistrants, logs.logf, service), logs, usage
 	}

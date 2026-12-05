@@ -4,7 +4,7 @@ package main
 //
 //	api migrate --status     適用状況の表示だけ（DB を変えない）
 //	api migrate --dry-run    適用するものの一覧と事前の検査だけ（DB を変えない）
-//	api migrate              未適用のものを順に適用する
+//	api migrate              未適用のものを順に適用する（MIGRATE_APP_ROLE があれば、そのあとに実行用のロールへ権限を付ける。migrate_grant.go）
 //
 //   - migrations/NNNN_名前.sql（バイナリに埋め込む）を、0001 から連続した番号の順に流す。1 ファイルを 1 トランザクションで流し、成功したときだけ記録する
 //     （lock_timeout 5 秒。ロックが取れなければ失敗して何も変えない）
@@ -273,6 +273,12 @@ func migrateMain(args []string) int {
 	code, err := applyMigrations(ctx, url, has("--dry-run"), os.Stdout)
 	if err != nil {
 		return report(err)
+	}
+	// 適用できたときだけ、実行用のロールへ権限を付ける（--dry-run は DB を変えない）
+	if role := strings.TrimSpace(envGet("MIGRATE_APP_ROLE", "")); code == 0 && !has("--dry-run") && role != "" {
+		if err := grantAppRole(ctx, url, role, os.Stdout); err != nil {
+			return report(err)
+		}
 	}
 	return code
 }

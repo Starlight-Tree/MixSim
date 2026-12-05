@@ -1,7 +1,8 @@
 // MixSim の API。REST API（書き込みは、許可した人の材料の登録だけ）と、DB の道具（マイグレーション・サンプルデータの投入）。
 //
 //	api               API を起動する（PORT。既定 8000。DB の接続の上限は DB_MAX_CONNS。既定 5）
-//	api migrate       未適用のマイグレーションを流す（--status / --dry-run は DB を変えない）
+//	api migrate       未適用のマイグレーションを流す（--status / --dry-run は DB を変えない）。MIGRATE_APP_ROLE があれば、流したあとに、そのロールへ表と連番の権限を付ける
+//	api bootstrap     管理者の接続（ADMIN_DATABASE_URL）で、DB とロール（migrator・app）を冪等に整える。パスワードは MIGRATOR_PASSWORD・APP_PASSWORD
 //	api seed          架空のサンプルデータを、空の DB に入れる（DEMO_DATA=allow が必要）
 //	api healthcheck   自分の /health に 1 回問い合わせる（コンテナの死活確認）
 package main
@@ -29,10 +30,12 @@ func main() {
 		os.Exit(migrateMain(os.Args[2:]))
 	case "seed":
 		os.Exit(seedMain(os.Args[2:]))
+	case "bootstrap":
+		os.Exit(bootstrapMain(os.Args[2:]))
 	case "healthcheck":
 		os.Exit(healthcheckMain())
 	default:
-		fmt.Fprintln(os.Stderr, "使い方: api [migrate [--status|--dry-run] | seed | healthcheck]")
+		fmt.Fprintln(os.Stderr, "使い方: api [migrate [--status|--dry-run] | seed | bootstrap | healthcheck]")
 		os.Exit(2)
 	}
 }
@@ -51,15 +54,17 @@ func serveMain() int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	startCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	pool, err := openPool(startCtx, databaseURL, limit)
+	// 接続は、止まっていた DB の再開（20 秒ほど）を待てるよう、最長 60 秒まで再試行する（startup.go）
+	pool, err := openPool(ctx, databaseURL, limit)
 	if err == nil {
-		err = pool.Ping(startCtx)
+		err = waitForDB(ctx, pool, startPolicy, log.Printf)
 	}
 	if err != nil {
 		// 接続の情報を含みうるので、エラーの本文は出さない
 		log.Printf("DB に接続できません (%T)", err)
+		if pool != nil {
+			pool.Close()
+		}
 		return 1
 	}
 	defer pool.Close()

@@ -186,4 +186,17 @@ const pickLabel = (action) => action.group === "choice" && action.op.type === "g
   s.save();
 }
 
+// 8. 結果のあと、「この配合でよいですか？」に OK → A4 のレポート
+{
+  const s = scenario("report");
+  await s.start();
+  await s.choose("コンクリート");
+  await s.choose((a) => a.label.startsWith("ある程度の断熱"));
+  await s.choose((a) => a.label === "2 N/mm² 以上");
+  await s.choose(pickLabel);
+  await s.choose("1 m³");
+  await s.choose("OK");
+  s.save();
+}
+
 console.log("保存しました");

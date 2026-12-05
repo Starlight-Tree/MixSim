@@ -5,7 +5,7 @@
    サーバーからの文字は、必ず textContent（createElement）で入れる。innerHTML には入れない */
 
 import { createElement, find } from "./dom.ts";
-import { statusLine } from "./script.ts";
+import { createSvg, statusLine } from "./script.ts";
 import {
   createNote, createPositionPlot, createReportSection, createReportTable, createStrengthChart, createSummary, isReportKey,
 } from "./report.ts";
@@ -55,7 +55,15 @@ const createPremiseRow = (items: string[]) =>
 function tableOf(block: TurnBlock) {
   const columns = listOf(block.columns).map(({ label, align }) => ({ label, className: alignClassOf(align) }));
   const rows = listOf(block.rows).map((row) => row.map((cell): Cell => cell.t));
-  return createReportTable(block.label ?? block.title ?? "表", columns, rows, TABLE_CLASSES[block.id ?? ""] ?? "");
+  const table = createReportTable(block.label ?? block.title ?? "表", columns, rows, TABLE_CLASSES[block.id ?? ""] ?? "");
+  // 名前のマスの補足（かさ容積・水の扱いなど）は、名前の下に小さく添える
+  const bodyRows = table.querySelectorAll("tbody tr");
+  listOf(block.rows).forEach((row, index) => {
+    const sub = row[0]?.sub;
+    const cell = sub ? bodyRows[index]?.children[0] : null;
+    if (sub && cell) cell.append(createElement("span", "cell-sub", sub));
+  });
+  return table;
 }
 
 function factsOf(block: TurnBlock) {
@@ -270,7 +278,8 @@ function showChoices(data: TurnResponse, message: HTMLElement) {
   const actions = listOf(reply.actions);
   const choices = actions.filter((action) => action.group !== "follow");
   const follows = actions.filter((action) => action.group === "follow");
-  if (kind !== "guide_question" && kind !== "guide_candidates") {
+  const inPanel = kind === "guide_question" || kind === "guide_candidates" || (kind === "guide_result" && Boolean(reply.question));
+  if (!inPanel) {
     if (choices.length) createFollowUps(message, choices, "chat-actions");
     if (follows.length) createFollowUps(message, follows);
     return;
@@ -347,6 +356,101 @@ function showResult(data: TurnResponse) {
   statusLine.textContent = "結果を表示しました。";
 }
 
+/* ---------- レポート（A4 1 枚） ---------- */
+
+// ドーナツ図の色（紙は、テーマに関わらず白。色の変数は .report-sheet が決める）
+const DONUT_COLORS = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--primary)", "var(--axis-zero)"];
+const DONUT_RADIUS = 40;
+
+// 1 m³ の質量の内訳。割合（v）と文字（t）は API の値で、画面は足し算も割り算もしない
+function compositionOf(block: TurnBlock | undefined) {
+  const parts = listOf(block?.rows).map((row) => ({ name: row[0]?.t ?? "", share: row[2]?.v ?? 0, text: row[2]?.t ?? "" }));
+  if (!block || !parts.some((part) => part.share > 0)) return null;
+  const circumference = 2 * Math.PI * DONUT_RADIUS;
+  const svg = createSvg("svg", {
+    viewBox: "0 0 120 120",
+    class: "donut",
+    role: "img",
+    "aria-label": `1 m³ の質量の内訳: ${parts.map((part) => `${part.name} ${part.text}%`).join("、")}`,
+  });
+  let offset = 0;
+  const legend = createElement("ul", "donut-legend");
+  parts.forEach((part, index) => {
+    const color = DONUT_COLORS[index % DONUT_COLORS.length] ?? "var(--axis-zero)";
+    const length = (circumference * part.share) / 100;
+    if (length > 0.5) {
+      svg.append(
+        createSvg("circle", {
+          cx: 60, cy: 60, r: DONUT_RADIUS, fill: "none", stroke: color, "stroke-width": 18,
+          "stroke-dasharray": `${length} ${circumference - length}`, "stroke-dashoffset": -offset, transform: "rotate(-90 60 60)",
+        }),
+      );
+    }
+    offset += length;
+    const item = createElement("li");
+    const chip = createElement("span", "donut-legend__chip");
+    chip.style.background = color;
+    item.append(chip, createElement("span", "donut-legend__name", part.name), createElement("span", "donut-legend__share", `${part.text}%`));
+    legend.append(item);
+  });
+  svg.append(createSvg("text", { x: 60, y: 64, "text-anchor": "middle", class: "donut__total" }, block.text ?? ""));
+  const wrap = createElement("div", "donut-wrap");
+  wrap.append(svg, legend);
+  return createReportSection("質量の内訳（1 m³）", wrap);
+}
+
+// 印刷: 複製を印刷用の領域に置いて印刷する（チャットの枠のスクロールに切られないように）。終わったら片付ける
+function printReport(sheet: HTMLElement) {
+  const root = createElement("div", "print-root");
+  root.id = "print-root";
+  const copy = sheet.cloneNode(true) as HTMLElement;
+  copy.querySelector(".report-sheet__print")?.remove();
+  root.append(copy);
+  document.body.append(root);
+  document.body.dataset.printing = "report";
+  const done = () => {
+    root.remove();
+    delete document.body.dataset.printing;
+    window.removeEventListener("afterprint", done);
+  };
+  window.addEventListener("afterprint", done);
+  window.print();
+}
+
+function showReport(data: TurnResponse) {
+  const { reply } = data;
+  const blocks = listOf(reply.blocks);
+  const block = (id: string) => blocks.find((item) => item.id === id);
+  const node = (id: string) => {
+    const found = block(id);
+    return found ? guideBlockOf(found) : null;
+  };
+  const pair = (...nodes: (Node | null)[]) => {
+    const row = createElement("div", "report-sheet__pair");
+    row.append(...nodes.flatMap((item) => item ?? []));
+    return row;
+  };
+  const sheet = createElement("article", "report-sheet");
+  sheet.setAttribute("aria-label", reply.headline);
+  const titles = createElement("div");
+  titles.append(
+    createElement("h2", "report-sheet__title", reply.headline),
+    createElement("p", "report-sheet__sub", [reply.detail, block("report_date")?.text].filter(Boolean).join("　")),
+  );
+  const head = createElement("header", "report-sheet__head");
+  head.append(titles, createChatButton("印刷／PDF で保存", "btn report-sheet__print", () => printReport(sheet)));
+  const premise = createPremiseRow(listOf(reply.premise));
+  sheet.append(
+    head,
+    ...(premise ? [premise] : []),
+    ...[node("weigh"), pair(node("recipe"), compositionOf(block("composition"))), pair(node("properties"), node("strength")), node("report_note")].flatMap((item) => item ?? []),
+  );
+  const message = addChatMessage("bot", sheet);
+  showChoices(data, message);
+  revealChat(message, "start");
+  statusLine.textContent = "レポートを表示しました。";
+}
+
 // 選択肢のない短い案内（新しい設計を始めるかの確認、結果のあとのボタンの出し直し）
 function showNotice(data: TurnResponse) {
   const { reply } = data;
@@ -398,6 +502,7 @@ function showGuideReply(data: TurnResponse) {
   if (reply.kind === "guide_question") showQuestion(data);
   else if (reply.kind === "guide_candidates") showCandidates(data);
   else if (reply.kind === "guide_result") showResult(data);
+  else if (reply.kind === "guide_report") showReport(data);
   else showNotice(data);
   if (reply.divider) addChatDivider(reply.divider);
   if (data.state.done === true) completeDesign();

@@ -15,12 +15,13 @@ import searchCarry from "./guide-search-carry.json";
 import suggest from "./guide-suggest.json";
 import toggle from "./guide-toggle.json";
 import materials from "./guide-materials.json";
+import report from "./guide-report.json";
 
 type Step = { label: string | null; input: { type: string; op?: Record<string, unknown>; text?: string }; response: TurnResponse };
 type Scenario = { name: string; steps: Step[] };
 
 // 録った通しの道（src/legacy/fixtures/record-guide.mjs が、使い捨ての API から取ったもの）
-const SCENARIOS = { highInsulation, relax, fix, searchCarry, suggest, toggle, materials } as unknown as Record<string, Scenario>;
+const SCENARIOS = { highInsulation, relax, fix, searchCarry, suggest, toggle, report, materials } as unknown as Record<string, Scenario>;
 
 type Call = { input: Step["input"]; state: unknown };
 

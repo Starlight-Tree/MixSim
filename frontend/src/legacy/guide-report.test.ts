@@ -1,0 +1,60 @@
+// @vitest-environment jsdom
+// 結果のあとの「この配合でよいですか？」と、OK で出る A4 のレポートの描画と印刷（API は録った回答。画面の骨組みは本物の jsdom）
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { choose, lastBot, textOf } from "./fixtures/test-page.ts";
+import { panelOptions, play, scenario } from "./fixtures/walk.ts";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("レポート", () => {
+  it("結果のあとに確認のパネルが出て、OK を選ぶと、A4 のレポートが出る", async () => {
+    const steps = scenario("report");
+    const api = await play("report", { to: steps.length - 1 });
+    // 結果のあと: 入力欄の上のパネル「この配合でよいですか？」（OK・条件を変える）。回答のあとのボタンは、そのまま残る
+    expect(textOf(document.querySelector("#chat-panel-slot .chat-panel__head")!)).toContain("この配合でよいですか？");
+    expect(panelOptions()).toEqual(["OK", "条件を変える"]);
+
+    await choose("OK");
+    expect(api.mismatches).toEqual([]);
+    expect(api.used()).toBe(steps.length);
+    const sheet = lastBot().querySelector<HTMLElement>(".report-sheet")!;
+    expect(textOf(sheet.querySelector(".report-sheet__title")!)).toBe("シミュレーションレポート");
+    expect(textOf(sheet.querySelector(".report-sheet__sub")!)).toMatch(/作成日 \d{4}年\d{1,2}月\d{1,2}日/);
+    // 金額の列と合計、物性と目標の表、強度の図、質量の内訳（ドーナツ図と凡例）
+    expect(textOf(sheet.querySelector("table.weigh-table thead")!)).toContain("買う金額 (円)");
+    expect(textOf(sheet.querySelector("table.weigh-table tbody tr:last-child")!)).toContain("合計");
+    expect(sheet.querySelector("table[aria-label='物性と目標']")).not.toBeNull();
+    expect(sheet.querySelectorAll("svg").length).toBeGreaterThanOrEqual(2);
+    const legend = [...sheet.querySelectorAll(".donut-legend li")].map(textOf);
+    expect(legend.length).toBeGreaterThanOrEqual(3);
+    expect(legend.every((item) => /%$/.test(item))).toBe(true);
+    expect(sheet.querySelector(".donut")?.getAttribute("aria-label")).toContain("1 m³ の質量の内訳");
+    // 「値を表で見る」は、紙には要らない。注記は、値が架空であること
+    expect(sheet.querySelector("details")).toBeNull();
+    expect(textOf(sheet)).toContain("値はすべて架空です");
+    // サーバーからの文字は、要素にならない
+    expect(sheet.querySelectorAll("script").length).toBe(0);
+  });
+
+  it("印刷は、複製を印刷用の領域に置いて window.print を呼び、終わったら片付ける", async () => {
+    const steps = scenario("report");
+    await play("report");
+    expect(steps.length).toBeGreaterThan(0);
+    const print = vi.fn();
+    vi.stubGlobal("print", print);
+    const button = [...document.querySelectorAll<HTMLButtonElement>(".report-sheet__print")].pop()!;
+    expect(textOf(button)).toBe("印刷／PDF で保存");
+    button.click();
+    expect(print).toHaveBeenCalledTimes(1);
+    const root = document.querySelector("#print-root")!;
+    expect(root.querySelector(".report-sheet")).not.toBeNull();
+    expect(root.querySelector(".report-sheet__print")).toBeNull();
+    expect(document.body.dataset.printing).toBe("report");
+    window.dispatchEvent(new Event("afterprint"));
+    expect(document.querySelector("#print-root")).toBeNull();
+    expect(document.body.dataset.printing).toBeUndefined();
+  });
+});

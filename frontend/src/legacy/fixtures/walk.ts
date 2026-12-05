@@ -72,7 +72,21 @@ function expectShown(step: Step) {
     const weigh = reply.blocks![0]!.children!.find((block) => block.type === "table")!;
     expect(report.querySelectorAll("table.weigh-table tbody tr")).toHaveLength(weigh.rows!.length);
     expect(report.querySelectorAll("table.weigh-table thead th")).toHaveLength(weigh.columns!.length);
-    expect(textOf(report.querySelector(".report-verdict")!)).toBe(reply.blocks![1]!.verdict!.text);
+    // 物性は、結果と目標を同じ行に並べた表（目標のある項目は ✓・✕）。名前のマスの補足は、名前の下に出る
+    const properties = reply.blocks![1]!.children!.find((block) => block.type === "table")!;
+    expect([...report.querySelectorAll("table[aria-label='物性と目標'] tbody tr")].map((row) => [...row.children].map(textOf))).toEqual(
+      properties.rows!.map((row) => row.map((cell) => cell.t)),
+    );
+    weigh.rows!.forEach((row, index) => {
+      const sub = row[0]!.sub;
+      const cell = report.querySelectorAll("table.weigh-table tbody tr")[index]!.children[0]!;
+      if (sub) expect(textOf(cell.querySelector(".cell-sub")!)).toBe(sub);
+      else expect(cell.querySelector(".cell-sub")).toBeNull();
+    });
+    if (reply.question) {
+      expect(textOf(document.querySelector("#chat-panel-slot .chat-panel__head")!)).toContain(reply.question);
+      expect(panelOptions()).toEqual(labelsOf(response, "choice"));
+    }
     const more = reply.blocks![2]!.children!;
     expect(titles(report.querySelector("details.report-more")!)).toEqual(more.map((block) => block.title));
     expect(report.querySelectorAll("details.report-more svg")).toHaveLength(2);

@@ -22,7 +22,7 @@ describe("全部の回答の描画", () => {
     const renderResponse = await renderer();
     const responses = allResponses();
     expect(new Set(responses.map((response) => response.reply.kind))).toEqual(
-      new Set(["guide_question", "guide_candidates", "guide_result", "guide_notice", "search_result", "mix_lookup", "material_lookup"]),
+      new Set(["guide_question", "guide_candidates", "guide_result", "guide_report", "guide_notice", "search_result", "mix_lookup", "material_lookup"]),
     );
     // 録った回答が使う部品は、画面が扱う全種類
     expect(new Set(responses.flatMap((response) => blockTypes(response.reply.blocks)))).toEqual(
@@ -51,7 +51,8 @@ describe("全部の回答の描画", () => {
     renderResponse(structuredClone(result));
     const weigh = result.reply.blocks![0]!.children!.find((block) => block.type === "table")!;
     const shown = [...document.querySelectorAll("#chat-log table.weigh-table tbody tr")].map((row) => [...row.children].map(textOf));
-    expect(shown).toEqual(weigh.rows!.map((row) => row.map((cell) => cell.t)));
+    // 名前のマスは、名前（t）の下に補足（sub）が続く
+    expect(shown).toEqual(weigh.rows!.map((row) => row.map((cell, index) => (index === 0 ? cell.t + (cell.sub ?? "") : cell.t))));
     // 強度の図の点の名前も、返ってきた t
     const curve = result.reply.blocks![2]!.children!.find((block) => block.id === "strength")!.children!.find((block) => block.type === "strength_curve")!.strength!;
     const labels = [...document.querySelectorAll("#chat-log svg text.point-label")].map(textOf);

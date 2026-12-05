@@ -52,9 +52,9 @@ describe("通しの道（分野 → 断熱性 → 強度 → 候補の表 → �
     // 候補の表: 選んだ行に印（is-chosen）。選択肢と、回答のあとのボタンは畳まれる
     const rows = [...document.querySelectorAll<HTMLElement>("#chat-log .candidate")];
     expect(rows.filter((row) => row.classList.contains("is-chosen")).map((row) => row.dataset.plan)).toEqual(["m4"]);
-    // 結果: 使う材料と量・物性・詳しく見る（金額・1 m³ の配合・強度の図・位置）
+    // 結果: 使う材料と量・物性（目標つきの表）・詳しく見る（金額・1 m³ の配合・強度の図・位置）
     const report = lastBot().querySelector(".report--mix")!;
-    expect(titles(report)).toEqual(["使う材料と量", "金額（9.9 L）", "この配合（1 m³）", "強度の伸び方（水中）", "同じ種類の中の位置（断熱コンクリート・水中・材齢 28 日）"]);
+    expect(titles(report)).toEqual(["使う材料と量", "物性（水中養生・4週）", "金額（9.9 L）", "この配合（1 m³）", "強度の伸び方（水中）", "同じ種類の中の位置（断熱コンクリート・水中・材齢 28 日）"]);
     expect(textOf(report.querySelector("table.weigh-table")!)).toContain("500 L 袋 × 1");
     expect(report.querySelectorAll("dl.report-facts dt")).toHaveLength(3);
     expect(report.querySelectorAll("table.plan-table--narrow tbody tr")).toHaveLength(4);

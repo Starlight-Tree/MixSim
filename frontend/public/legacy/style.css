@@ -1906,7 +1906,7 @@ button.chat-option:hover { background: var(--tag-bg); }
   background: var(--primary-dark);
 }
 
-/* 処理の表示: 「✓ 完了 2.3 秒 · 3 件の処理 ›」。開くと、左の縦線に沿って 1 件ずつ */
+/* 処理の表示: 「完了 2.3s ›」だけ。開くと、左の縦線に沿って 1 件ずつ */
 .chat-run {
   min-width: 0;
 }
@@ -1914,7 +1914,7 @@ button.chat-option:hover { background: var(--tag-bg); }
 .chat-run summary {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   width: fit-content;
   color: var(--muted);
   font-size: 13px;
@@ -1926,7 +1926,6 @@ button.chat-option:hover { background: var(--tag-bg); }
 
 .chat-run summary::after {
   content: "›";
-  margin-left: -1px;
   font-size: 16px;
   line-height: 1;
   transition: transform 0.15s;
@@ -1939,20 +1938,7 @@ button.chat-option:hover { background: var(--tag-bg); }
 .chat-run summary:hover { color: var(--text-body); }
 .chat-run summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; border-radius: 4px; }
 
-.chat-run__done {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--score-bar) 16%, transparent);
-  color: var(--score-bar);
-}
-
-.chat-run__label { color: var(--text); font-weight: 500; }
 .chat-run__time { font-variant-numeric: tabular-nums; }
-.chat-run__time::before, .chat-run__count::before { content: "·"; margin-right: 7px; }
 
 @media (prefers-reduced-motion: reduce) {
   .chat-run summary::after { transition: none; }
@@ -1977,50 +1963,27 @@ button.chat-option:hover { background: var(--tag-bg); }
 
 .chat-steps {
   display: grid;
-  gap: 14px;
-  margin: 12px 0 0 9px;
-  padding: 0;
+  gap: 10px;
+  margin: 10px 0 0 4px;
+  padding: 0 0 0 14px;
+  border-left: 1px solid var(--border);
   list-style: none;
 }
 
-/* 左に、丸いしるしと、次の件へ続く縦線 */
 .chat-steps li {
-  position: relative;
-  display: grid;
-  gap: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
   min-width: 0;
-  padding-left: 26px;
   scroll-margin: 72px 0 150px;
 }
 
-.chat-steps li:not(:last-child)::before {
-  content: "";
-  position: absolute;
-  top: 21px;
-  bottom: -13px;
-  left: 8px;
-  width: 1px;
-  background: var(--border);
-}
-
-.chat-step-mark {
-  position: absolute;
-  top: 0;
-  left: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 17px;
-  height: 17px;
-  border: 1px solid var(--border);
-  border-radius: 50%;
-  background: var(--surface);
-  color: var(--muted);
-}
+.chat-steps li > .chat-code { flex: 1 1 100%; }
 
 .chat-step-title {
+  color: var(--text-body);
   font-size: 13px;
-  font-weight: 500;
 }
 
 .chat-code {

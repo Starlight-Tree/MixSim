@@ -169,33 +169,26 @@ function candidatesOf(block: TurnBlock, pickKeys: Map<string, string>) {
 
 /* ---------- 処理 ---------- */
 
-const CHECK_PATH = "M5 10.5 8.5 14 15 6.5";
-
-// かかった時間: 10 秒未満は小数 1 桁（「2.3 秒」）、それ以上は整数（「13 秒」「1 分 5 秒」）
+// かかった時間: 10 秒未満は小数 1 桁（「2.3s」）、それ以上は整数（「13s」「1m 5s」）
 function formatElapsed(ms: number) {
   const seconds = ms / 1000;
-  if (seconds < 10) return `${(Math.max(seconds, 0.1)).toFixed(1)} 秒`;
+  if (seconds < 10) return `${Math.max(seconds, 0.1).toFixed(1)}s`;
   const whole = Math.round(seconds);
-  return whole < 60 ? `${whole} 秒` : `${Math.floor(whole / 60)} 分${whole % 60 ? ` ${whole % 60} 秒` : ""}`;
+  return whole < 60 ? `${whole}s` : `${Math.floor(whole / 60)}m${whole % 60 ? ` ${whole % 60}s` : ""}`;
 }
 
-// 実際に行った処理（API が数えた件数と、計算の式）。見出しは「完了 2.3 秒」。開くと、左の縦線に沿って 1 件ずつ読める
+// 実際に行った処理（API が数えた件数と、計算の式）。見出しは「完了 2.3s ›」だけ。開くと、左の縦線に沿って 1 件ずつ読める
 // elapsed: 送ってから回答が来るまで（画面で測った。古い履歴にはない）
 function showSteps(steps: TurnStep[], elapsed?: number) {
   const run = createElement("details", "chat-run");
   const head = createElement("summary");
-  const done = createElement("span", "chat-run__done");
-  done.append(createIcon(12, CHECK_PATH));
-  head.append(done, createElement("span", "chat-run__label", "完了"));
+  head.append(createElement("span", "chat-run__label", "完了"));
   if (typeof elapsed === "number" && Number.isFinite(elapsed) && elapsed >= 0) head.append(createElement("span", "chat-run__time", formatElapsed(elapsed)));
-  head.append(createElement("span", "chat-run__count", `${steps.length} 件の処理`));
   run.append(head);
   const list = createElement("ol", "chat-steps");
   steps.forEach(({ title, count, lines }) => {
     const item = createElement("li");
-    const mark = createElement("span", "chat-step-mark");
-    mark.append(createIcon(10, CHECK_PATH));
-    item.append(mark, createElement("span", "chat-step-title", title));
+    item.append(createElement("span", "chat-step-title", title));
     if (listOf(lines).length) {
       // 式は「名前<タブ>式」
       const block = createElement("pre", "chat-code chat-code--calc");

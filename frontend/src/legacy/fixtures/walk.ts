@@ -32,10 +32,9 @@ function expectShown(step: Step) {
   if (steps.length) {
     const runs = [...document.querySelectorAll<HTMLElement>("#chat-log details.chat-run")];
     const run = runs[runs.length - 1]!;
-    // 「完了 0.1 秒 · 3 件の処理」。時間は、画面で測った値（古い履歴の回答にはない）
+    // 「完了 0.1s」。時間は、画面で測った値（古い履歴の回答にはない）
     expect(textOf(run.querySelector(".chat-run__label")!)).toBe("完了");
-    expect(textOf(run.querySelector(".chat-run__count")!)).toBe(`${steps.length} 件の処理`);
-    expect(textOf(run.querySelector(".chat-run__time")!)).toMatch(/^\d+(\.\d)? 秒$/);
+    expect(textOf(run.querySelector(".chat-run__time")!)).toMatch(/^\d+(\.\d)?s$/);
     expect([...run.querySelectorAll(".chat-step-title")].map(textOf)).toEqual(steps.map((item) => item.title));
     steps.forEach((item, index) => {
       const code = run.querySelectorAll("li")[index]!.querySelector("pre.chat-code--calc");

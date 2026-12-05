@@ -1,4 +1,5 @@
-# API の実行用。プロジェクトの役割は付けない（読めるのは Secret database-url だけ。secret.tf）。
+# API の実行用（今の mixsim-api と、新しい mixsim-api-v2 が使う）。
+# プロジェクトの役割は、AlloyDB へ繋ぐ分だけ（project_iam.tf）。Secret は secret.tf と secret_alloydb.tf で読む分だけ。
 resource "google_service_account" "api" {
   account_id   = "mixsim-api"
   display_name = "MixSim API runtime"
@@ -6,4 +7,29 @@ resource "google_service_account" "api" {
   lifecycle {
     prevent_destroy = true
   }
+}
+
+# 画面（Cloud Run の mixsim-web）の実行用。
+resource "google_service_account" "web" {
+  account_id   = "mixsim-web"
+  display_name = "MixSim web runtime"
+
+  lifecycle {
+    prevent_destroy = true
+  }
+
+  depends_on = [google_project_service.gcp]
+}
+
+# GitHub Actions の DB 作業（.github/workflows/db.yml）用。GitHub から、Workload Identity Federation でなりすます
+# （workload_identity.tf）。鍵は作らない。
+resource "google_service_account" "db_actions" {
+  account_id   = "mixsim-db-actions"
+  display_name = "MixSim DB actions (GitHub)"
+
+  lifecycle {
+    prevent_destroy = true
+  }
+
+  depends_on = [google_project_service.gcp]
 }

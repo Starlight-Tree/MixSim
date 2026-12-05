@@ -3,6 +3,9 @@
 #
 # 管理するもの: 手順で有効にした API・API の実行用のサービスアカウント・Secret database-url の入れ物と読む権限・
 #               Artifact Registry・Cloud Run の API と公開の設定・通知の予算。
+#               GCP 集約で足した分: 画面（mixsim-web）と GitHub Actions（mixsim-db-actions）のサービスアカウント・
+#               AlloyDB へ繋ぐプロジェクトの役割・AlloyDB と画面の Secret の入れ物と読む権限・
+#               Cloud Run の mixsim-web と mixsim-api-v2（イメージのタグを渡したときだけ）・GitHub Actions 用の Workload Identity Federation。
 #
 # 管理しないもの:
 # - Secret の版（DB の接続文字列）: Terraform で作ると、値が状態ファイルに入る。
@@ -12,6 +15,8 @@
 # - イメージの中身と、API の配備（docker build → docker push → gcloud run deploy）。
 # - Cloudflare: 画面の Worker は wrangler.jsonc と wrangler で配備する。
 # - Prisma Postgres: 接続を Terraform で作ると、接続文字列とパスワードが状態ファイルに入る。
+# - AlloyDB Express のクラスターとインスタンス: Terraform で作れない。ops/alloydb/create-express.sh で作る。
+# - AlloyDB の DB・ロール: api bootstrap（GitHub Actions の DB 作業）で作る。
 # - GitHub・Infisical: 資源が少なく、管理用の認証情報が別に要る。
 
 terraform {

@@ -1,4 +1,4 @@
-# 通知だけの予算（月 ¥1,000。超えても利用は止まらない）。
+# 通知だけの予算（超えても利用は止まらない）。月額は変数 budget_amount_jpy で決める（既定は今までの ¥1,000）。
 # Cloud Run を止めるスペンドキャップ mixsim-run-cap は、ここでは管理しない（versions.tf）。取り込みもしない。
 resource "google_billing_budget" "mixsim" {
   billing_account = var.billing_account_id
@@ -13,7 +13,7 @@ resource "google_billing_budget" "mixsim" {
   amount {
     specified_amount {
       currency_code = "JPY"
-      units         = "1000"
+      units         = tostring(var.budget_amount_jpy)
     }
   }
 

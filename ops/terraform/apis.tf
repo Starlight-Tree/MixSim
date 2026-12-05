@@ -22,3 +22,32 @@ resource "google_project_service" "enabled" {
     prevent_destroy = true
   }
 }
+
+# GCP 集約（AlloyDB Express・Cloud Run の web と API v2・GitHub Actions の Workload Identity Federation）で足す API。
+# 上の enabled とは分ける。すでに有効な 4 つ（alloydb・cloudresourcemanager・iam・iamcredentials）は、imports.tf で取り込む。
+# sts だけが未有効で、apply が有効にする（plan は add と出る）。
+locals {
+  enabled_apis_gcp = toset([
+    "alloydb.googleapis.com",
+    # プロジェクトの役割（google_project_iam_member）の読み書きに要る
+    "cloudresourcemanager.googleapis.com",
+    "iam.googleapis.com",
+    # サービスアカウントのトークンを作る（GitHub Actions がなりすます）
+    "iamcredentials.googleapis.com",
+    # Workload Identity Federation のトークン交換
+    "sts.googleapis.com",
+  ])
+}
+
+resource "google_project_service" "gcp" {
+  provider = google.credential_project
+  for_each = local.enabled_apis_gcp
+
+  service = each.key
+
+  # disable_on_destroy は書かない（上の enabled と同じ）。
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}

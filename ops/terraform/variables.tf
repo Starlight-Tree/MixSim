@@ -3,6 +3,12 @@ locals {
   project_number = "927523822591"
   region         = "asia-northeast1"
   web_origin     = "https://mixsim.starlight-tree.workers.dev"
+
+  # GCP 集約後の公開 URL（旧 web_origin は今の mixsim-api が使うので、そのまま残す）。
+  # Cloud Run の決まった形（サービス名・プロジェクト番号・リージョン）で、サービスを作る前から分かる。
+  # web と API v2 が互いの URL を env に持つので、サービスの属性ではなく、ここで組み立てる（循環を避ける）。
+  web_run_origin    = "https://mixsim-web-${local.project_number}.${local.region}.run.app"
+  api_v2_run_origin = "https://mixsim-api-v2-${local.project_number}.${local.region}.run.app"
 }
 
 # 下の 3 つは、リポジトリに書かない（terraform.tfvars か環境変数 TF_VAR_… で渡す。例は terraform.tfvars.example）。
@@ -42,4 +48,27 @@ variable "api_image_tag" {
   description = "Cloud Run を新しく作るときだけ使うイメージのタグ。作った後は gcloud run deploy が替え、Terraform は戻さない"
   type        = string
   default     = "1956f66"
+}
+
+variable "budget_amount_jpy" {
+  description = "予算 mixsim の月額（円）。値は呼び出し側（terraform.tfvars）で決める。未指定なら、今までの 1000"
+  type        = number
+  default     = 1000
+
+  validation {
+    condition     = var.budget_amount_jpy >= 1 && var.budget_amount_jpy == floor(var.budget_amount_jpy)
+    error_message = "月額は 1 以上の整数（円）で渡す。"
+  }
+}
+
+variable "web_image_tag" {
+  description = "Cloud Run mixsim-web を新しく作るときだけ使うイメージのタグ（mixsim/web:<タグ>。先に build して push しておく）。null のあいだは mixsim-web を作らない。作った後は gcloud run deploy が替え、Terraform は戻さない"
+  type        = string
+  default     = null
+}
+
+variable "api_v2_image_tag" {
+  description = "Cloud Run mixsim-api-v2 を新しく作るときだけ使うイメージのタグ（mixsim/api:<タグ>。先に push しておく）。null のあいだは mixsim-api-v2 を作らない。作った後は gcloud run deploy が替え、Terraform は戻さない"
+  type        = string
+  default     = null
 }

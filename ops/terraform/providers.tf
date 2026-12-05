@@ -18,8 +18,9 @@ provider "google" {
   deletion_policy                 = "PREVENT"
 }
 
-# google_project_service の読み取りは、Cloud Resource Manager API も呼ぶ。この API は本番のプロジェクトで無効なので、
-# この資源だけは指定を付けず、認証情報の側のプロジェクトで呼ぶ。
+# google_project_service の読み取りは、Cloud Resource Manager API も呼ぶ。この API は本番のプロジェクトで無効だった
+# （GCP 集約の検証で有効にし、今は apis.tf が管理する）。無効のままでも読めるよう、この資源だけは指定を付けず、
+# 認証情報の側のプロジェクトで呼ぶ。
 # 利用者のトークンが前提。サービスアカウントのトークンに替えるときは、先にその API を有効にする。
 provider "google" {
   alias   = "credential_project"

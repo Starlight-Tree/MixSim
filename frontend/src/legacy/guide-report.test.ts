@@ -122,12 +122,18 @@ describe("レポート", () => {
     expect(document.querySelector<HTMLElement>("[data-view='simulate']")!.hidden).toBe(true);
     const rows = [...document.querySelectorAll(".report-list__item")];
     expect(rows).toHaveLength(1);
-    expect(textOf(rows[0]!.querySelector(".report-list__name")!)).toMatch(/を .* m³ 練る$/);
-    expect(textOf(rows[0]!.querySelector(".report-list__meta")!)).toContain("割増");
+    expect(textOf(rows[0]!.querySelector(".report-list__title")!)).toMatch(/を .* m³ 練る$/);
+    expect(textOf(rows[0]!.querySelector(".report-list__premise")!)).toContain("割増");
+    // 説明文: 物性（目標つき）と買う金額の合計。右に、紙の縮小表示（触れない）
+    expect(textOf(rows[0]!.querySelector(".report-list__summary")!)).toMatch(/熱伝導率 23℃ [\d.]+（目標 .* ✓）.*買う金額 [\d,]+ 円/);
+    const thumb = rows[0]!.querySelector(".report-list__thumb")!;
+    expect(thumb.querySelector(".report-sheet")).not.toBeNull();
+    expect(thumb.hasAttribute("inert")).toBe(true);
+    expect(textOf(document.querySelector(".report-list__caption")!)).toBe("保存したレポート: 1 件");
 
     // 開くと紙（会話に出した紙と同じ）。「↓」は、残した状態を API に送る
     (rows[0]!.querySelector(".report-list__open") as HTMLElement).click();
-    expect(document.querySelector("#report-list .report-sheet")).not.toBeNull();
+    expect(document.querySelector("#report-list .report-stage .report-sheet")).not.toBeNull();
     URL.createObjectURL = vi.fn(() => "blob:report");
     URL.revokeObjectURL = vi.fn();
     const saved: string[] = [];

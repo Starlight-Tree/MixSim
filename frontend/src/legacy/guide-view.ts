@@ -420,8 +420,8 @@ function createReportToolbar(state: Record<string, unknown>) {
   return bar;
 }
 
-// 紙（と、その上の道具の行）。会話に出すときと、レポートの一覧で開くときで同じ
-function createReportStage(data: TurnResponse) {
+// 紙。会話に出すとき・レポートの一覧で開くとき・一覧の縮小表示で同じ
+function createReportSheet(data: TurnResponse) {
   const { reply } = data;
   const blocks = listOf(reply.blocks);
   const block = (id: string) => blocks.find((item) => item.id === id);
@@ -461,9 +461,13 @@ function createReportStage(data: TurnResponse) {
   const frame = createElement("div", "report-sheet__frame");
   frame.append(head, ...(infoOf(block("report_info")) ?? []), body, foot);
   sheet.append(frame);
-  // 道具の行（保存）と紙を縦に並べる
+  return sheet;
+}
+
+// 紙と、その上の道具の行（保存）を縦に並べる
+function createReportStage(data: TurnResponse) {
   const stage = createElement("div", "report-stage");
-  stage.append(createReportToolbar(data.state), sheet);
+  stage.append(createReportToolbar(data.state), createReportSheet(data));
   return stage;
 }
 
@@ -569,5 +573,5 @@ const guideStep = (state: Record<string, unknown> | null) => (typeof state?.step
 
 export {
   showGuideReply, setGuideState, reshowChoices, resetGuideView, renderGuideTrail, markPickedCandidate, guideBlockOf,
-  createFollowUps, createReportStage, showSteps, currentGuideTitle, currentGuideField, currentPromptHint, guideStep, actionLabeled,
+  createFollowUps, createReportSheet, createReportStage, showSteps, currentGuideTitle, currentGuideField, currentPromptHint, guideStep, actionLabeled,
 };

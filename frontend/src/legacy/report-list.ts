@@ -6,10 +6,11 @@
 import "./history.ts"; // 読み込みの順（main.ts を参照。simulate.ts が、1 つ前のファイルの次に読み込む）
 import { createIcon } from "./script.ts";
 import { createElement, find } from "./dom.ts";
-import { createReportStage } from "./guide-view.ts";
+import { createReportSheet, createReportStage } from "./guide-view.ts";
 import { TRASH_PATH } from "./history.ts";
 import { deleteReport, loadReports } from "./report-store.ts";
 import type { SavedReport } from "./report-store.ts";
+import type { TurnBlock, TurnResponse } from "./chat-types.ts";
 import { formatSentAt } from "./sent-at.ts";
 import { listOf } from "./turn-util.ts";
 
@@ -29,21 +30,54 @@ const titleOf = (saved: SavedReport) => saved.data.reply.detail || saved.data.re
 // 数と単位の間などで折り返さない
 const wrapSafe = (text: string) => text.replace(/(\d) (?=m|N|L)|(\S) (?=以[上下])/g, "$1$2 ");
 
+// 一覧の説明文: 物性（目標があれば、その判定つき）と、買う金額の合計。値は、残した回答の表の文字をそのまま使う
+function summaryOf(data: TurnResponse) {
+  const blocks = listOf(data.reply.blocks);
+  const tableOf = (id: string) => listOf(blocks.find((block) => block.id === id)?.children).find((child: TurnBlock) => child.type === "table");
+  const parts = listOf(tableOf("properties")?.rows).flatMap((row) => {
+    const [label, value, goal, mark] = row.map((cell) => cell.t);
+    if (!label || !value || value === "—") return [];
+    const name = label.replace(/\s*\(.*$/, "");
+    return [goal && goal !== "—" ? `${name} ${value}（目標 ${goal}${mark ? ` ${mark}` : ""}）` : `${name} ${value}`];
+  });
+  const total = listOf(tableOf("weigh")?.rows).at(-1)?.at(-1)?.t;
+  if (total && total !== "—") parts.push(`買う金額 ${total} 円`);
+  return parts.join("　");
+}
+
+const DOCUMENT_PATH = "M6 3.5h5.5L15 7v9.5H6zM11.5 3.5V7H15M8.5 10.5h4M8.5 13h4";
+
+// 紙の縮小表示（会話に出す紙と同じものを、小さく写す。触れない）
+function createThumb(saved: SavedReport) {
+  const thumb = createElement("span", "report-list__thumb");
+  thumb.setAttribute("aria-hidden", "true");
+  thumb.setAttribute("inert", "");
+  thumb.append(createReportSheet(saved.data));
+  return thumb;
+}
+
 function createRow(saved: SavedReport) {
   const item = createElement("li", "report-list__item");
-  const open = createElement("button", "report-list__open");
-  open.type = "button";
+  const body = createElement("div", "report-list__body");
+  const icon = createElement("span", "report-list__icon");
+  icon.append(createIcon(16, DOCUMENT_PATH));
+  const source = createElement("span", "report-list__source");
   const at = formatSentAt(new Date(saved.savedAt).toISOString(), new Date()) ?? "";
-  open.append(
-    createElement("span", "report-list__name", wrapSafe(titleOf(saved))),
-    createElement("span", "report-list__meta", `${at}　${wrapSafe(listOf(saved.data.reply.premise).join("／"))}`),
-  );
+  source.append(icon, createElement("span", "", "シミュレーションレポート"), createElement("span", "report-list__time", at));
+  const premise = createElement("p", "report-list__premise", wrapSafe(listOf(saved.data.reply.premise).join("／")));
+  // 題を押すと開く（行全体を、題のボタンの ::after で押せるようにする）
+  const title = createElement("h3", "report-list__title");
+  const open = createElement("button", "report-list__open", wrapSafe(titleOf(saved)));
+  open.type = "button";
   open.addEventListener("click", () => {
     openedId = saved.id;
     renderReports();
     window.scrollTo(0, 0);
   });
-  item.append(open);
+  title.append(open);
+  body.append(source, premise, title, createElement("p", "report-list__summary", summaryOf(saved.data)));
+  item.append(body, createThumb(saved));
+
   if (confirmingId === saved.id) {
     const confirm = createElement("span", "report-list__confirm");
     const remove = createElement("button", "report-list__small report-list__small--danger", "削除する");
@@ -99,7 +133,7 @@ function renderReports() {
   }
   const list = createElement("ul", "report-list__items");
   list.append(...reports.map(createRow));
-  root.replaceChildren(list);
+  root.replaceChildren(createElement("p", "report-list__caption", `保存したレポート: ${reports.length} 件`), list);
 }
 
 // 回答のレポートを保存したとき（chat-api.ts）

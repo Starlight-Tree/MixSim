@@ -8,6 +8,7 @@ import (
 	"errors"
 	"math"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -534,6 +535,10 @@ func TestGuideReport(t *testing.T) {
 	// シートの前に、会話の返事として一言が付く
 	if len(turn.reply.Notices) != 1 || !strings.Contains(turn.reply.Notices[0], "PDF で保存") {
 		t.Errorf("レポートの前の一言: %v", turn.reply.Notices)
+	}
+	// 題には主語（種類と配合）が入る
+	if !regexp.MustCompile(`^断熱コンクリート（P:C=[\d.]+:1）を [\d.]+ m³ 練る$`).MatchString(turn.reply.Detail) {
+		t.Errorf("レポートの題: %q", turn.reply.Detail)
 	}
 	var ids []string
 	for _, b := range turn.reply.Blocks {

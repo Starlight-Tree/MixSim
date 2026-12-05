@@ -703,7 +703,12 @@ func (r *guideRun) showReport() chatTurn {
 	t := g.targets()
 
 	reply := emptyReply(kindGuideReport, "シミュレーションレポート")
-	reply.Detail = plan.label + " を " + volumeText(total) + " 練る"
+	// 題には主語（何の配合か）を入れる: 「断熱コンクリート（P:C=4.8:1）を 1.05 m³ 練る」
+	subject := plan.label
+	if name := r.d.typeName(plan.mixTypeID); name != "" {
+		subject = name + "（" + plan.label + "）"
+	}
+	reply.Detail = subject + "を " + volumeText(total) + " 練る"
 	premise := resultPremiseOf(g)
 	reply.Premise = premise
 	batches := batchCount(total, g.MixerL)

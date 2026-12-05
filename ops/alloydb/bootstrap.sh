@@ -73,12 +73,19 @@ has_enabled_version() {
   has_name "$states" ENABLED
 }
 
-# パスワードの生成。英数字だけ（接続文字列に、そのまま入れられる）。48 バイトの乱数から取る
+# パスワードの生成。英数字と - _ だけ（接続文字列にも SQL にも、そのまま入れられる）。48 バイトの乱数から取る。
+# AlloyDB は、パスワードに複雑さを求める（英数字だけだと、CREATE ROLE が "Password does not satisfy the complexity requirement"
+# で失敗する。2026-12-05 に実測）。大文字・小文字・数字・記号（- か _）を、それぞれ 1 字以上含むものだけを使う。
 generate_password() {
-  local pw
-  pw="$(openssl rand -base64 48 | tr -d '/+=\n')"
-  ((${#pw} >= 40)) || die "パスワードを生成できませんでした。"
-  printf '%s' "$pw"
+  local pw i
+  for i in 1 2 3 4 5 6 7 8; do
+    pw="$(openssl rand -base64 48 | tr -d '=\n' | tr '+/' '-_')"
+    if ((${#pw} >= 40)) && [[ "$pw" =~ [A-Z] && "$pw" =~ [a-z] && "$pw" =~ [0-9] && "$pw" =~ [-_] ]]; then
+      printf '%s' "$pw"
+      return 0
+    fi
+  done
+  die "条件を満たすパスワードを生成できませんでした。"
 }
 
 PW_APP=""

@@ -539,8 +539,19 @@ func TestGuideReport(t *testing.T) {
 	for _, b := range turn.reply.Blocks {
 		ids = append(ids, b.ID)
 	}
-	if !slices.Equal(ids, []string{"report_date", "weigh", "recipe", "composition", "properties", "strength", "report_note"}) {
+	if !slices.Equal(ids, []string{"report_info", "weigh", "recipe", "composition", "properties", "strength", "report_note"}) {
 		t.Fatalf("レポートの並び: %v", ids)
+	}
+	// 紙の上の情報欄: 配合・練る量・作る量・作成日・目標
+	var terms []string
+	for _, item := range turn.reply.Blocks[0].Items {
+		terms = append(terms, item.Term)
+		if item.Text == "" {
+			t.Errorf("情報欄の %s が空です", item.Term)
+		}
+	}
+	if !slices.Equal(terms, []string{"配合", "練る量", "作る量", "作成日", "目標"}) {
+		t.Errorf("情報欄の項目: %v", terms)
 	}
 	weigh := turn.reply.Blocks[1].Children[0]
 	last := weigh.Columns[len(weigh.Columns)-1]

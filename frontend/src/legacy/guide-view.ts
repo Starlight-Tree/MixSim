@@ -370,6 +370,18 @@ function printReport(sheet: HTMLElement) {
   window.print();
 }
 
+// 紙の上の情報欄（配合・練る量・作る量・作成日・目標）。項目名のマスは薄い背景。項目が奇数なら、最後の値は横いっぱい
+function infoOf(block: TurnBlock | undefined) {
+  const items = listOf(block?.items);
+  if (!items.length) return null;
+  const info = createElement("dl", "report-info");
+  items.forEach(({ term, text }, index) => {
+    const wide = items.length % 2 === 1 && index === items.length - 1;
+    info.append(createElement("dt", "", term), createElement("dd", wide ? "report-info__wide" : "", text));
+  });
+  return [info];
+}
+
 // 印刷のボタンは、プリンターのアイコンだけ（名前は、ツールチップと読み上げ用）
 const PRINTER_PATH = "M5.5 7V3.5h9V7M5.5 14.5h-2a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h13a1 1 0 0 1 1 1v5.5a1 1 0 0 1-1 1h-2M5.5 11.5h9v5h-9z";
 function createPrintButton(onClick: () => void) {
@@ -397,14 +409,8 @@ function showReport(data: TurnResponse) {
   };
   const sheet = createElement("article", "report-sheet");
   sheet.setAttribute("aria-label", reply.headline);
-  const titles = createElement("div");
-  titles.append(
-    createElement("h2", "report-sheet__title", reply.headline),
-    createElement("p", "report-sheet__sub", [reply.detail, block("report_date")?.text].filter(Boolean).join("　")),
-  );
   const head = createElement("header", "report-sheet__head");
-  head.append(titles, createPrintButton(() => printReport(sheet)));
-  const premise = createPremiseRow(listOf(reply.premise));
+  head.append(createElement("h2", "report-sheet__title", reply.headline), createPrintButton(() => printReport(sheet)));
   const body = createElement("div", "report-sheet__grid");
   body.append(
     ...[
@@ -413,10 +419,15 @@ function showReport(data: TurnResponse) {
       area("donut", compositionOf(block("composition"))),
       area("props", node("properties")),
       area("strength", node("strength")),
-      area("note", node("report_note")),
     ].flatMap((item) => item ?? []),
   );
-  sheet.append(head, ...(premise ? [premise] : []), body);
+  // 紙の下端: 値が架空である注記と、アプリ名
+  const foot = createElement("footer", "report-sheet__foot");
+  foot.append(createElement("span", "", block("report_note")?.text ?? ""), createElement("span", "report-sheet__brand", "MixSim"));
+  // 紙の周囲の枠（余白の内側に細い線。印刷にも出る）
+  const frame = createElement("div", "report-sheet__frame");
+  frame.append(head, ...(infoOf(block("report_info")) ?? []), body, foot);
+  sheet.append(frame);
   // 画面では、台の上に紙を置いた形にする（印刷は、紙の複製だけを出す）
   const stage = createElement("div", "report-stage");
   stage.append(sheet);

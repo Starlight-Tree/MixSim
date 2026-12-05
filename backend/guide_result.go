@@ -631,10 +631,19 @@ func (r *guideRun) showReport() chatTurn {
 
 	reply := emptyReply(kindGuideReport, "シミュレーションレポート")
 	reply.Detail = plan.label + " を " + volumeText(total) + " 練る"
-	reply.Premise = resultPremiseOf(g)
+	premise := resultPremiseOf(g)
+	reply.Premise = premise
+	batches := batchCount(total, g.MixerL)
 	reply.Blocks = []chatBlock{
-		{Type: "paragraph", ID: "report_date", Text: "作成日 " + time.Now().In(reportZone).Format("2006年1月2日")},
-		r.weighSection(plan, g, total, order, batchCount(total, g.MixerL), true),
+		// 紙の上の情報欄（項目と値。作る量と目標は、結果の前提条件と同じ文）
+		{Type: "facts", ID: "report_info", Items: []chatItem{
+			{Term: "配合", Text: plan.label},
+			{Term: "練る量", Text: volumeText(total) + "（" + numberText(g.MixerL) + " L のミキサーで " + itoa(batches) + " 回）"},
+			{Term: "作る量", Text: premise[0]},
+			{Term: "作成日", Text: time.Now().In(reportZone).Format("2006年1月2日")},
+			{Term: "目標", Text: strings.Join(premise[1:], "／")},
+		}},
+		r.weighSection(plan, g, total, order, batches, true),
 		r.recipeSection(plan),
 		r.compositionBlock(plan),
 		r.propertyBlock(plan, t),

@@ -2561,24 +2561,50 @@ button.chat-option:hover { background: var(--tag-bg); }
   --surface: #ffffff; --surface-muted: #eef0f3; --border: #e1e4e9; --border-soft: #eceef1;
   --text: #1f2328; --muted: #5c6470; --text-body: #4a515b; --text-strong: #0f1216; --primary: #2c4fcf;
   --score-bar: #016a71; --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --axis-zero: #8a919b; --danger: #b42318;
-  display: grid; align-content: start; gap: 14px; width: min(100%, 210mm); aspect-ratio: 210 / 297; padding: 10mm 11mm; border-radius: 2px;
-  background: #ffffff; color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3), 0 12px 32px rgba(0, 0, 0, 0.28); font-size: 13px;
+  /* 表と情報欄の罫線・見出しの背景（日本の帳票の形: 罫線で囲み、項目名のマスは薄い背景） */
+  --rule: #b4bac4; --rule-strong: #4a515b; --head-bg: #eef0f3;
+  display: grid; width: min(100%, 210mm); aspect-ratio: 210 / 297; padding: 6mm; border-radius: 2px;
+  background: #ffffff; color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3), 0 12px 32px rgba(0, 0, 0, 0.28);
+  font-size: 13px; font-variant-numeric: tabular-nums;
 }
 /* 紙を置く台（画面だけ。印刷は紙の複製だけを出す） */
 .report-stage { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; padding: 20px 16px; border-radius: 10px; background: var(--surface-muted); }
-.report-sheet__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding-bottom: 8px; border-bottom: 2px solid var(--text-strong); }
+/* 紙の周囲の枠（余白の内側に細い線。下端の行を、紙の下に寄せる） */
+.report-sheet__frame {
+  display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 7mm 8mm; border: 1px solid var(--rule-strong);
+  container-type: inline-size;
+}
+.report-sheet__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 8px; border-bottom: 2px solid var(--text-strong); }
 .report-sheet__title { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.3; }
-.report-sheet__sub { margin: 4px 0 0; color: var(--muted); font-size: 12.5px; }
 .report-sheet__print { flex: none; }
-.report-sheet { container-type: inline-size; }
-/* 配置: 紙の中身の幅が 680px 未満（画面のチャット）は、表を横いっぱいにして、図を 2 つ並べる。680px 以上（印刷）は 2 列 */
+.report-sheet__foot {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: auto; padding-top: 8px;
+  border-top: 1px solid var(--rule); color: var(--muted); font-size: 11px;
+}
+.report-sheet__brand { flex: none; font-weight: 700; letter-spacing: 0.04em; }
+/* 情報欄: 項目名のマス（薄い背景）と値のマスを罫線で囲む。最後が奇数番めなら、横いっぱい */
+.report-info {
+  display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); gap: 1px; margin: 0;
+  border: 1px solid var(--rule); background: var(--rule); font-size: 12.5px;
+}
+.report-info dt, .report-info dd { margin: 0; padding: 5px 9px; background: #ffffff; }
+.report-info dt { background: var(--head-bg); color: var(--text-body); font-weight: 600; white-space: nowrap; }
+.report-info dd { color: var(--text); }
+.report-info__wide { grid-column: span 3; }
+/* 表: 罫線で囲み、見出しのマスは薄い背景。数値は桁をそろえ、途中で改行しない */
+.report-sheet .ranking { width: 100%; border-collapse: collapse; border: 1px solid var(--rule); }
+.report-sheet .ranking :is(th, td) { height: auto; padding: 5px 9px; border: 1px solid var(--rule); }
+.report-sheet .ranking thead th { background: var(--head-bg); color: var(--text); font-weight: 600; }
+.report-sheet .ranking td.num { white-space: nowrap; }
+.report-sheet .ranking tbody th { white-space: normal; }
+/* 配置: 紙の中身の幅が 640px 未満（画面のチャット）は、表を横いっぱいにして、図を 2 つ並べる。640px 以上（印刷）は 2 列 */
 .report-sheet__grid {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start;
-  grid-template-areas: "weigh weigh" "recipe recipe" "donut strength" "props props" "note note";
+  grid-template-areas: "weigh weigh" "recipe recipe" "donut strength" "props props";
 }
 .report-sheet__grid > * { min-width: 0; }
-@container (min-width: 680px) {
-  .report-sheet__grid { column-gap: 16px; grid-template-areas: "weigh weigh" "recipe donut" "props strength" "note note"; }
+@container (min-width: 640px) {
+  .report-sheet__grid { column-gap: 16px; grid-template-areas: "weigh weigh" "recipe donut" "props strength"; }
 }
 .report-sheet .report-section { margin: 0; }
 .donut-wrap { display: grid; justify-items: center; gap: 10px; }
@@ -2596,11 +2622,15 @@ button.chat-option:hover { background: var(--tag-bg); }
   body[data-printing='report'] > *:not(#print-root) { display: none !important; }
   body[data-printing='report'] { background: #ffffff; }
   body[data-printing='report'] #print-root { display: block; }
-  #print-root .report-sheet { width: auto; max-width: none; aspect-ratio: auto; padding: 0; gap: 10px; border: 0; border-radius: 0; box-shadow: none; font-size: 9.5pt; }
+  #print-root .report-sheet { width: auto; max-width: none; aspect-ratio: auto; padding: 0; border-radius: 0; box-shadow: none; font-size: 9.5pt; }
+  /* 紙の枠は、ページの余白の内側いっぱいに（下端の行が、紙の下に来る） */
+  #print-root .report-sheet__frame { gap: 6px; min-height: 266mm; padding: 4mm 5mm; }
+  #print-root .report-sheet__grid { gap: 8px 12px; }
   #print-root .report-sheet__title { font-size: 15pt; }
   /* 1 枚に収めるため、表の行を詰める（画面の表は行が高い） */
-  #print-root .report-sheet .ranking :is(th, td) { height: auto; padding-top: 3px; padding-bottom: 3px; line-height: 1.4; }
+  #print-root .report-sheet .ranking :is(th, td) { height: auto; padding: 2px 5px; line-height: 1.4; }
   #print-root .report-sheet .ranking td.num { font-size: 10.5pt; }
   #print-root .report-sheet .cell-sub { margin-top: 0; font-size: 8pt; }
-  #print-root .report-sheet > *, #print-root .report-sheet__grid > * { break-inside: avoid; }
+  #print-root .report-info dt, #print-root .report-info dd { padding: 2px 6px; }
+  #print-root .report-sheet__frame > *, #print-root .report-sheet__grid > * { break-inside: avoid; }
 }

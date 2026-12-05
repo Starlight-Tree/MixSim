@@ -29,7 +29,12 @@ describe("レポート", () => {
     // レポートのあとに、ガイドモードの終わりの区切り
     expect(dividers().pop()).toBe("ガイドモードを終了しました。自由に聞いてください。");
     expect(textOf(sheet.querySelector(".report-sheet__title")!)).toBe("シミュレーションレポート");
-    expect(textOf(sheet.querySelector(".report-sheet__sub")!)).toMatch(/作成日 \d{4}年\d{1,2}月\d{1,2}日/);
+    // 紙の上の情報欄（項目名のマスと値のマス）と、周囲の枠・下端の行
+    const info = [...sheet.querySelectorAll(".report-info dt")].map((term) => [textOf(term), textOf(term.nextElementSibling!)]);
+    expect(info.map(([term]) => term)).toEqual(["配合", "練る量", "作る量", "作成日", "目標"]);
+    expect(info.find(([term]) => term === "作成日")![1]).toMatch(/^\d{4}年\d{1,2}月\d{1,2}日$/);
+    expect(sheet.querySelector(".report-sheet__frame > .report-sheet__foot")).not.toBeNull();
+    expect(textOf(sheet.querySelector(".report-sheet__foot")!)).toContain("MixSim");
     // 金額の列と合計、物性と目標の表、強度の図、質量の内訳（ドーナツ図と凡例）
     expect(textOf(sheet.querySelector("table.weigh-table thead")!)).toContain("買う金額 (円)");
     expect(textOf(sheet.querySelector("table.weigh-table tbody tr:last-child")!)).toContain("合計");

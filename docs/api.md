@@ -6,7 +6,7 @@ Go の API（`backend/`）。`POST /api/materials`（材料の登録。許可し
 
 | 経路 | 返すもの |
 |---|---|
-| `GET /health` | `{"status":"ok"}`。API が応答できるかだけを返し、DB は読まない（DB への接続は起動のときに確かめる） |
+| `GET /health` | `{"status":"ok"}`。API が応答できるかだけを返し、DB は読まない（DB への接続は起動のときに確かめる。[環境変数と起動](#環境変数と起動)） |
 | `GET /api/reference-data` | 会社（`companies`）、材料の項目（`spec_items`）、分野（`mix_domains`）、配合の種類（`mix_types`）、養生と段階（`curing_conditions[].steps`）、測定の項目（`properties`）、分野ごとに表示する物性（`domain_properties`）、測定方法（`test_methods`） |
 | `GET /api/materials` | `{"materials":[…]}`。荷姿と kg 単価（`packages`）、項目の値（`specs`）、粒度（`gradings`・`grading_summary`）、画像（`images`）を含む |
 | `GET /api/materials/{id}` | 材料 1 件（一覧の要素と同じ形） |
@@ -26,6 +26,34 @@ DB への問い合わせを減らすため、`GET` の結果は API のプロセ
 - 同じ種類の読み直しは同時に 1 回で、待っていた要求は同じ結果を受け取ります。失敗は覚えません。
 - `POST /api/materials` の後は、材料を読み直します。
 - DB を直接変えた分（`api seed`・`psql`）と、ほかの API のプロセスでの登録は、最大 1 時間反映されません。すぐ反映するには、API を再起動します（`docker compose restart api`）。
+
+## 環境変数と起動
+
+API のプロセス（`api`）が読む環境変数です。値はリポジトリに書きません（Cloud Run では Secret Manager から渡します）。チャットの変数は、[下の表](#ai-の提供元gemini-api)にあります。
+
+| 名前 | 既定 | 意味 |
+|---|---|---|
+| `DATABASE_URL` | なし（必須） | DB の接続文字列。ない・空のときは、起動しません |
+| `PORT` | 8000 | 待ち受けるポート（Cloud Run は 8080） |
+| `DB_MAX_CONNS` | 5 | 同時に張る DB の接続の上限（1〜100） |
+| `AUTH_ISSUER`・`AUTH_JWKS_URL` | なし | ログインの JWT の発行元と、公開鍵の URL（画面の `/api/auth/jwks`）。どちらかが足りないと、材料の登録は 503（起動は止めません） |
+| `AUTH_AUDIENCE` | `mixsim` | JWT の対象（`aud`）。画面の `JWT_AUDIENCE` と同じ値にします |
+| `MATERIAL_REGISTER_EMAILS` | 空 | 材料を登録できる人（[材料の登録](#材料の登録)） |
+
+**切り替えまでは旧構成**です。本番の API（Cloud Run `mixsim-api`）の `DATABASE_URL` は Prisma Postgres のプール接続で、`AUTH_ISSUER` は今の画面（Cloudflare Worker）の URL です。新しい構成（Cloud Run `mixsim-api-v2` と AlloyDB Express）は、切り替え前で、本番には繋がっていません。
+
+| 名前 | 新しい構成（`mixsim-api-v2`）の値 |
+|---|---|
+| `DATABASE_URL` | Secret `database-url-alloydb`（`postgres://mixsim_app:…@127.0.0.1:5432/mixsim?sslmode=disable`）。同じ Cloud Run サービスのサイドカー（AlloyDB Auth Proxy）が、127.0.0.1 で受ける |
+| `DB_MAX_CONNS` | 2 |
+| `AUTH_ISSUER` | 新しい画面（Cloud Run `mixsim-web`）の URL |
+| `AUTH_JWKS_URL` | 上の URL ＋ `/api/auth/jwks` |
+| `AUTH_AUDIENCE` | `mixsim` |
+| `CHAT_PROVIDER`・`GEMINI_API_KEY` | `gemini_api`・Secret `gemini-api-key` |
+
+**起動のときの DB 待ち:** 本番の DB（AlloyDB Express）は、使わないあいだ止まり、再開に 20 秒ほどかかることがあります。API は、起動のときの接続を 1 回で諦めず、最長 60 秒まで、間隔をあけて（1 秒から倍にして、5 秒まで）再試行します。待っているあいだは、まだ待ち受けません（Cloud Run の起動の確認は、待ち受けが始まるまで通りません）。ログに出すのは、何回目かとエラーの型だけです（接続文字列・パスワードは出しません）。認証の失敗（パスワードの誤り）と、DB がないときは、待っても直らないので、すぐに止まります。60 秒でも繋がらなければ、API は終了します。`GET /health` は DB を読まないので、死活確認が止まった DB を起こし続けることはありません。
+
+DB の道具（`api migrate`・`api seed`・`api bootstrap`）の環境変数と手順は、[development.md](development.md#本番の-db) にあります。
 
 ## 材料の登録
 

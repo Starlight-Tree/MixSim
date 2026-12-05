@@ -4,7 +4,7 @@
 
 | 場所 | 中身 |
 |---|---|
-| `backend/` | Go の REST API。`api migrate`（番号付きのマイグレーション）と `api seed`（架空のサンプルデータ）も同じバイナリ |
+| `backend/` | Go の REST API。`api migrate`（番号付きのマイグレーション）・`api seed`（架空のサンプルデータ）・`api bootstrap`（本番の DB とロールの初期設定）も同じバイナリ |
 | `frontend/` | Next.js。`app/page.tsx` が API から読み、`src/lib/legacy-db.ts` で画面の形にまとめて渡す |
 | `frontend/src/legacy/` | 画面の TypeScript（ES modules） |
 | `frontend/public/legacy/` | 画面の CSS |
@@ -13,7 +13,7 @@
 
 起動の手順は [README](../README.ja.md#クイックスタート) を見てください。ポートは画面 3600、API 8600 で、どちらも `127.0.0.1` だけに公開します。DB は公開しません。DB を見るときは、ホストで `docker compose exec db psql -U mixsim mixsim` を使います。
 
-API が同時に張る DB の接続は、既定で 5 本までです。API のプロセスの環境変数 `DB_MAX_CONNS` で変えられます（手元の Compose はこの値を API に渡さないので、5 本のままです）。読み取りの結果は、API が 1 時間覚えます（[api.md](api.md#読み取りのキャッシュ)）。
+API が同時に張る DB の接続は、既定で 5 本までです。API のプロセスの環境変数 `DB_MAX_CONNS` で変えられます（手元の Compose はこの値を API に渡さないので、5 本のままです）。読み取りの結果は、API が 1 時間覚えます（[api.md](api.md#読み取りのキャッシュ)）。 API の環境変数の一覧と、起動のときの DB 待ち（最長 60 秒の再試行）は、[api.md](api.md#環境変数と起動) にあります。
 
 `frontend` の依存は、コンテナの起動のときだけ入れ直します。依存を足すときは、`package.json` とロックを変えて `docker compose restart frontend` をしてから、読み込むコードを書きます（先に書くと、起動中の画面が「Module not found」になります）。
 
@@ -126,6 +126,8 @@ API を変えていなければ、`git status frontend/src/legacy/fixtures` に�
 
 ## Cloudflare Workers 向けのビルドと配備
 
+> **旧構成（切り替えまでの記録）。** Google Cloud への切り替えで、Worker のコード（`wrangler.jsonc`・`worker.ts`・`open-next.config.ts`・`build:cf`）は削除しました。旧 Worker を作り直すときは、切り替えの前のコミット `6561d3d` を取り出して、この手順を流します。稼働中の Worker を前の版へ戻すだけなら、Cloudflare の版の一覧から戻せます（コードは要りません）。
+
 画面は、OpenNext で Cloudflare Workers に載せます（`frontend/wrangler.jsonc`・`frontend/open-next.config.ts`）。次の 2 つは手元で完結し、Cloudflare には何も送りません。
 
 ```bash
@@ -151,7 +153,19 @@ npx wrangler deploy --config wrangler.jsonc --dry-run --outdir /tmp/mixsim-dry  
 
 ## 本番の DB
 
-本番の表づくりとマイグレーションは、手元からは流さず、GitHub Actions の `Database`（`.github/workflows/db.yml`）を手動で実行します。流れるのは `main` にコミット済みのコードです。公開の準備で `migrate` と `seed` を実行し、表と架空のサンプルデータは入っています（データがあると、`seed` は何も入れずに失敗します）。
+本番の DB は、切り替えが終わるまで 2 つあります。**今の本番は旧構成（Prisma Postgres）**で、新しい構成（AlloyDB Express）は、切り替えまで本番に繋がっていません。どちらも、手元からは流さず、GitHub Actions を手動で実行します。流れるのは `main` にコミット済みのコードです。
+
+| | 旧構成（切り替えまで） | 新しい構成 |
+|---|---|---|
+| DB | Prisma Postgres | AlloyDB Express（クラスター `mixsim-express`・インスタンス `mixsim-express-primary`。PostgreSQL 18） |
+| workflow | `db-prisma.yml`（Database (Prisma)） | `db.yml`（Database） |
+| 道具 | `scripts/db-production.sh` | `scripts/db-alloydb.sh` |
+| 認証 | GitHub OIDC で Infisical に入り、`DIRECT_URL` を取る | GitHub OIDC で GCP の Workload Identity Federation に入り（サービスアカウント `mixsim-db-actions`）、パスワードを Secret Manager から読む |
+| 接続 | 直接接続の `db.prisma.io:5432`（TLS で証明書を確かめる） | AlloyDB Auth Proxy を、ランナーの 127.0.0.1 で起動して繋ぐ |
+
+### 旧構成（Prisma Postgres。切り替えまで）
+
+公開の準備で `migrate` と `seed` を実行し、表と架空のサンプルデータは入っています（データがあると、`seed` は何も入れずに失敗します）。
 
 | action | すること | DB の書き換え |
 |---|---|---|
@@ -160,14 +174,65 @@ npx wrangler deploy --config wrangler.jsonc --dry-run --outdir /tmp/mixsim-dry  
 | `seed` | 架空のサンプルデータを、空の DB に入れる | する |
 
 ```bash
-gh workflow run db.yml --ref main -f action=status
+gh workflow run db-prisma.yml --ref main -f action=status
 ```
 
-- GitHub の environment `production-db` は `main` だけに限り、承認者を設定します。承認するまで、ジョブは始まりません。
+- GitHub の environment `production-db` は `main` だけに限り、承認者を設定します（新しい構成の `db.yml` と同じ environment です）。承認するまで、ジョブは始まりません。
 - 接続文字列（直接接続）は GitHub に置かず、Infisical のプロジェクト `mixsim-db`（環境 `prod`）の `DIRECT_URL` から、OIDC で実行のたびに取ります。このプロジェクトには、ほかの値を置きません。
 - 直接接続の `db.prisma.io:5432` でなければ、`scripts/db-production.sh` が接続せずに止まります。
 - 公開リポジトリなので、実行のログはだれでも読めます。
 - 表の変更は、手元の開発用の DB とテストで確かめてから `main` に入れます。
+
+### 新しい構成（AlloyDB Express）
+
+DB は `mixsim`、ユーザーは 3 つです。web（Next.js）と API v2 の Cloud Run は、どちらも AlloyDB Auth Proxy をサイドカー（同じサービスの 2 つ目のコンテナ）にして、`127.0.0.1:5432` に普通の Postgres として繋ぎます（`sslmode=disable`。127.0.0.1 の中だけ）。
+
+| ユーザー | 使うもの | 権限 |
+|---|---|---|
+| `postgres` | `bootstrap` だけ。初期パスワードは Secret `alloydb-postgres-password` | 管理者（superuser ではない） |
+| `mixsim_migrator` | `migrate`・`seed`。パスワードは Secret `alloydb-migrator-password` | DB と表の持ち主 |
+| `mixsim_app` | API v2 と web の実行（Secret `database-url-alloydb`）。パスワードは Secret `alloydb-app-password` | `SELECT`・`INSERT`・`UPDATE`・`DELETE` だけ（表の作成・削除はできない） |
+
+**順番（最初の 1 回）:** ① Express の作成と Secret の用意（手元で、`ops/alloydb/` の手順）→ ② `bootstrap` → ③ `migrate` →（④ `seed`。架空のサンプルデータを入れるとき）。② と ③ は、どちらも何度流しても同じ結果になります。
+
+| action | すること | DB の書き換え | 読む Secret |
+|---|---|---|---|
+| `status` | 適用済みと未適用のマイグレーションの一覧 | しない | `alloydb-migrator-password` |
+| `migrate` | 未適用のマイグレーションを順に適用し、`mixsim_app` に権限を付ける | する | `alloydb-migrator-password` |
+| `seed` | 架空のサンプルデータを、空の DB に入れる | する | `alloydb-migrator-password` |
+| `bootstrap` | DB とロールの初期設定（下の `api bootstrap`） | する | `alloydb-postgres-password`・`alloydb-migrator-password`・`alloydb-app-password` |
+
+```bash
+gh workflow run db.yml --ref main -f action=status
+```
+
+- 止まっていた DB の再開には 20 秒ほどかかります。最初の実行が接続のエラーで失敗したときは、もう 1 度流します（API の起動は、自分で最長 60 秒まで待ちます）。
+- GitHub の environment `production-db`（`main` だけ・承認者あり）と、リポジトリの変数 `GCP_WIF_PROVIDER`（`projects/927523822591/locations/global/workloadIdentityPools/github/providers/mixsim-github`）・`GCP_SERVICE_ACCOUNT`（`mixsim-db-actions@mixsim-app.iam.gserviceaccount.com`）が要ります。WIF の条件（リポジトリと environment）は Terraform（`ops/terraform/workload_identity.tf`）にあります。プールとプロバイダーの名前は、仮の値です（Terraform の出力で確かめます）。
+- アクションは、コミット SHA で固定しています（`db.yml` のコメントが、対応するタグ）。
+- プロキシ（AlloyDB Auth Proxy v1.18.0。Linux の amd64）は、`scripts/db-alloydb.sh` が実行のたびに取得し、スクリプトに固定した SHA-256 と合わなければ、実行せずに止まります。SHA-256 は、リリースノートの表（`gh api repos/GoogleCloudPlatform/alloydb-auth-proxy/releases/tags/<版> --jq .body` の `alloydb-auth-proxy.linux.amd64` の行）で確かめます。版を上げるときは、スクリプトの版と SHA-256 を一緒に直します。
+- プロキシは `127.0.0.1:15432` で受け、接続先の形は `?sslmode=disable` の 127.0.0.1 だけを受け付けます。接続文字列・パスワードは表示せず、ログの伏せ字にも登録します（公開リポジトリなので、実行のログはだれでも読めます）。
+- 表の変更は、手元の開発用の DB とテストで確かめてから `main` に入れます。
+
+#### `api bootstrap`（DB とロールの初期設定）
+
+管理者（`postgres`）の接続で、次を冪等に行います。出力に、パスワード・接続文字列・サーバーのエラーの本文は出しません（手順の名前・エラーの型・SQLSTATE だけ）。
+
+- ロール `mixsim_migrator`・`mixsim_app`: なければ `LOGIN` で作り、あればパスワードだけ更新します（流すたびに、環境変数のパスワードに揃います）。
+- DB `mixsim`: なければ、持ち主を `mixsim_migrator` にして作ります。あって持ち主が違えば、移します。
+- `mixsim_app` に、DB への `CONNECT` と、スキーマ `public` の `USAGE` だけを付けます。`mixsim_migrator` は、スキーマ `public` の持ち主の権限を持ちます。表の権限は、`api migrate` が付けます。
+- 最後に、ロールの属性（余計な `SUPERUSER`・`CREATEROLE` などがない）・持ち主・権限が期待どおりかを確かめ、違えば失敗にします。
+
+| 環境変数 | 意味 |
+|---|---|
+| `ADMIN_DATABASE_URL` | 管理者の接続（必須。DB は `postgres` など、どれでもよい） |
+| `MIGRATOR_PASSWORD`・`APP_PASSWORD` | `mixsim_migrator`・`mixsim_app` のパスワード（必須） |
+| `BOOTSTRAP_DB_NAME`・`BOOTSTRAP_MIGRATOR_ROLE`・`BOOTSTRAP_APP_ROLE` | 名前を変えるとき（既定は `mixsim`・`mixsim_migrator`・`mixsim_app`） |
+
+#### `api migrate` の権限付与（`MIGRATE_APP_ROLE`）
+
+環境変数 `MIGRATE_APP_ROLE`（任意。`db.yml` の `migrate` は `mixsim_app` を渡します）があるとき、`api migrate` は、マイグレーションのあとに、**流したユーザーが持ち主の** `public` の表・ビュー・連番だけを 1 つずつ名指しして、そのロールに権限を付けます（表は `SELECT`・`INSERT`・`UPDATE`・`DELETE`、ビューは `SELECT`、連番は `USAGE`・`SELECT`）。履歴の表 `schema_migrations` は渡しません。以後に作る表にも同じ権限が付くよう、`ALTER DEFAULT PRIVILEGES` も設定します。`--status`・`--dry-run` では付けません。
+
+`GRANT … ON ALL TABLES IN SCHEMA public` は使いません。AlloyDB の `public` には、プラットフォームが持ち主の内部の表があり、持ち主でない表への `GRANT` は permission denied になるためです。
 
 ## 画面の JS
 

@@ -8,7 +8,7 @@ import { toggleMaximize, renderPropertyList } from "./wide-table.ts";
 import { renderInsulationList, renderInsulationCompare, renderInsulationRelation } from "./insulation.ts";
 import { openDetail, closeDetail } from "./detail.ts";
 import { metricText, shortMixName } from "./report.ts";
-import { renderSimulate } from "./simulate.ts";
+import { renderReports, renderSimulate } from "./simulate.ts";
 import { childElements, createElement, find, required } from "./dom.ts";
 import { clipFitToRange, fitEquation, fitValueAt, linearFit } from "./fit.ts";
 import type { LinearFit } from "./fit.ts";
@@ -1134,6 +1134,7 @@ const RENDERERS: Record<string, () => void> = {
   "insulation-compare": () => renderInsulationCompare(),
   "insulation-relation": () => renderInsulationRelation(),
   simulate: () => renderSimulate(),
+  reports: () => renderReports(),
 };
 const drawView = (view: string) => required(RENDERERS[view], `画面「${view}」の描画`)();
 

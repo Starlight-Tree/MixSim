@@ -271,6 +271,8 @@ SOFTWARE.
                 {" "}
                 <div className="result-area__tabs" role="tablist" aria-label="チャットの画面" data-group="simulate" hidden>
                   <button type="button" role="tab" className="result-area__tab" id="tab-simulate" data-tab="simulate" aria-controls="tab-panel" aria-selected="true" tabIndex={0}>回答</button>
+                  {" "}
+                  <button type="button" role="tab" className="result-area__tab" id="tab-reports" data-tab="reports" aria-controls="tab-panel" aria-selected="false" tabIndex={-1}>レポート</button>
                 </div>
                 {" "}
                 <div className="result-area__tabs" role="tablist" aria-label="材料の種類" data-group="materials" hidden>
@@ -480,6 +482,12 @@ SOFTWARE.
                   {" "}
                   <p className="table-max__note">値はすべて架空です（実測値・規格値・製品値ではありません）。</p>
                 </dialog>
+                {" "}
+                {/* 保存したレポート（localStorage だけ。ログインも DB も使わない） */}
+                {" "}
+                <div data-view="reports" hidden>
+                  <div className="report-list" id="report-list" />
+                </div>
                 {" "}
                 {/* チャット */}
                 {" "}

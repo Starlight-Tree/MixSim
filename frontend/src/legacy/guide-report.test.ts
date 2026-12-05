@@ -24,7 +24,7 @@ describe("レポート", () => {
     // シートの前に、会話の返事として一言が出る（シートとは別の吹き出し）
     const lead = lastBot().previousElementSibling!;
     expect(lead.classList.contains("chat-msg--bot")).toBe(true);
-    expect(textOf(lead)).toContain("選んだ内容を A4 1 枚のレポートにまとめました。紙の右上の「↓」を押すと、PDF で保存できます。");
+    expect(textOf(lead)).toContain("選んだ内容を A4 1 枚のレポートにまとめました。紙の右上の「↓」を押すと PDF で保存でき、「レポート」タブにも残ります。");
     expect(lead.querySelector(".report-sheet")).toBeNull();
     // レポートのあとに、ガイドモードの終わりの区切り
     expect(dividers().pop()).toBe("シミュレーションが完了しました。ガイドモードを終了します。");
@@ -104,6 +104,59 @@ describe("レポート", () => {
     expect(button.disabled).toBe(false);
     expect(print).not.toHaveBeenCalled();
     expect(document.querySelector("#print-root")).toBeNull();
+  });
+
+  it("出したレポートは「レポート」タブに残り、一覧から開いて、PDF を保存し、削除できる（API は呼ばない）", async () => {
+    const steps = scenario("report");
+    window.localStorage.removeItem("mixsim-reports");
+    await play("report");
+    const stored = JSON.parse(window.localStorage.getItem("mixsim-reports") ?? "[]") as { id: string; data: { reply: { kind: string } } }[];
+    expect(stored).toHaveLength(1);
+    expect(stored[0]!.data.reply.kind).toBe("guide_report");
+    // 会話を始める前の画面でも、保存があれば「レポート」タブを出す
+    expect(document.querySelector("#tab-reports")!.parentElement!.hasAttribute("data-has-reports")).toBe(true);
+
+    // タブを押すと一覧（新しい順）。1 行は、配合と量・時刻・前提条件
+    (document.querySelector("#tab-reports") as HTMLElement).click();
+    expect(document.querySelector<HTMLElement>("[data-view='reports']")!.hidden).toBe(false);
+    expect(document.querySelector<HTMLElement>("[data-view='simulate']")!.hidden).toBe(true);
+    const rows = [...document.querySelectorAll(".report-list__item")];
+    expect(rows).toHaveLength(1);
+    expect(textOf(rows[0]!.querySelector(".report-list__name")!)).toMatch(/を .* m³ 練る$/);
+    expect(textOf(rows[0]!.querySelector(".report-list__meta")!)).toContain("割増");
+
+    // 開くと紙（会話に出した紙と同じ）。「↓」は、残した状態を API に送る
+    (rows[0]!.querySelector(".report-list__open") as HTMLElement).click();
+    expect(document.querySelector("#report-list .report-sheet")).not.toBeNull();
+    URL.createObjectURL = vi.fn(() => "blob:report");
+    URL.revokeObjectURL = vi.fn();
+    const saved: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      saved.push(this.download);
+    });
+    const calls = withPdfApi(() => new Response(new Blob(["%PDF-1.7 見本"]), { status: 200, headers: { "content-type": "application/pdf" } }));
+    (document.querySelector("#report-list .report-toolbar__save") as HTMLButtonElement).click();
+    await settle();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.body).toEqual({ v: 1, input: { type: "op", op: { type: "guide_report" } }, state: steps.at(-1)!.response.state });
+    expect(saved).toHaveLength(1);
+
+    // 一覧へ戻り、削除は 2 段階（やめると残る・削除すると消えて、空の案内）
+    (document.querySelector(".report-list__back") as HTMLElement).click();
+    (document.querySelector(".report-list__delete") as HTMLElement).click();
+    expect([...document.querySelectorAll(".report-list__small")].map(textOf)).toEqual(["削除する", "やめる"]);
+    (document.querySelectorAll(".report-list__small")[1] as HTMLElement).click();
+    expect(document.querySelectorAll(".report-list__item")).toHaveLength(1);
+    (document.querySelector(".report-list__delete") as HTMLElement).click();
+    (document.querySelector(".report-list__small--danger") as HTMLElement).click();
+    expect(document.querySelectorAll(".report-list__item")).toHaveLength(0);
+    expect(textOf(document.querySelector(".report-list__empty")!)).toContain("レポートはまだありません");
+    expect(JSON.parse(window.localStorage.getItem("mixsim-reports") ?? "[]")).toEqual([]);
+    expect(document.querySelector("#tab-reports")!.parentElement!.hasAttribute("data-has-reports")).toBe(false);
+
+    // 「回答」のタブに戻ると、会話はそのまま
+    (document.querySelector("#tab-simulate") as HTMLElement).click();
+    expect(document.querySelector<HTMLElement>("[data-view='simulate']")!.hidden).toBe(false);
   });
 
   it("PDF を作れなかったときは、会話に短く知らせ、保存はしない（混み合っているときは、待つように）", async () => {

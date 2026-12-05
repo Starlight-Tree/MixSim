@@ -234,7 +234,12 @@ async function openHistory(id: string) {
     return;
   }
   if (chatRecord?.id === id) {
-    if (state.section !== "simulate") switchView(() => (state.section = "simulate"), `「${saved.title}」に戻ります。`);
+    if (state.section !== "simulate" || state.tab.simulate !== "simulate") {
+      switchView(() => {
+        state.section = "simulate";
+        state.tab.simulate = "simulate";
+      }, `「${saved.title}」に戻ります。`);
+    }
     return;
   }
   startNewChat();
@@ -409,4 +414,4 @@ window.addEventListener("storage", (event) => {
 renderHistory();
 
 export type { LogItem, Suggestion };
-export { chatRestoring, recordAction, recordLog, syncHistory, leaveHistory, renderHistory };
+export { chatRestoring, recordAction, recordLog, syncHistory, leaveHistory, renderHistory, TRASH_PATH };

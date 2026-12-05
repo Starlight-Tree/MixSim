@@ -19,6 +19,7 @@ import { SEARCH_TITLE, sendSearch, setLastSearchMixes, setDeclinedSuggestion } f
 import { chatRestoring, recordAction, recordLog, leaveHistory, renderHistory } from "./history.ts";
 import { askTurn, chooseAction, resetTurnState, sendGuideText } from "./chat-api.ts";
 import { renderGuideTrail, resetGuideView } from "./guide-view.ts";
+import { renderReports } from "./report-list.ts";
 import type { TurnAction, TurnOp } from "./chat-types.ts";
 
 // search は通常の会話、sim はガイドモード
@@ -406,8 +407,16 @@ function startNewChat({ stay = false }: { stay?: boolean } = {}) {
   find<HTMLTextAreaElement>("#chat-input").value = "";
   resizeChatInput();
   updateChatSend();
-  if (state.section === "simulate") showChatEntry(!stay);
-  else if (!stay) switchView(() => (state.section = "simulate"), "新しい会話を始めます。");
+  // 「レポート」タブを開いていても、新しい会話は「回答」のタブで始める
+  const toChat = () => {
+    state.section = "simulate";
+    state.tab.simulate = "simulate";
+  };
+  // 画面を切り替えるときは、描画（renderSimulate）が、空の会話に入口を出す
+  if (state.section === "simulate") {
+    if (!stay && state.tab.simulate !== "simulate") switchView(toChat, "新しい会話を始めます。");
+    else showChatEntry(!stay);
+  } else if (!stay) switchView(toChat, "新しい会話を始めます。");
   renderHistory();
   if (!stay) window.scrollTo(0, 0);
 }
@@ -479,6 +488,7 @@ export {
   sendChatText,
   startNewChat,
   renderSimulate,
+  renderReports,
   setChatPending,
   setChatRepeat,
   enterGuideMode,

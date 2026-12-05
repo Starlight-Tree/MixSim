@@ -420,7 +420,8 @@ function createReportToolbar(state: Record<string, unknown>) {
   return bar;
 }
 
-function showReport(data: TurnResponse) {
+// 紙（と、その上の道具の行）。会話に出すときと、レポートの一覧で開くときで同じ
+function createReportStage(data: TurnResponse) {
   const { reply } = data;
   const blocks = listOf(reply.blocks);
   const block = (id: string) => blocks.find((item) => item.id === id);
@@ -463,7 +464,12 @@ function showReport(data: TurnResponse) {
   // 道具の行（保存）と紙を縦に並べる
   const stage = createElement("div", "report-stage");
   stage.append(createReportToolbar(data.state), sheet);
-  const message = addChatMessage("bot", stage);
+  return stage;
+}
+
+function showReport(data: TurnResponse) {
+  const { reply } = data;
+  const message = addChatMessage("bot", createReportStage(data));
   showChoices(data, message);
   // 前に出した一言（notices）から見せる
   revealChat((listOf(reply.notices).length ? message.previousElementSibling : null) ?? message, "start");
@@ -563,5 +569,5 @@ const guideStep = (state: Record<string, unknown> | null) => (typeof state?.step
 
 export {
   showGuideReply, setGuideState, reshowChoices, resetGuideView, renderGuideTrail, markPickedCandidate, guideBlockOf,
-  createFollowUps, showSteps, currentGuideTitle, currentGuideField, currentPromptHint, guideStep, actionLabeled,
+  createFollowUps, createReportStage, showSteps, currentGuideTitle, currentGuideField, currentPromptHint, guideStep, actionLabeled,
 };

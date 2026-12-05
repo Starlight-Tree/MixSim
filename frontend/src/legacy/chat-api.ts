@@ -18,6 +18,7 @@ import {
   showSteps,
 } from "./guide-view.ts";
 import { numericOpOf } from "./guide-input.ts";
+import { saveReport } from "./report-store.ts";
 import { alignClassOf, isRecord, listOf, secondsToJstMidnight, waitText } from "./turn-util.ts";
 import type { LogItem } from "./history.ts";
 import type { TurnAction, TurnBlock, TurnInput, TurnOp, TurnReply, TurnResponse } from "./chat-types.ts";
@@ -273,6 +274,11 @@ async function askTurn(input: TurnInput, options: AskOptions = {}) {
   const data: TurnResponse = { ...result.data, ms: elapsed };
   items.push({ t: "r", v: data });
   recordLog(items);
+  // 出したレポートは、「レポート」タブに残す（履歴の作り直しでは、保存しない）
+  if (data.reply.kind === "guide_report") {
+    saveReport(data);
+    document.dispatchEvent(new CustomEvent("mixsim:report-saved"));
+  }
   renderResponse(data);
   return true;
 }

@@ -2,7 +2,8 @@
 import type { ApiData, Insulation, Material, Mix, ReferenceData, TestResult } from "./api-types.ts";
 
 const API_BASE_URL = process.env.API_BASE_URL ?? "http://localhost:8600";
-const TIMEOUT_MS = 10_000;
+// 止まっていた DB の再開（API の起動時の DB 待ち）に約 20 秒かかりうるので、画面のデータの読み取りは 30 秒まで待つ。web の Cloud Run の時間切れ（60 秒）より短くする
+const TIMEOUT_MS = 30_000;
 
 export class ApiError extends Error {}
 

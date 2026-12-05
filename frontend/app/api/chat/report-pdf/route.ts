@@ -1,6 +1,6 @@
 // レポートの PDF を、API（Go）の POST /api/chat/report-pdf から受け取って返す。ブラウザーは API を直接呼ばない。
 //   - 本文は /api/chat/turn と同じ形（guide_report の操作と、そのレポートの会話の状態）。ログイン・AI・回数は使わない（API 側も同じ）。
-//   - 別のサイトからの呼び出し（Sec-Fetch-Site が same-origin でない）は断る。回数の制限は、入口の worker.ts が全経路で数える。
+//   - 別のサイトからの呼び出し（Sec-Fetch-Site が same-origin でない）は断る。回数の制限は、入口の proxy.ts が全経路で数える。
 //   - 成功は PDF をそのまま返す。失敗は、状態・JSON の本文・Retry-After だけを返す（接続先などは出さない）。
 export const dynamic = 'force-dynamic';
 

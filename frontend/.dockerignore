@@ -1,0 +1,11 @@
+# Docker のビルドの文脈（frontend/）に入れないもの
+node_modules
+.next
+.git
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+npm-debug.log*
+Dockerfile
+.dockerignore

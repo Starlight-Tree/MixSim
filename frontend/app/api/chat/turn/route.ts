@@ -9,7 +9,7 @@ import { isUnauthorized, logAuthError } from '../../../../src/lib/auth-log.ts';
 export const dynamic = 'force-dynamic';
 
 const API_BASE_URL = process.env.API_BASE_URL ?? 'http://localhost:8600';
-const TIMEOUT_MS = 25_000; // API 側の全体（22 秒）より長く、Worker の制限より短く
+const TIMEOUT_MS = 25_000; // API 側の全体（22 秒）より長く、web の Cloud Run の時間切れ（60 秒）より短く
 const MAX_BODY_BYTES = 16 * 1024; // API の上限と同じ
 
 const json = (status: number, code: string, detail: string, headers: Record<string, string> = {}) =>

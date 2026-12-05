@@ -24,7 +24,7 @@ export function LegacyScripts() {
     window.mixsimLoading = true;
     // 画面の JS（src/legacy。ES modules）の入口。import でたどる全部が、決まった順で 1 回だけ実行される（順は main.ts を参照）。
     // Next が束ねた 1 つのまとまりを、ここで取りに行く。取れなかったとき、実行の途中で例外が出たときは、失敗の文を出す。
-    // typeof window の分岐は、サーバー側（Worker）の束ねに画面の JS を入れないため（外すと Worker が大きくなる）。ブラウザーでは必ず通る
+    // typeof window の分岐は、サーバー側の束ねに画面の JS を入れないため。ブラウザーでは必ず通る
     if (typeof window !== "undefined") import("../legacy/main.ts").then(() => window.mixsimStart?.(), showLoadError);
   }, []);
   return null;

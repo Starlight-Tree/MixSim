@@ -11,7 +11,7 @@ export default function PrivacyPage() {
   return (
     <main className="doc-main">
       <h1>MixSim のプライバシーポリシー</h1>
-      <p className="doc-date">制定日: 2026年12月1日　改定日: 2026年12月2日</p>
+      <p className="doc-date">制定日: 2026年12月1日　改定日: 2026年12月5日</p>
       <p>MixSim は、材料の配合と物性を調べるアプリです。個人が開発しています。ログインしなくても、画面は使えます。チャットの自由入力（文を打って質問する機能）だけは、ログインが要ります。</p>
 
       <h2>Google でログインするときに受け取る情報</h2>
@@ -36,9 +36,8 @@ export default function PrivacyPage() {
       <h2>保存先と、ほかの会社への提供</h2>
       <p>アプリを動かすために、次のサービスで情報を処理・保存します。法令で求められる場合を除き、ほかには渡しません。</p>
       <ul>
-        <li>Cloudflare（画面のサーバー）</li>
-        <li>Google Cloud（API）</li>
-        <li>Prisma Postgres（データベース）</li>
+        <li>Google Cloud（画面のサーバーと API）</li>
+        <li>Google Cloud の AlloyDB（データベース）</li>
         <li>Google の Gemini API（チャットの自由入力の読み取り）</li>
       </ul>
       <p>これらのサービスには、接続の記録（IP アドレス・日時・開いたページ）が残ることがあります。また、画面の文字の表示に Google Fonts を使うため、ページを開くとブラウザーが Google に接続します。</p>

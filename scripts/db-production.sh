@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 本番の DB の道具を、接続先を確かめてから実行する（.github/workflows/db.yml から呼ぶ）。
+# 本番の DB の道具を、接続先を確かめてから実行する（.github/workflows/db-prisma.yml から呼ぶ。旧構成なので、切り替えまで残す）。
 #
 #   scripts/db-production.sh <status|migrate|seed> <api のバイナリ>
 #

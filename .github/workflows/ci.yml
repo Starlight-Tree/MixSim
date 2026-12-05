@@ -18,13 +18,14 @@ concurrency:
 
 jobs:
   backend:
-    name: Backend tests (Go, Postgres 17)
+    name: Backend tests (Go, Postgres 18)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # DB を使うテストのための、使い捨ての Postgres。テスト専用のダミーの認証情報で、秘密情報は入っていない。
+    # 本番の AlloyDB Express は PostgreSQL 18 だけなので、CI は 18 に揃える（手元の docker-compose.yml は、既存のボリュームの都合で 17 のまま）。
     services:
       postgres:
-        image: postgres:17
+        image: postgres:18
         env:
           POSTGRES_PASSWORD: postgres
         ports:

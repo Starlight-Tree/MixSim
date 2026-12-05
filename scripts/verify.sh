@@ -11,7 +11,7 @@
 # CI と違う点（合格しても「CI と同じ」とは言えない）:
 #   - 依存の導入（npm ci）と、backend イメージのビルドはしない。Go（go.mod の版以上）と frontend/node_modules は先に用意する
 #     （開発コンテナには両方の道具がある。ホストの node_modules は空のことがある）。
-#   - Postgres サーバーの版（CI は 17）は見ない。
+#   - Postgres サーバーの版（CI は 18。手元の使い捨ての DB は 17）は見ない。
 #
 # 環境変数:
 #   TEST_DATABASE_URL  backend に必須（使い捨ての Postgres 17。DROP DATABASE IF EXISTS → CREATE をするので、テスト用のサーバーに向ける）。

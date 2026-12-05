@@ -1,22 +1,28 @@
 name: Database
 run-name: Database (${{ inputs.action }})
 
-# 本番の DB の状況確認・マイグレーション・架空のサンプルデータの投入を、手動の実行で行う。
+# 本番の DB（AlloyDB Express）の状況確認・マイグレーション・架空のサンプルデータの投入・初期設定を、手動の実行で行う。
 # ・自動では起動しない（workflow_dispatch だけ）。流すのは main にコミット済みのコードだけ。
 # ・environment は production-db。main だけに限り、承認者を設定する（承認するまでジョブは始まらない）。
 #   この 2 つは GitHub の environment の設定で、このファイルだけでは守れない。
-# ・配備（deploy.yml の production）とは environment を分け、OIDC の Subject を分ける。
-#   Infisical のマシン ID は、Subject を environment:production-db に固定する。
-# ・接続文字列は GitHub に置かない。GitHub の OIDC トークンで Infisical にログインし、実行のときに DIRECT_URL の 1 つだけを取る。
+# ・認証は、GitHub の OIDC で GCP の Workload Identity Federation に入る（鍵のファイルは置かない）。
+#   入るのは、サービスアカウント mixsim-db-actions。WIF の条件は、リポジトリと environment production-db（Terraform: ops/terraform/workload_identity.tf）。
+#   プロバイダーの名前と、サービスアカウントは、リポジトリの変数（Settings → Secrets and variables → Actions → Variables）で受ける:
+#     GCP_WIF_PROVIDER     projects/927523822591/locations/global/workloadIdentityPools/github/providers/mixsim-github
+#     GCP_SERVICE_ACCOUNT  mixsim-db-actions@mixsim-app.iam.gserviceaccount.com
+# ・DB のパスワードは、Secret Manager から、実行のときに読む（GitHub には置かない）。
+#   status・migrate・seed は alloydb-migrator-password だけ。bootstrap は、alloydb-postgres-password と alloydb-app-password も読む。
+# ・DB へは、AlloyDB Auth Proxy を 127.0.0.1 で起動して繋ぐ（scripts/db-alloydb.sh。プロキシは SHA-256 を照合して使う）。
 # ・秘密を取るのは、ビルドが終わった後。ただし同じジョブ（同じランナー）なので、汚染された依存に対する境界ではない。
-# ・公開リポジトリなので、実行のログはだれでも読める。接続文字列は伏せ字の対象にし、道具はエラーの本文を出さない。
+# ・公開リポジトリなので、実行のログはだれでも読める。パスワードと接続文字列は伏せ字の対象にし、道具はエラーの本文を出さない。
 # ・アクションは、改ざんされたタグを掴まないよう、コミット SHA で固定する（コメントは対応するタグ）。
+# ・旧構成（Prisma Postgres）の DB は、切り替えが終わるまで db-prisma.yml で行う。
 
 on:
   workflow_dispatch:
     inputs:
       action:
-        description: "status = 状況の確認（DB を変えない） / migrate = 未適用を適用する / seed = 空の DB に架空のサンプルデータを入れる"
+        description: "status = 状況の確認（DB を変えない） / migrate = 未適用を適用し、実行用ロールへ権限を付ける / seed = 空の DB に架空のサンプルデータを入れる / bootstrap = 最初の 1 回の、DB とロールの設定（何度流しても同じ結果）"
         type: choice
         required: true
         default: status
@@ -24,25 +30,26 @@ on:
           - status
           - migrate
           - seed
+          - bootstrap
 
 permissions:
   contents: read
 
 # 同時に 2 つ流さない。途中で止めない
 concurrency:
-  group: db-production
+  group: db-alloydb
   cancel-in-progress: false
 
 jobs:
   database:
-    name: Production database (${{ inputs.action }})
+    name: Production database, AlloyDB (${{ inputs.action }})
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: production-db
     permissions:
       contents: read
-      id-token: write # Infisical へ OIDC でログインするための、GitHub のトークン発行
+      id-token: write # GCP の Workload Identity Federation に入るための、GitHub のトークン発行
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -55,17 +62,47 @@ jobs:
       - name: Build the database tool
         working-directory: backend
         run: go build -o "$RUNNER_TEMP/api" .
-      # DIRECT_URL だけを、この後のステップの環境変数に入れる（値は伏せ字になる）
-      - name: Fetch the database URL from Infisical (OIDC)
-        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
-          method: oidc
-          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
-          project-slug: mixsim-db
-          env-slug: prod
-          secret-name: DIRECT_URL
-          include-imports: false
-      - name: Run the database tool
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+      # 読んだ値は、アクションが伏せ字に登録する
+      - name: Read the migrator password (Secret Manager)
+        id: migrator
+        uses: google-github-actions/get-secretmanager-secrets@bc9c54b29fdffb8a47776820a7d26e77b379d262 # v3.0.0
+        with:
+          secrets: |-
+            password:mixsim-app/alloydb-migrator-password
+      # bootstrap だけが、管理者（postgres）と、実行用ロール（mixsim_app）のパスワードを使う
+      - name: Read the admin and app passwords (Secret Manager, bootstrap only)
+        id: bootstrap
+        if: inputs.action == 'bootstrap'
+        uses: google-github-actions/get-secretmanager-secrets@bc9c54b29fdffb8a47776820a7d26e77b379d262 # v3.0.0
+        with:
+          secrets: |-
+            admin_password:mixsim-app/alloydb-postgres-password
+            app_password:mixsim-app/alloydb-app-password
+      - name: Run the database tool through the AlloyDB Auth Proxy
         env:
           DB_ACTION: ${{ inputs.action }}
-        run: scripts/db-production.sh "$DB_ACTION" "$RUNNER_TEMP/api"
+          MIGRATOR_PASSWORD: ${{ steps.migrator.outputs.password }}
+          ADMIN_PASSWORD: ${{ steps.bootstrap.outputs.admin_password }}
+          APP_PASSWORD: ${{ steps.bootstrap.outputs.app_password }}
+        run: |
+          set -euo pipefail
+          # パスワードを URL の部品にする（記号を %XX にする）。コマンドの引数に載せないよう、標準入力で渡す
+          encode() { printf '%s' "$1" | python3 -c 'import sys, urllib.parse; sys.stdout.write(urllib.parse.quote(sys.stdin.read(), safe=""))'; }
+          # 接続先は、プロキシ（127.0.0.1:15432）の中の DB。形は scripts/db-alloydb.sh が確かめ、伏せ字にも登録する
+          [[ -n "$MIGRATOR_PASSWORD" ]] || { echo "alloydb-migrator-password の値が空です" >&2; exit 1; }
+          if [[ "$DB_ACTION" == bootstrap ]]; then
+            [[ -n "$ADMIN_PASSWORD" && -n "$APP_PASSWORD" ]] || { echo "alloydb-postgres-password か alloydb-app-password の値が空です" >&2; exit 1; }
+            admin_url="postgres://postgres:$(encode "$ADMIN_PASSWORD")@127.0.0.1:15432/postgres?sslmode=disable"
+            export ADMIN_DATABASE_URL="$admin_url" MIGRATOR_PASSWORD APP_PASSWORD
+          else
+            database_url="postgres://mixsim_migrator:$(encode "$MIGRATOR_PASSWORD")@127.0.0.1:15432/mixsim?sslmode=disable"
+            export DATABASE_URL="$database_url"
+            unset MIGRATOR_PASSWORD APP_PASSWORD
+          fi
+          unset ADMIN_PASSWORD
+          scripts/db-alloydb.sh "$DB_ACTION" "$RUNNER_TEMP/api"

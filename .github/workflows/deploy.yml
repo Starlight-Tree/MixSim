@@ -1,5 +1,7 @@
 name: Deploy
 
+# 【旧構成】Google Cloud への切り替えで、Worker のコード（frontend/wrangler.jsonc・worker.ts・open-next.config.ts・build:cf）を削除したため、
+# このワークフローはもう動かない（もともと未使用）。旧 Worker を作り直すときは、切り替えの前のコミット 6561d3d を取り出す。
 # 画面の Worker（mixsim）を、手動の実行で本番へ配備する。API（Cloud Run）は、ここでは配備しない。
 # ・自動では起動しない（workflow_dispatch だけ）。main の CI が成功したことは、実行する人が確かめる。
 # ・Cloudflare の API トークンは GitHub に置かない。GitHub の OIDC トークンで Infisical にログインし、実行時に取る。

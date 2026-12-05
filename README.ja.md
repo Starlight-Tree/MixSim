@@ -25,6 +25,21 @@
 - **配合マスタ・材料マスタ:** 一覧と詳細を表示します。
 - **物性データ:** コンクリートと保温材を表とグラフで比べます。
 
+## クイックスタート
+
+Docker が必要です。初めての環境では、データベースを作ってから起動します。
+
+```bash
+docker compose up -d db
+docker compose run --rm --build migrate
+docker compose run --rm --build seed
+docker compose up -d --build
+```
+
+<http://localhost:3600/> を開きます（API は <http://localhost:8600/health>）。データベースは開発専用で、ポートは公開しません。2 回目からは `docker compose up -d` だけです。
+
+テストは開発コンテナ（`.devcontainer/`）で `scripts/verify.sh` を流します（[docs/development.md](docs/development.md) 参照）。
+
 ## アーキテクチャ
 
 ### ローカル
@@ -55,21 +70,6 @@ flowchart LR
 画面は、開くたびに Next.js のサーバーが API からデータを読んで作ります。API の書き込みは材料の登録だけで、許可した人が JWT を付けて API を直接呼びます（画面に入力欄はありません）。
 
 公開中の版は Google でログインできますが、登録を許可する人を設定していないので、材料は登録できません。
-
-## クイックスタート
-
-Docker が必要です。初めての環境では、データベースを作ってから起動します。
-
-```bash
-docker compose up -d db
-docker compose run --rm --build migrate
-docker compose run --rm --build seed
-docker compose up -d --build
-```
-
-<http://localhost:3600/> を開きます（API は <http://localhost:8600/health>）。データベースは開発専用で、ポートは公開しません。2 回目からは `docker compose up -d` だけです。
-
-テストは開発コンテナ（`.devcontainer/`）で `scripts/verify.sh` を流します（[docs/development.md](docs/development.md) 参照）。
 
 ## ドキュメント
 

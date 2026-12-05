@@ -25,6 +25,21 @@ A web app (UI in Japanese) for browsing material mixes and their properties, bui
 - **Mix and material masters:** lists and details.
 - **Property data:** compare concrete and thermal insulation in tables and charts.
 
+## Quick start
+
+Docker is required. On a new machine, create the database first:
+
+```bash
+docker compose up -d db
+docker compose run --rm --build migrate
+docker compose run --rm --build seed
+docker compose up -d --build
+```
+
+Open <http://localhost:3600/> (API health: <http://localhost:8600/health>). The database is for development only and has no published port. After the first time, `docker compose up -d` is enough.
+
+Tests run in the dev container (`.devcontainer/`): `scripts/verify.sh` (see [docs/development.md](docs/development.md)).
+
 ## Architecture
 
 ### Local
@@ -55,21 +70,6 @@ flowchart LR
 The Next.js server reads the data from the API each time the page is opened. The API's only write is material registration, where an allowed user calls the API directly with a JWT (the UI has no form for it).
 
 The public deployment supports Google sign-in, but no user is allowed to register materials there yet.
-
-## Quick start
-
-Docker is required. On a new machine, create the database first:
-
-```bash
-docker compose up -d db
-docker compose run --rm --build migrate
-docker compose run --rm --build seed
-docker compose up -d --build
-```
-
-Open <http://localhost:3600/> (API health: <http://localhost:8600/health>). The database is for development only and has no published port. After the first time, `docker compose up -d` is enough.
-
-Tests run in the dev container (`.devcontainer/`): `scripts/verify.sh` (see [docs/development.md](docs/development.md)).
 
 ## Documentation
 

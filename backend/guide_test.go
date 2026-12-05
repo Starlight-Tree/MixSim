@@ -89,7 +89,7 @@ func TestGuideMinimalPath(t *testing.T) {
 	if turn.reply.Kind != kindGuideResult || !state.Done || state.Mode != modeSearch || state.LastResult == nil || *state.Step != stepResult {
 		t.Fatalf("結果: %+v %+v", turn.reply.Kind, state)
 	}
-	if !strings.Contains(turn.reply.Headline, "を 1.05 m³ 練ります（150 L のミキサーで 7 回）。") {
+	if !strings.Contains(turn.reply.Headline, "を 1.05 m³ 練る計画ができました。150 L のミキサーで 7 回に分けて練ります。") {
 		t.Errorf("結論: %q", turn.reply.Headline)
 	}
 	if turn.reply.Divider != "" || len(turn.trail) != 5 {
@@ -116,7 +116,7 @@ func TestGuideMinimalPath(t *testing.T) {
 	}
 	// 分野を変えるのは、別の設計（新しい会話で始める）
 	turn, state = step(t, d, state, actionNamed(t, turn, "別の配合を考える"))
-	if turn.reply.Kind != kindGuideNotice || turn.reply.Headline != "新しい設計は、新しい会話で始めます。" || !hasAction(turn, "新しい会話で始める") {
+	if turn.reply.Kind != kindGuideNotice || turn.reply.Headline != "新しい設計は、新しい会話で始めましょう。" || !hasAction(turn, "新しい会話で始める") {
 		t.Fatalf("別の設計: %+v", turn.reply)
 	}
 	turn, state = step(t, d, state, actionNamed(t, turn, "新しい会話で始める"))
@@ -157,7 +157,7 @@ func TestGuideCarriesSearchConditions(t *testing.T) {
 	}
 	// 作る量まで書いてあれば、結果まで進む
 	turn, _ = step(t, d, newChatState(), chatOp{Type: opStartGuide, MixIDs: []int{2}, Quantity: &chatQuantity{Method: quantityVolume, Volume: fp(2)}})
-	if turn.reply.Kind != kindGuideResult || !strings.HasPrefix(turn.reply.Headline, "P:C=4.5:1 を 2.10 m³ 練ります") {
+	if turn.reply.Kind != kindGuideResult || !strings.HasPrefix(turn.reply.Headline, "P:C=4.5:1 を 2.10 m³ 練る計画ができました。") {
 		t.Errorf("結果まで: %q", turn.reply.Headline)
 	}
 	// ポリウレタンフォームは準備中
@@ -254,7 +254,7 @@ func TestGuideMoreCandidates(t *testing.T) {
 	seen := len(state.ShownKeys)
 	for i := 0; i < 20 && hasAction(turn, "ほかの候補を見る"); i++ {
 		turn, state = step(t, d, state, actionNamed(t, turn, "ほかの候補を見る"))
-		if turn.reply.Headline != "ほかの候補です。" && turn.reply.Headline != "条件に合う候補は、これで全部です。条件を直すと、別の候補が出ます。" {
+		if turn.reply.Headline != "ほかの候補はこちらです。" && turn.reply.Headline != "条件に合う候補は、これで全部です。条件を直すと、別の候補が出ます。" {
 			t.Fatalf("ほかの候補: %q", turn.reply.Headline)
 		}
 		if len(state.ShownKeys) < seen {
@@ -426,7 +426,7 @@ func TestGuidePickWithoutValues(t *testing.T) {
 		t.Errorf("選び直し: %+v", turn.reply.Kind)
 	}
 	turn, _ = step(t, d, newChatState(), chatOp{Type: opStartGuide, Nominal: intPtr(99)})
-	if len(turn.reply.Notices) == 0 || turn.reply.Notices[0] != "呼び強度 99 は登録がありません。" {
+	if len(turn.reply.Notices) == 0 || turn.reply.Notices[0] != "呼び強度 99 は、まだ登録がありません。" {
 		t.Errorf("未登録: %v", turn.reply.Notices)
 	}
 }
@@ -532,7 +532,7 @@ func TestGuideReport(t *testing.T) {
 		t.Errorf("レポートの区切り: %q", turn.reply.Divider)
 	}
 	// シートの前に、会話の返事として一言が付く
-	if len(turn.reply.Notices) != 1 || !strings.Contains(turn.reply.Notices[0], "PDF を保存") {
+	if len(turn.reply.Notices) != 1 || !strings.Contains(turn.reply.Notices[0], "PDF で保存") {
 		t.Errorf("レポートの前の一言: %v", turn.reply.Notices)
 	}
 	var ids []string

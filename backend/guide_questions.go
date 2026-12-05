@@ -360,7 +360,7 @@ func (r *guideRun) askFix() chatTurn {
 
 // offerNewDesign は、完了した設計は残して、新しい会話で始めるかを聞く。
 func (r *guideRun) offerNewDesign(f guideFound) chatTurn {
-	reply := emptyReply(kindGuideNotice, "新しい設計は、新しい会話で始めます。")
+	reply := emptyReply(kindGuideNotice, "新しい設計は、新しい会話で始めましょう。")
 	reply.Detail = "今の会話は、履歴に残ります。"
 	hasChange := !f.empty() && f.otherField == ""
 	start := chatOp{Type: opNewDesign}
@@ -510,7 +510,7 @@ func candidatePremiseOf(g guideDesign) []string {
 // 先頭の案内は 1 文
 func (d *chatData) candidateHeadlineOf(list, feasible []*guidePlan, mode string) string {
 	if mode == "more" {
-		return "ほかの候補です。"
+		return "ほかの候補はこちらです。"
 	}
 	if order, ok := candidateOrders[mode]; ok {
 		return order + "に " + itoa(len(list)) + " 件を並べました。"
@@ -527,7 +527,7 @@ func (d *chatData) candidateHeadlineOf(list, feasible []*guidePlan, mode string)
 		}
 		names = strings.Join(short, "・") + "のコンクリート"
 	}
-	return names + "の候補は " + itoa(len(list)) + " 件です。"
+	return names + "の候補が " + itoa(len(list)) + " 件見つかりました。"
 }
 
 // candidateFollowUps は、候補の下のボタン（もっと断熱・安く・強く・ほかの候補・条件を直す）。

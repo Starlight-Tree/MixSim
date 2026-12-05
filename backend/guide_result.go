@@ -73,6 +73,14 @@ func (r *guideRun) showResult(plan *guidePlan) chatTurn {
 	return r.turn(reply, stepResult)
 }
 
+// mixerSentenceOf は、結果の見出しの 2 文目（ミキサーで何回練るか）。1 回で足りるときは「分けて」と言わない。
+func mixerSentenceOf(mixerL float64, batches int) string {
+	if batches <= 1 {
+		return numberText(mixerL) + " L のミキサー 1 回で練れます。"
+	}
+	return numberText(mixerL) + " L のミキサーで " + itoa(batches) + " 回に分けて練ります。"
+}
+
 // failedSentenceOf は、目標に届かないときの文（届けば空）。
 func failedSentenceOf(subject string, p *guidePlan, t guideTargets) string {
 	failed := failedTargets(p, t)
@@ -132,7 +140,7 @@ func (r *guideRun) proposal(plan *guidePlan, g guideDesign, total float64, order
 	if g.WantsCost {
 		detail += "使う分の材料費は約 " + yenText(order.usedYen) + " 円です。"
 	}
-	reply := emptyReply(kindGuideResult, plan.label+" を "+volumeText(total)+" 練ります（"+numberText(g.MixerL)+" L のミキサーで "+itoa(batches)+" 回）。")
+	reply := emptyReply(kindGuideResult, plan.label+" を "+volumeText(total)+" 練る計画ができました。"+mixerSentenceOf(g.MixerL, batches))
 	reply.Detail = detail
 	reply.Premise = resultPremiseOf(g)
 
@@ -652,7 +660,7 @@ func (r *guideRun) showReport() chatTurn {
 	}
 	reply.Actions = r.resultFollowUps()
 	// OK のあと、シートの前に出す一言（会話の返事として）
-	r.notice("シミュレーションレポートを作りました。紙の右上の「↓」で、A4 1 枚の PDF を保存できます。")
+	r.notice("選んだ内容を A4 1 枚のレポートにまとめました。紙の右上の「↓」を押すと、PDF で保存できます。")
 	reply.Divider = "シミュレーションが完了しました。ガイドモードを終了します。"
 	return r.turn(reply, stepResult)
 }

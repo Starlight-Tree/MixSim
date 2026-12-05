@@ -24,7 +24,7 @@ describe("レポート", () => {
     // シートの前に、会話の返事として一言が出る（シートとは別の吹き出し）
     const lead = lastBot().previousElementSibling!;
     expect(lead.classList.contains("chat-msg--bot")).toBe(true);
-    expect(textOf(lead)).toContain("シミュレーションレポートを作りました。紙の右上の「↓」で、A4 1 枚の PDF を保存できます。");
+    expect(textOf(lead)).toContain("選んだ内容を A4 1 枚のレポートにまとめました。紙の右上の「↓」を押すと、PDF で保存できます。");
     expect(lead.querySelector(".report-sheet")).toBeNull();
     // レポートのあとに、ガイドモードの終わりの区切り
     expect(dividers().pop()).toBe("シミュレーションが完了しました。ガイドモードを終了します。");

@@ -409,7 +409,7 @@ func (r *guideRun) applyFound(f guideFound) chatTurn {
 		r.notice("ガイドモードは、" + guideConditionText + "の値で比べます。")
 	}
 	if missing != "" {
-		r.notice(missing + " は登録がありません。")
+		r.notice(missing + " は、まだ登録がありません。")
 	} else if pick != nil {
 		r.design.Pick = pick
 	}

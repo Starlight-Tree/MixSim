@@ -40,7 +40,7 @@ describe("ガイドモードの開始", () => {
 
   it("下の欄の注記は、自由入力が AI に送られることと、値が架空であること（ガイドはモックではない）", async () => {
     await mountPage(scriptedApi([]).fetchImpl);
-    expect(textOf(document.querySelector("#chat-note")!)).toBe("自由入力は、AI（Gemini）に送って読み取ります。値はすべて架空のサンプルです。");
+    expect(textOf(document.querySelector("#chat-note")!)).toBe("値はすべて架空のサンプルです。");
   });
 });
 

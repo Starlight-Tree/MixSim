@@ -47,7 +47,7 @@ describe("ガイドモードの会話の履歴", () => {
     expect(followUps()).toEqual(before.follow);
     expect(dividers()).toEqual(before.dividers);
     expect(log().querySelector(".candidate.is-chosen")?.getAttribute("data-plan")).toBe("m4");
-    expect(log().querySelectorAll(".report--mix svg")).toHaveLength(2);
+    expect(log().querySelectorAll(".report--mix table.weigh-table")).toHaveLength(1);
     expect(document.querySelector<HTMLElement>("#guide-toggle")?.hidden).toBe(true);
     expect(document.querySelector<HTMLTextAreaElement>("#chat-input")?.placeholder).toBe("続けて質問する…");
     expect(document.querySelector('[data-view="simulate"]')?.classList.contains("is-restoring")).toBe(false);

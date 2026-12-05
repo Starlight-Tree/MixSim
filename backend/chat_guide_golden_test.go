@@ -541,19 +541,10 @@ func blockTokens(b chatBlock, out []string) []string {
 		return append(out, "P:"+b.Text)
 	case "note":
 		return append(out, "N:"+b.Text)
-	case "section", "details":
+	case "section":
 		out = append(out, "H:"+b.Title)
 		for _, child := range b.Children {
 			out = blockTokens(child, out)
-		}
-		return out
-	case "position":
-		if len(b.Position.Axes) > 1 {
-			labels := ""
-			for _, axis := range b.Position.Axes {
-				labels += axis.Label
-			}
-			out = append(out, "A:横軸"+labels)
 		}
 		return out
 	}

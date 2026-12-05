@@ -52,26 +52,12 @@ describe("通しの道（分野 → 断熱性 → 強度 → 候補の表 → �
     // 候補の表: 選んだ行に印（is-chosen）。選択肢と、回答のあとのボタンは畳まれる
     const rows = [...document.querySelectorAll<HTMLElement>("#chat-log .candidate")];
     expect(rows.filter((row) => row.classList.contains("is-chosen")).map((row) => row.dataset.plan)).toEqual(["m4"]);
-    // 結果: 使う材料と量・物性（目標つきの表）・詳しく見る（金額・1 m³ の配合・強度の図・位置）
+    // 結果: 使う材料と量・物性（目標つきの表）だけ。金額・1 m³ の配合・強度の図は、OK のあとのレポートに出る
     const report = lastBot().querySelector(".report--mix")!;
-    expect(titles(report)).toEqual(["使う材料と量", "物性（水中養生・4週）", "金額（9.9 L）", "この配合（1 m³）", "強度の伸び方（水中）", "同じ種類の中の位置（断熱コンクリート・水中・材齢 28 日）"]);
+    expect(titles(report)).toEqual(["使う材料と量", "物性（水中養生・4週）"]);
     expect(textOf(report.querySelector("table.weigh-table")!)).toContain("500 L 袋 × 1");
-    expect(report.querySelectorAll("dl.report-facts dt")).toHaveLength(3);
-    expect(report.querySelectorAll("table.plan-table--narrow tbody tr")).toHaveLength(4);
-    // 強度の図: 曲線・幅・目標の線・実測の点、位置の図: 横軸の切り替え 3 つ・同じ種類の配合の点
-    const strength = report.querySelector("svg")!;
-    expect(strength.querySelectorAll("polyline.report-line, polygon.report-band, line.report-goal")).toHaveLength(3);
-    expect(strength.querySelectorAll("circle.report-dot")).toHaveLength(2);
-    expect(report.querySelectorAll("button.report-axis")).toHaveLength(3);
-    expect([...report.querySelectorAll("button.report-axis")].map(textOf)).toEqual(["熱伝導率", "材料費", "絶乾比重"]);
-    const position = [...report.querySelectorAll("svg")].pop()!;
-    const points = scenario("highInsulation").at(-1)!.response.reply.blocks![2]!.children!.find((block) => block.id === "position")!.children!.find((block) => block.type === "position")!.position!.points;
-    expect(position.querySelectorAll("circle.report-dot")).toHaveLength(points.length);
-    expect(position.querySelectorAll("circle.report-dot.is-selected")).toHaveLength(1);
-    expect(position.querySelectorAll("polyline.report-front")).toHaveLength(1);
-    // 横軸を切り替えると、図と凡例が描き直される
-    click(report.querySelectorAll<HTMLElement>("button.report-axis")[1]!);
-    expect(report.querySelector<HTMLElement>("button.report-axis[aria-pressed='true']")?.textContent).toBe("材料費");
+    expect(report.querySelector("details")).toBeNull();
+    expect(report.querySelector("svg")).toBeNull();
     // 完了: ガイドのアイコンは隠れ、入力欄は結果への質問用になり、区切りが出る
     expect(document.querySelector<HTMLElement>("#guide-toggle")?.hidden).toBe(true);
     expect(document.querySelector<HTMLTextAreaElement>("#chat-input")?.placeholder).toBe("続けて質問する…");

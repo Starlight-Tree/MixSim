@@ -87,9 +87,9 @@ function expectShown(step: Step) {
       expect(textOf(document.querySelector("#chat-panel-slot .chat-panel__head")!)).toContain(reply.question);
       expect(panelOptions()).toEqual(labelsOf(response, "choice"));
     }
-    const more = reply.blocks![2]!.children!;
-    expect(titles(report.querySelector("details.report-more")!)).toEqual(more.map((block) => block.title));
-    expect(report.querySelectorAll("details.report-more svg")).toHaveLength(2);
+    // 続く節（直したあとの変わる点・2 配合の間の根拠）は、畳まずに並ぶ
+    expect(titles(report)).toEqual(reply.blocks!.map((block) => block.title));
+    expect(report.querySelector("details.report-more")).toBeNull();
     expect(followUps()).toEqual(labelsOf(response, "follow"));
   } else if (kind === "guide_notice") {
     if (reply.headline) expect(text).toContain(reply.headline);

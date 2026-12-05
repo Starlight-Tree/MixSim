@@ -21,6 +21,11 @@ describe("レポート", () => {
     expect(api.mismatches).toEqual([]);
     expect(api.used()).toBe(steps.length);
     const sheet = lastBot().querySelector<HTMLElement>(".report-sheet")!;
+    // シートの前に、会話の返事として一言が出る（シートとは別の吹き出し）
+    const lead = lastBot().previousElementSibling!;
+    expect(lead.classList.contains("chat-msg--bot")).toBe(true);
+    expect(textOf(lead)).toContain("シミュレーションレポートを作りました。「印刷／PDF で保存」で、A4 1 枚にできます。");
+    expect(lead.querySelector(".report-sheet")).toBeNull();
     expect(textOf(sheet.querySelector(".report-sheet__title")!)).toBe("シミュレーションレポート");
     expect(textOf(sheet.querySelector(".report-sheet__sub")!)).toMatch(/作成日 \d{4}年\d{1,2}月\d{1,2}日/);
     // 金額の列と合計、物性と目標の表、強度の図、質量の内訳（ドーナツ図と凡例）
@@ -28,6 +33,10 @@ describe("レポート", () => {
     expect(textOf(sheet.querySelector("table.weigh-table tbody tr:last-child")!)).toContain("合計");
     expect(sheet.querySelector("table[aria-label='物性と目標']")).not.toBeNull();
     expect(sheet.querySelectorAll("svg").length).toBeGreaterThanOrEqual(2);
+    // 強度の図: 曲線・幅・実測の点
+    const curve = sheet.querySelector("polyline.report-line")!.closest("svg")!;
+    expect(curve.querySelectorAll("polygon.report-band")).toHaveLength(1);
+    expect(curve.querySelectorAll("circle.report-dot").length).toBeGreaterThanOrEqual(2);
     const legend = [...sheet.querySelectorAll(".donut-legend li")].map(textOf);
     expect(legend.length).toBeGreaterThanOrEqual(3);
     expect(legend.every((item) => /%$/.test(item))).toBe(true);

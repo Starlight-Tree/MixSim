@@ -6,10 +6,7 @@
 
 import { createElement, find } from "./dom.ts";
 import { createSvg, statusLine } from "./script.ts";
-import {
-  createNote, createPositionPlot, createReportSection, createReportTable, createStrengthChart, createSummary, isReportKey,
-} from "./report.ts";
-import type { PositionData, ReportKey } from "./report.ts";
+import { createNote, createReportSection, createReportTable, createStrengthChart, createSummary } from "./report.ts";
 import { chooseAction } from "./chat-api.ts";
 import { numericOpOf } from "./guide-input.ts";
 import { alignClassOf, listOf } from "./turn-util.ts";
@@ -18,7 +15,7 @@ import {
   createPanelOption, designDone, enterGuideMode, revealChat, revealChatEnd, setChatPending, showFieldEntry, showPanel,
 } from "./simulate.ts";
 import type { ChatPart } from "./simulate.ts";
-import type { TurnAction, TurnBlock, TurnCell, TurnPosition, TurnResponse, TurnStep, TurnTrail } from "./chat-types.ts";
+import type { TurnAction, TurnBlock, TurnResponse, TurnStep, TurnTrail } from "./chat-types.ts";
 import type { Cell } from "./types.ts";
 
 // 直前のガイドの回答（質問に答えたあとや、失敗のあとに、選択肢を出し直すのに使う）と、いま選べるボタン
@@ -89,22 +86,6 @@ function paragraphOf(block: TurnBlock) {
   return row;
 }
 
-function detailsOf(block: TurnBlock) {
-  const children = blocksOf(block.children);
-  // 「詳しく見る」は、中を 1 つの部品に包む。表の「値を表で見る」は、そのまま並べる
-  const more = block.id === "more";
-  const details = createElement("details", more ? "report-more" : "table-view");
-  details.append(createElement("summary", "", block.title ?? ""));
-  if (more) {
-    const body = createElement("div", "report");
-    body.append(...children);
-    details.append(body);
-  } else {
-    details.append(...children);
-  }
-  return details;
-}
-
 function strengthOf(block: TurnBlock) {
   const curve = block.strength;
   if (!curve) return null;
@@ -115,32 +96,6 @@ function strengthOf(block: TurnBlock) {
     band: curve.band,
     limit: curve.limit,
   });
-}
-
-function positionDataOf(position: TurnPosition): PositionData {
-  return {
-    points: position.points.map(({ name, label, chosen, values }) => ({
-      name,
-      label,
-      chosen,
-      values: Object.fromEntries(
-        Object.entries(values)
-          .filter(([key]) => isReportKey(key))
-          .map(([key, cell]: [string, TurnCell]) => [key, { v: cell.v ?? null, t: cell.t }]),
-      ) as Partial<Record<ReportKey, { v: number | null; t: string }>>,
-    })),
-    axes: position.axes.flatMap(({ key, heading, unit, front, goal_x, has_area }) =>
-      isReportKey(key) ? [{ key, heading, unit, front, goalX: goal_x, hasArea: has_area }] : [],
-    ),
-    goalStrength: position.goal_strength,
-    hasOthers: position.has_others,
-    hasFront: position.has_front,
-  };
-}
-
-function positionOf(block: TurnBlock) {
-  const data = block.position ? positionDataOf(block.position) : null;
-  return data?.axes.length ? createPositionPlot(data) : null;
 }
 
 // 知らない部品は出さない（API が足した部品で画面が止まらないように）
@@ -158,12 +113,8 @@ function guideBlockOf(block: TurnBlock): Node | null {
       return createNote(block.text ?? "");
     case "section":
       return createReportSection(block.title ?? "", ...blocksOf(block.children));
-    case "details":
-      return detailsOf(block);
     case "strength_curve":
       return strengthOf(block);
-    case "position":
-      return positionOf(block);
     default:
       return null;
   }
@@ -447,7 +398,8 @@ function showReport(data: TurnResponse) {
   );
   const message = addChatMessage("bot", sheet);
   showChoices(data, message);
-  revealChat(message, "start");
+  // 前に出した一言（notices）から見せる
+  revealChat((listOf(reply.notices).length ? message.previousElementSibling : null) ?? message, "start");
   statusLine.textContent = "レポートを表示しました。";
 }
 

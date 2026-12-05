@@ -54,16 +54,6 @@ var (
 	guideMixerChoices = []float64{60, 150, 300}
 )
 
-// 散布図の横軸（種類の id → 項目）。ここにない種類は cost だけ
-var guideAxesByType = map[int][]string{guideTypeID: {metricConductivity, metricCost, metricGravity}}
-
-func guideAxesOf(typeID int) []string {
-	if axes, ok := guideAxesByType[typeID]; ok {
-		return axes
-	}
-	return []string{metricCost}
-}
-
 // 聞いている項目（state.step）
 const (
 	stepField      = "field"

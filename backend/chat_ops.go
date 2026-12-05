@@ -135,8 +135,8 @@ type chatItem struct {
 }
 
 // chatBlock は、回答の部品。type は table・facts（項目と値の並び）・notes（名前ごとの説明）。
-// ガイドは、summary（結論の文。title が太字、text が続き）・paragraph・note（text）・details（title の見出しで畳む。children）・
-// section（title の見出しの下に children）・strength_curve・position（グラフの値。描画は画面）も使う。
+// ガイドは、summary（結論の文。title が太字、text が続き）・paragraph・note（text）・
+// section（title の見出しの下に children）・strength_curve（グラフの値。描画は画面）も使う。
 type chatBlock struct {
 	Type     string             `json:"type"`
 	ID       string             `json:"id"`
@@ -149,7 +149,6 @@ type chatBlock struct {
 	Children []chatBlock        `json:"children,omitempty"`
 	Verdict  *chatVerdict       `json:"verdict,omitempty"`
 	Strength *chatStrengthCurve `json:"strength,omitempty"`
-	Position *chatPosition      `json:"position,omitempty"`
 }
 
 type chatRef struct {

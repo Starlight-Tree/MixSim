@@ -1,7 +1,7 @@
 package main
 
-// ガイドの結果（練る量・使う材料と量・金額・1 m³ の配合・強度の曲線・ほかの配合との比較）と、実際に行った処理。
-// 画面の JS（propose.ts の createProposal・calcStepOf ほか、report.ts の createStrengthSection・createPositionSection）の値と文を作る。
+// ガイドの結果（練る量・使う材料と量・物性。直したあとの変わる点、2 配合の間の根拠）と、A4 のレポート（金額・1 m³ の配合・強度の曲線）と、実際に行った処理。
+// 画面の JS（propose.ts の createProposal・calcStepOf ほか、report.ts の createStrengthSection）の値と文を作る。
 // 数値のマスは、丸める前の値（v）と表示の文字（t）の両方を返す。グラフは値だけを返し、描画は画面。
 
 import (
@@ -38,33 +38,6 @@ type chatStrengthDay struct {
 	Curve float64 `json:"curve"`
 	Lower float64 `json:"lower"`
 	Upper float64 `json:"upper"`
-}
-
-// chatPosition は、同じ種類の中の位置（強度と、横軸の項目の散布図）の値。
-type chatPosition struct {
-	Axes         []chatPositionAxis  `json:"axes"`
-	Points       []chatPositionPoint `json:"points"`
-	GoalStrength *float64            `json:"goal_strength"` // 目標の強度（以上）
-	HasOthers    bool                `json:"has_others"`    // 選んだ配合のほかに点がある
-	HasFront     bool                `json:"has_front"`     // 点が 2 つ以上ある（より良い配合がない線を引く）
-}
-
-type chatPositionAxis struct {
-	Key     string   `json:"key"`
-	Label   string   `json:"label"`
-	Heading string   `json:"heading"`
-	Unit    string   `json:"unit"`
-	Front   []string `json:"front"`    // より良い配合がない点の名前（横の値の順）
-	GoalX   *float64 `json:"goal_x"`   // 横軸の項目の目標
-	HasArea bool     `json:"has_area"` // 目標の範囲を示す
-}
-
-type chatPositionPoint struct {
-	Name   string              `json:"name"`             // 配合の名前（吹き出し）
-	Label  string              `json:"label"`            // 点の名前（かっこの中だけ）
-	MixID  int                 `json:"mix_id,omitempty"` // 提案の配合（2 配合の間）はない
-	Chosen bool                `json:"chosen"`
-	Values map[string]chatCell `json:"values"` // strength・conductivity・gravity・cost
 }
 
 var metricNames = map[string]string{metricStrength: "圧縮強度", metricConductivity: "熱伝導率", metricGravity: "絶乾比重", metricAirDry: "気乾比重", metricCost: "材料費"}
@@ -169,7 +142,15 @@ func (r *guideRun) proposal(plan *guidePlan, g guideDesign, total float64, order
 	reply.Blocks = []chatBlock{
 		r.weighSection(plan, g, total, order, batches, false),
 		r.propertyBlock(plan, t),
-		{Type: "details", ID: "more", Title: "詳しく見る（金額・1 m³ の配合・強度の図・ほかの配合との比較）", Children: r.moreSections(plan, g, total, order, previous, previousDesign)},
+	}
+	// 金額・1 m³ の配合・強度の図は、レポートに出す。結果には、直したときの変わる点と、2 配合の間の根拠だけを足す
+	if previous != nil {
+		reply.Blocks = append(reply.Blocks, r.changeSection(previous, previousDesign, plan, g, total))
+	}
+	if plan.interpolated {
+		if basis, ok := r.basisSection(plan); ok {
+			reply.Blocks = append(reply.Blocks, basis)
+		}
 	}
 	return reply
 }
@@ -326,53 +307,6 @@ func (r *guideRun) propertyBlock(plan *guidePlan, t guideTargets) chatBlock {
 	}, rows))
 }
 
-func (r *guideRun) moreSections(plan *guidePlan, g guideDesign, total float64, order guideOrder, previous *guidePlan, previousDesign guideDesign) []chatBlock {
-	var sections []chatBlock
-	if previous != nil {
-		sections = append(sections, r.changeSection(previous, previousDesign, plan, g, total))
-	}
-	sections = append(sections, r.costSection(plan, total, order), r.recipeSection(plan), r.strengthSection(plan, g.targets()))
-	if plan.interpolated {
-		if basis, ok := r.basisSection(plan); ok {
-			sections = append(sections, basis)
-		}
-	}
-	return append(sections, r.positionSection(plan, g.targets()))
-}
-
-func (r *guideRun) costSection(plan *guidePlan, total float64, order guideOrder) chatBlock {
-	d := r.d
-	var unpriced, leftovers []string
-	var rows [][]chatCell
-	for _, row := range order.rows {
-		label := d.materialLabel(row.material)
-		pack, yen := textCell("—"), textCell("—")
-		if row.purchase == nil {
-			unpriced = append(unpriced, label)
-		} else {
-			pack, yen = textCell(packAmountText(row.purchase)), numberCell(row.purchase.yen, yenText(row.purchase.yen))
-			// 半分も使わない材料は、注記する
-			if row.purchase.usedYen < row.purchase.yen/2 {
-				leftovers = append(leftovers, label+"の"+row.purchase.pack.PackageType+"（"+yenText(float64(row.purchase.pack.PriceYen))+" 円）は、今回使うのが "+
-					d.amountText(row.material, row.kg, plan.unitMix)+" です。")
-			}
-		}
-		rows = append(rows, []chatCell{textCell(label), pack, yen})
-	}
-	rows = append(rows, []chatCell{textCell("合計"), textCell(""), numberCell(order.yen, yenText(order.yen))})
-	note := "金額は税抜で、この量を買うのがいちばん安い荷姿を選んでいます。"
-	if len(unpriced) > 0 {
-		note += strings.Join(unpriced, "、") + "は単価がないので、含みません。"
-	}
-	return section("cost", "金額（"+volumeText(total)+"）",
-		table("cost", "買う荷姿と金額", []chatColumn{
-			{Key: "material", Label: "材料", Align: "name"}, {Key: "package", Label: "買う荷姿 × 数"}, {Key: "yen", Label: "買う金額 (円)", Align: "num"},
-		}, rows),
-		chatBlock{Type: "note", ID: "cost_note", Text: note},
-		chatBlock{Type: "note", ID: "cost_used", Text: strings.Join(leftovers, "") + "「使う分の費用」の " + yenText(order.usedYen) + " 円は、荷姿のうち使う分だけを数えた金額です。"},
-	)
-}
-
 func (r *guideRun) recipeSection(plan *guidePlan) chatBlock {
 	blocks := r.d.recipeBlocks(plan.asChatPlan())
 	blocks[0].Title = ""
@@ -409,24 +343,10 @@ func (r *guideRun) strengthSection(plan *guidePlan, t guideTargets) chatBlock {
 		a := float64(age)
 		curve.Curve = append(curve.Curve, chatStrengthDay{Age: age, Curve: predict(a), Lower: lower(a), Upper: upper(a)})
 	}
-	var rows [][]chatCell
-	for _, age := range []int{1, 3, 7, 14, 28} {
-		a := float64(age)
-		value := "—"
-		for _, k := range known {
-			if k.age == age {
-				value = format(k.value)
-			}
-		}
-		rows = append(rows, []chatCell{textCell(itoa(age)), textCell(value), numberCell(predict(a), format(predict(a))), textCell(format(lower(a)) + "〜" + format(upper(a)))})
-	}
 	band := "±" + itoa(int(jsRound(guideStrengthBand*100))) + "%"
 	return section("strength", title,
 		chatBlock{Type: "strength_curve", ID: "strength_curve", Label: d.strengthChartLabel(plan), Strength: curve},
 		chatBlock{Type: "note", ID: "strength_note", Text: "曲線は " + itoa(len(known)) + " 点を通るように引いた線で、予測モデルではありません。幅の " + band + " は固定です。"},
-		chatBlock{Type: "details", ID: "strength_table", Title: "値を表で見る", Children: []chatBlock{table("strength_table", "材齢ごとの圧縮強度", []chatColumn{
-			{Key: "age", Label: "材齢（日）"}, {Key: "value", Label: "値 (N/mm²)", Align: "num"}, {Key: "curve", Label: "曲線", Align: "num"}, {Key: "band", Label: "幅", Align: "num"},
-		}, rows)}},
 	)
 }
 
@@ -463,82 +383,6 @@ func (r *guideRun) basisSection(plan *guidePlan) (chatBlock, bool) {
 			{Key: metricStrength, Label: "圧縮強度 (N/mm²)", Align: "num"},
 		}, rows),
 	), true
-}
-
-func (r *guideRun) positionSection(plan *guidePlan, t guideTargets) chatBlock {
-	d := r.d
-	c := r.cond()
-	var points []*guidePoint
-	for i := range d.mixes {
-		if d.mixes[i].MixTypeID == plan.mixTypeID {
-			if p := d.guidePointOf(&d.mixes[i], c); p != nil {
-				points = append(points, p)
-			}
-		}
-	}
-	var proposed *guidePoint
-	if plan.interpolated {
-		proposed = plan.point()
-		points = append(points, proposed)
-	}
-	pos := &chatPosition{GoalStrength: t.strength, HasFront: len(points) > 1}
-	for _, p := range points {
-		chosen := p == proposed || (proposed == nil && p.mixID == plan.mix.ID)
-		if !chosen {
-			pos.HasOthers = true
-		}
-		cost := chatCell{T: "—"}
-		if p.cost != nil {
-			cost = numberCell(*p.cost, metricText(metricCost, p.cost))
-		}
-		pos.Points = append(pos.Points, chatPositionPoint{
-			Name: p.name, Label: p.label, MixID: p.mixID, Chosen: chosen,
-			Values: map[string]chatCell{
-				metricStrength: metricCell(metricStrength, p.strength), metricConductivity: metricCell(metricConductivity, p.conductivity),
-				metricGravity: metricCell(metricGravity, p.gravity), metricCost: cost,
-			},
-		})
-	}
-	for _, key := range guideAxesOf(plan.mixTypeID) {
-		var shown []*guidePoint
-		for _, p := range points {
-			if pointValue(p, key) != nil && p.strength != nil {
-				shown = append(shown, p)
-			}
-		}
-		axis := chatPositionAxis{Key: key, Label: metricNames[key], Heading: d.metricHeading(key), Unit: metricUnit(key), Front: []string{}}
-		for _, p := range paretoFront(shown, key) {
-			axis.Front = append(axis.Front, p.label)
-		}
-		if key == metricConductivity {
-			axis.GoalX = t.conductivity
-		}
-		axis.HasArea = t.strength != nil || axis.GoalX != nil
-		pos.Axes = append(pos.Axes, axis)
-	}
-
-	columns := []chatColumn{{Key: "mix", Label: "配合", Align: "name"}}
-	keys := []string{metricStrength, metricConductivity, metricCost, metricGravity}
-	for _, key := range keys {
-		columns = append(columns, chatColumn{Key: key, Label: d.metricHeading(key), Align: "num"})
-	}
-	rows := make([][]chatCell, len(points))
-	for i, p := range points {
-		row := []chatCell{textCell(p.label)}
-		for _, key := range keys {
-			row = append(row, textCell(metricText(key, pointValue(p, key))))
-		}
-		rows[i] = row
-	}
-	note := "同じ種類の配合が 1 件だけなので、比べる相手はありません。"
-	if len(points) > 1 {
-		note = "線は、横の値がもっと低く、強度ももっと高い配合がほかにない点を結びます（パレート）。"
-	}
-	return section("position", "同じ種類の中の位置（"+d.typeName(plan.mixTypeID)+"・"+d.conditionLabel(c)+"）",
-		chatBlock{Type: "position", ID: "position", Position: pos},
-		chatBlock{Type: "note", ID: "position_note", Text: note},
-		chatBlock{Type: "details", ID: "position_table", Title: "値を表で見る", Children: []chatBlock{table("position_table", "同じ種類の配合の値", columns, rows)}},
-	)
 }
 
 /* ---------- 前の結果との差 ---------- */
@@ -787,8 +631,6 @@ func (r *guideRun) showReport() chatTurn {
 	}
 	order := guideOrderOf(plan, total)
 	t := g.targets()
-	strength := r.strengthSection(plan, t)
-	strength.Children = slices.DeleteFunc(slices.Clone(strength.Children), func(b chatBlock) bool { return b.Type == "details" })
 
 	reply := emptyReply(kindGuideReport, "シミュレーションレポート")
 	reply.Detail = plan.label + " を " + volumeText(total) + " 練る"
@@ -799,10 +641,12 @@ func (r *guideRun) showReport() chatTurn {
 		r.recipeSection(plan),
 		r.compositionBlock(plan),
 		r.propertyBlock(plan, t),
-		strength,
+		r.strengthSection(plan, t),
 		{Type: "note", ID: "report_note", Text: "このレポートの値はすべて架空です（実測値・規格値・製品値ではありません）。"},
 	}
 	reply.Actions = r.resultFollowUps()
+	// OK のあと、シートの前に出す一言（会話の返事として）
+	r.notice("シミュレーションレポートを作りました。「印刷／PDF で保存」で、A4 1 枚にできます。")
 	return r.turn(reply, stepResult)
 }
 

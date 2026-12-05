@@ -527,6 +527,10 @@ func TestGuideReport(t *testing.T) {
 	if turn.reply.Kind != kindGuideReport || turn.reply.Headline != "シミュレーションレポート" || !state.Done || *state.Step != stepResult {
 		t.Fatalf("レポート: %s %+v", turn.reply.Kind, state)
 	}
+	// シートの前に、会話の返事として一言が付く
+	if len(turn.reply.Notices) != 1 || !strings.Contains(turn.reply.Notices[0], "印刷／PDF で保存") {
+		t.Errorf("レポートの前の一言: %v", turn.reply.Notices)
+	}
 	var ids []string
 	for _, b := range turn.reply.Blocks {
 		ids = append(ids, b.ID)
@@ -545,9 +549,6 @@ func TestGuideReport(t *testing.T) {
 	}
 	if math.Abs(share-100) > 1e-9 {
 		t.Errorf("質量の内訳の割合の合計: %v", share)
-	}
-	if hasSection(turn.reply.Blocks, "strength_table") {
-		t.Error("レポートに「値を表で見る」は要りません")
 	}
 	if len(turn.reply.Premise) == 0 || !strings.Contains(turn.reply.Blocks[6].Text, "架空") {
 		t.Errorf("前提条件と注記: %v %q", turn.reply.Premise, turn.reply.Blocks[6].Text)

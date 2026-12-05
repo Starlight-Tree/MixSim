@@ -15,14 +15,6 @@ type TurnStrengthCurve = {
   band: number;
   limit: number | null;
 };
-type TurnPosition = {
-  axes: { key: string; label?: string; heading: string; unit: string; front: string[]; goal_x: number | null; has_area: boolean }[];
-  points: { name: string; label: string; mix_id?: number; chosen: boolean; values: Record<string, TurnCell> }[];
-  goal_strength: number | null;
-  has_others: boolean;
-  has_front: boolean;
-};
-
 type TurnBlock = {
   type: string;
   id?: string;
@@ -35,7 +27,6 @@ type TurnBlock = {
   children?: TurnBlock[] | null;
   verdict?: { ok: boolean; text: string } | null;
   strength?: TurnStrengthCurve | null;
-  position?: TurnPosition | null;
 };
 
 // group は choice（選択肢）・follow（回答のあとのボタン）。search の回答は空
@@ -70,6 +61,6 @@ type TurnResponse = {
 };
 
 export type {
-  TurnOp, TurnInput, TurnColumn, TurnCell, TurnItem, TurnStrengthCurve, TurnPosition, TurnBlock, TurnAction, TurnReply,
+  TurnOp, TurnInput, TurnColumn, TurnCell, TurnItem, TurnStrengthCurve, TurnBlock, TurnAction, TurnReply,
   TurnStep, TurnTrail, TurnResponse,
 };

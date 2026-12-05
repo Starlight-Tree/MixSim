@@ -6,7 +6,7 @@
 # ・使えるツールは、秘密の一覧（list-secrets。値は伏せ字）だけ（2026-11-08 に絞った）。
 #   秘密の値を MCP 経由で入れると、値がエージェントの会話を通る。値の登録は、ホストで本人が CLI で行う（README の「守ること」）。
 # ・MCP にはプロジェクトを絞る設定が無い。届く範囲は、この ID（mixsim-devcontainer）が入っているプロジェクトで決まる。
-#   mixsim-local だけに Viewer で入れる。本番の接続文字列がある mixsim-db には入れない。
+#   mixsim-local だけに Viewer で入れる。ほかのプロジェクトには入れない（本番の接続文字列は Secret Manager にある）。
 # ・標準出力は MCP の通信に使われる。診断は標準エラーに出す。
 
 set -euo pipefail

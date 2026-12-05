@@ -118,7 +118,7 @@ API を変えていなければ、`git status frontend/src/legacy/fixtures` に�
 |---|---|---|
 | 画面（Next.js） | Cloudflare Workers の `mixsim` | 手元の端末から配備する（[手順](#cloudflare-workers-向けのビルドと配備)） |
 | API（Go） | Cloud Run の `mixsim-api`（`asia-northeast1`） | 手元で `backend/` の Docker イメージ（linux/amd64）を作り、Artifact Registry に送って配備する |
-| DB | Prisma Postgres | 表の作成とサンプルデータは、GitHub Actions で流す（[本番の DB](#本番の-db)） |
+| DB | AlloyDB Express | 表の作成とサンプルデータは、GitHub Actions で流す（[本番の DB](#本番の-db)） |
 
 - API の接続文字列（プール接続）は Git に入れず、Secret Manager から Cloud Run に渡します。
 - ログインはできますが、API の `MATERIAL_REGISTER_EMAILS` を設定していないので、材料はだれも登録できません。
@@ -153,37 +153,9 @@ npx wrangler deploy --config wrangler.jsonc --dry-run --outdir /tmp/mixsim-dry  
 
 ## 本番の DB
 
-本番の DB は、切り替えが終わるまで 2 つあります。**今の本番は旧構成（Prisma Postgres）**で、新しい構成（AlloyDB Express）は、切り替えまで本番に繋がっていません。どちらも、手元からは流さず、GitHub Actions を手動で実行します。流れるのは `main` にコミット済みのコードです。
+本番の DB は AlloyDB Express です。手元からは流さず、GitHub Actions（`db.yml`）を手動で実行します。流れるのは `main` にコミット済みのコードです。旧構成（Prisma Postgres）と、その workflow（`db-prisma.yml`）・道具（`scripts/db-production.sh`）は、切り替えのあとの 2026-12-06 に削除しました。
 
-| | 旧構成（切り替えまで） | 新しい構成 |
-|---|---|---|
-| DB | Prisma Postgres | AlloyDB Express（クラスター `mixsim-express`・インスタンス `mixsim-express-primary`。PostgreSQL 18） |
-| workflow | `db-prisma.yml`（Database (Prisma)） | `db.yml`（Database） |
-| 道具 | `scripts/db-production.sh` | `scripts/db-alloydb.sh` |
-| 認証 | GitHub OIDC で Infisical に入り、`DIRECT_URL` を取る | GitHub OIDC で GCP の Workload Identity Federation に入り（サービスアカウント `mixsim-db-actions`）、パスワードを Secret Manager から読む |
-| 接続 | 直接接続の `db.prisma.io:5432`（TLS で証明書を確かめる） | AlloyDB Auth Proxy を、ランナーの 127.0.0.1 で起動して繋ぐ |
-
-### 旧構成（Prisma Postgres。切り替えまで）
-
-公開の準備で `migrate` と `seed` を実行し、表と架空のサンプルデータは入っています（データがあると、`seed` は何も入れずに失敗します）。
-
-| action | すること | DB の書き換え |
-|---|---|---|
-| `status` | 適用済みと未適用のマイグレーションの一覧 | しない |
-| `migrate` | 未適用のマイグレーションを順に適用 | する |
-| `seed` | 架空のサンプルデータを、空の DB に入れる | する |
-
-```bash
-gh workflow run db-prisma.yml --ref main -f action=status
-```
-
-- GitHub の environment `production-db` は `main` だけに限り、承認者を設定します（新しい構成の `db.yml` と同じ environment です）。承認するまで、ジョブは始まりません。
-- 接続文字列（直接接続）は GitHub に置かず、Infisical のプロジェクト `mixsim-db`（環境 `prod`）の `DIRECT_URL` から、OIDC で実行のたびに取ります。このプロジェクトには、ほかの値を置きません。
-- 直接接続の `db.prisma.io:5432` でなければ、`scripts/db-production.sh` が接続せずに止まります。
-- 公開リポジトリなので、実行のログはだれでも読めます。
-- 表の変更は、手元の開発用の DB とテストで確かめてから `main` に入れます。
-
-### 新しい構成（AlloyDB Express）
+### AlloyDB Express
 
 DB は `mixsim`、ユーザーは 3 つです。web（Next.js）と API v2 の Cloud Run は、どちらも AlloyDB Auth Proxy をサイドカー（同じサービスの 2 つ目のコンテナ）にして、`127.0.0.1:5432` に普通の Postgres として繋ぎます（`sslmode=disable`。127.0.0.1 の中だけ）。
 

@@ -39,7 +39,7 @@ API のプロセス（`api`）が読む環境変数です。値はリポジト�
 | `AUTH_ISSUER`・`AUTH_KEYS_URL`・`AUTH_AUDIENCE` | なし | ログインの確認（Identity Platform のセッション Cookie の JWT）の設定。発行元（`iss`）・Google の公開鍵の URL・対象（`aud`）。3 つともそろわないと、材料の登録とチャットの自由入力は 503（起動は止めません）。値は下の表 |
 | `MATERIAL_REGISTER_EMAILS` | 空 | 材料を登録できる人（[材料の登録](#材料の登録)） |
 
-本番の API は、Cloud Run `mixsim-api-v2`（AlloyDB Express）です。旧 API `mixsim-api`（Prisma Postgres）は、削除待ちで使っていません。`mixsim-api-v2` の値は、次のとおりです。
+本番の API は、Cloud Run `mixsim-api-v2`（AlloyDB Express）です。旧 API `mixsim-api`（Prisma Postgres）は、2026-12-06 に削除しました。`mixsim-api-v2` の値は、次のとおりです。
 
 | 名前 | `mixsim-api-v2` の値 |
 |---|---|

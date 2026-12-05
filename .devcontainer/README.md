@@ -17,10 +17,10 @@
 
 ## 守ること
 
-本番の DB の認証情報が、このコンテナから届かないようにします。同じ認証情報が、Infisical の `mixsim-db` と、GCP の Secret Manager の `database-url` にあります。
+本番の DB の認証情報が、このコンテナから届かないようにします。認証情報は、GCP の Secret Manager（`database-url-alloydb`・`alloydb-*-password`）にあります。旧構成の Infisical `mixsim-db` と Secret `database-url` は、2026-12-06 に削除しました。
 
-- **コンテナの中で、自分のアカウントでログインしない。** `infisical login`・`gcloud auth login`・ブラウザーでの `gh auth login` は、どれも実行しません。ログインすると、コンテナの中のエージェントも同じ権限を使えます（Infisical は `mixsim-db`、gcloud は `database-url` に届きます）。
-- マシン ID は `mixsim-local` だけに入れます。`mixsim-db` と、ほかのプロジェクトには入れません。組織のロールは、いちばん小さいものにします。ほかのアプリのマシン ID は使い回しません。
+- **コンテナの中で、自分のアカウントでログインしない。** `infisical login`・`gcloud auth login`・ブラウザーでの `gh auth login` は、どれも実行しません。ログインすると、コンテナの中のエージェントも同じ権限を使えます（Infisical は本人が入っているプロジェクトすべて、gcloud は Secret Manager の `database-url-alloydb` などに届きます）。
+- マシン ID は `mixsim-local` だけに入れます。ほかのプロジェクトには入れません。組織のロールは、いちばん小さいものにします。ほかのアプリのマシン ID は使い回しません。
 - `mixsim-local` に本番の値を置きません。MCP は値を伏せますが、資格情報のファイルはコンテナの中で読めます。つまり、このコンテナからは `mixsim-local` の値をすべて読めます。
 - gh のトークンに、書き込みの権限を付けません。
 - gcloud のサービスアカウントに、Secret Manager の役割を付けません。サービスアカウントのキーは作りません。
@@ -50,7 +50,7 @@
 
 ## 開発環境の gcloud
 
-本人のログインは置きません。本人の権限は Secret Manager の `database-url` を読めるからです。代わりに、閲覧専用のサービスアカウント `mixsim-viewer` の短期トークンを、ホストで発行してコンテナに書きます。コンテナの gcloud は、環境変数 `CLOUDSDK_AUTH_ACCESS_TOKEN_FILE` のファイルのトークンだけを使います。
+本人のログインは置きません。本人の権限は Secret Manager の `database-url-alloydb` を読めるからです。代わりに、閲覧専用のサービスアカウント `mixsim-viewer` の短期トークンを、ホストで発行してコンテナに書きます。コンテナの gcloud は、環境変数 `CLOUDSDK_AUTH_ACCESS_TOKEN_FILE` のファイルのトークンだけを使います。
 
 - サービスアカウントの役割は、`roles/run.viewer`・`roles/logging.viewer`・`roles/serviceusage.serviceUsageConsumer` です。本人には、このサービスアカウントへの `roles/iam.serviceAccountTokenCreator` を付けます。
 - `logging.viewer` は、プロジェクトのログを広く読めます。`run.viewer` は、サービスの設定を読めます。直接書いた環境変数の値も見えるので、秘密は Secret の参照で渡します。
@@ -107,8 +107,8 @@ VS Code の Dev Containers は、ホストの Git の認証情報ヘルパーと
 
 | 項目 | MixSim | 理由 |
 |---|---|---|
-| gcloud の認証 | 本人のログインを置かず、閲覧専用の短期トークン（DocuNavi の「ログインを持たせない方式」） | 本人の権限で、本番の DB の接続文字列（`database-url`）を読めるため |
-| 利用者の Infisical ログイン | 置かない。再ビルドで残すスクリプトも無い | ログインが `mixsim-db` に届くため |
+| gcloud の認証 | 本人のログインを置かず、閲覧専用の短期トークン（DocuNavi の「ログインを持たせない方式」） | 本人の権限で、本番の DB の接続文字列（`database-url-alloydb`）を読めるため |
+| 利用者の Infisical ログイン | 置かない。再ビルドで残すスクリプトも無い | ログインが、本人の Infisical のプロジェクトすべてに届くため |
 | Docker | CLI もソケットもプロキシも無い | プロキシは OrbStack の全コンテナの一覧とログが見え、権限が広がるため |
 | GitHub MCP（Actions の起動） | 無い | 本番の DB を扱うワークフローを起動できるため |
 | Go・Node | `devcontainer.json` の features（版を固定） | 版を `scripts/check-versions.sh` で確かめるため。Python は、この構成では使わない |

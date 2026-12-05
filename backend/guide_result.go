@@ -67,10 +67,7 @@ func (r *guideRun) showResult(plan *guidePlan) chatTurn {
 	reply.Actions = append(reply.Actions,
 		choice("OK", "A4 のレポートを作ります", chatOp{Type: opGuideReport}),
 		choice("条件を変える", "作る量・割増・ミキサーなどを直します", chatOp{Type: opGuideFix}))
-	if !r.done {
-		reply.Divider = "設計が完了しました。このまま、結果について聞いたり直したりできます。"
-		r.done = true
-	}
+	r.done = true
 	last := g.clone()
 	r.last = &last
 	return r.turn(reply, stepResult)
@@ -646,7 +643,8 @@ func (r *guideRun) showReport() chatTurn {
 	}
 	reply.Actions = r.resultFollowUps()
 	// OK のあと、シートの前に出す一言（会話の返事として）
-	r.notice("シミュレーションレポートを作りました。「印刷／PDF で保存」で、A4 1 枚にできます。")
+	r.notice("シミュレーションレポートを作りました。右上の印刷アイコンから、A4 1 枚で印刷または PDF 保存ができます。")
+	reply.Divider = "ガイドモードを終了しました。自由に聞いてください。"
 	return r.turn(reply, stepResult)
 }
 

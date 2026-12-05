@@ -207,7 +207,7 @@ AI を呼ぶ自由入力だけを数えます。値は仮で、環境変数で�
     "prompt": { "placeholder": "熱伝導率の上限（例: 0.095）", "hint": "「0.095」のように…" },   // 選択肢のほかに自由に答える欄
     "actions": [ { "label": "高い断熱がほしい", "sub": "熱伝導率 0.1 W/(m·K) 以下・圧縮強度は 1.60 N/mm² まで",
                    "group": "choice", "op": { "type": "guide_apply", "conductivity_max": 0.1 } } ],
-    "divider": "設計が完了しました。…" },   // 区切りの文（結果を初めて出したとき・質問に答えて戻るとき）
+    "divider": "ガイドモードを終了しました。…" },   // 区切りの文（レポートを出したとき・質問に答えて戻るとき）
   "steps": [ { "title": "量を計算する", "count": 7, "lines": [ { "term": "回数", "text": "99.9 L ÷ 60 L → 2 回（切り上げ）" } ] } ],
   "trail": [ { "step": "insulation", "name": "断熱性", "text": "熱伝導率 0.1 以下", "op": { "type": "guide_redo", "step": "insulation" } } ],
   "state": { "mode": "guide", "done": false, "step": "strength", "design": { … }, "recent_mix_ids": [], "shown_keys": [], "candidates": [], "last_result": null } }
@@ -217,8 +217,8 @@ AI を呼ぶ自由入力だけを数えます。値は仮で、環境変数で�
 |---|---|
 | `guide_question` | 選択肢で聞く。`question` が問い、`actions`（`group` が `choice`）が選択肢（`sub` は補足）、`detail` が問いの下の注記、`prompt` が自由に答える欄の案内。緩和案では、`blocks` の先頭（`summary`）が「条件を満たす配合はありません」の理由 |
 | `guide_candidates` | 候補の表。`headline` が結論、`premise` が前提条件、`blocks` が表（`candidates`。値のマスは `v` と `t`、いちばん良い値は `best`、配合の名前のマスの `sub` は種類と主材料）と注記。`question` が「どの配合の結果を見ますか？」、`group` が `choice` の `actions` が候補（`guide_pick`）、`follow` の `actions` が「もっと断熱」「もっと安く」「もっと強く」「ほかの候補を見る」「条件を直す」 |
-| `guide_result` | 結果。`headline` が練る量と回数、`detail` が目標に届かないときの文（と、聞かれたときの費用）、`premise` が前提条件、`blocks` が下の部品、`actions`（`follow`）が「作る量を変える」「ほかの候補を見る」「別の配合を考える」の 3 つ。`question` が「この配合でよいですか？」で、`group` が `choice` の `actions` が「OK」（`guide_report`）と「条件を変える」（`guide_fix`）。初めての結果だけ、`divider` が付き、`state.done` が true になる |
-| `guide_report` | A4 1 枚のシミュレーションレポート（「OK」のあと）。`headline` が「シミュレーションレポート」、`detail` が「〈配合〉 を 〈量〉 練る」、`premise` が前提条件、`blocks` が下の部品、`actions`（`follow`）は結果と同じ。印刷は画面の `window.print()`（API は PDF を作りません）。ほかの配合との比較と根拠は入れません |
+| `guide_result` | 結果。`headline` が練る量と回数、`detail` が目標に届かないときの文（と、聞かれたときの費用）、`premise` が前提条件、`blocks` が下の部品、`actions`（`follow`）が「作る量を変える」「ほかの候補を見る」「別の配合を考える」の 3 つ。`question` が「この配合でよいですか？」で、`group` が `choice` の `actions` が「OK」（`guide_report`）と「条件を変える」（`guide_fix`）。`state.done` が true になる（`divider` は付けません） |
+| `guide_report` | A4 1 枚のシミュレーションレポート（「OK」のあと）。`headline` が「シミュレーションレポート」、`detail` が「〈配合〉 を 〈量〉 練る」、`premise` が前提条件、`blocks` が下の部品、`actions`（`follow`）は結果と同じ。`notices` に一言、`divider` に「ガイドモードを終了しました。自由に聞いてください。」が付きます。印刷は画面の `window.print()`（API は PDF を作りません）。ほかの配合との比較と根拠は入れません |
 | `guide_notice` | 選択肢のない短い案内。新しい設計を始めるかの確認（`actions`: 「新しい会話で始める」`new_design`、「今の結果を直す」`guide_apply` か「このまま会話する」`guide_resume`）と、結果のあとのボタンの出し直し |
 
 `blocks` の部品（`type`）: `table`・`facts`・`notes`（チャットと同じ）と、ガイドの `summary`（`title` が太字の結論、`text` が続き）・`paragraph`・`note`（`text`）・`section`（`title` の見出しと `children`）・`strength_curve`。結果の `blocks` は、「使う材料と量」（`section`。量る水は、軽量骨材の吸水分を足した値。ミキサーの回数が 2 回以上なら、1 回の量の列が付く。材料名のマスの `sub` が、かさ容積・吸水分・表乾の注記）・「物性（水中養生・4週）」（`section`。表は 項目・結果・目標・判定で、目標があれば判定が ✓ か ✕）・（直したあとだけ）「変わる点」（`section`）・（2 配合の間の配合だけ）「根拠」（`section`）の順です。金額・1 m³ の配合・強度の伸び方は、レポートに出します。数値のマスは、丸める前の値（`v`）と表示の文字（`t`）の両方を返します。

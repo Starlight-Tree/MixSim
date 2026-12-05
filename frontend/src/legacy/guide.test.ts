@@ -61,7 +61,8 @@ describe("通しの道（分野 → 断熱性 → 強度 → 候補の表 → �
     // 完了: ガイドのアイコンは隠れ、入力欄は結果への質問用になり、区切りが出る
     expect(document.querySelector<HTMLElement>("#guide-toggle")?.hidden).toBe(true);
     expect(document.querySelector<HTMLTextAreaElement>("#chat-input")?.placeholder).toBe("続けて質問する…");
-    expect(dividers()).toContain("設計が完了しました。このまま、結果について聞いたり直したりできます。");
+    // 結果に区切りは出ない（ガイドモードの終わりの区切りは、レポートのあと）
+    expect(dividers()).toEqual([]);
     expect(followUps()).toEqual(["作る量を変える", "ほかの候補を見る", "別の配合を考える"]);
   });
 

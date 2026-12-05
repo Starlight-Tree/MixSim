@@ -5,7 +5,7 @@
    サーバーからの文字は、必ず textContent（createElement）で入れる。innerHTML には入れない */
 
 import { createElement, find } from "./dom.ts";
-import { createSvg, statusLine } from "./script.ts";
+import { createIcon, createSvg, statusLine } from "./script.ts";
 import { createNote, createReportSection, createReportTable, createStrengthChart, createSummary } from "./report.ts";
 import { chooseAction } from "./chat-api.ts";
 import { numericOpOf } from "./guide-input.ts";
@@ -315,14 +315,16 @@ const DONUT_RADIUS = 40;
 
 // 1 m³ の質量の内訳。割合（v）と文字（t）は API の値で、画面は足し算も割り算もしない
 function compositionOf(block: TurnBlock | undefined) {
-  const parts = listOf(block?.rows).map((row) => ({ name: row[0]?.t ?? "", share: row[2]?.v ?? 0, text: row[2]?.t ?? "" }));
+  // 割合の文字（表の列の見出しが (%) なので、返ってくるのは数だけ。「0.1 未満」は「0.1% 未満」にする）
+  const percentOf = (text: string) => (text.endsWith("未満") ? text.replace(/\s*未満$/, "% 未満") : `${text}%`);
+  const parts = listOf(block?.rows).map((row) => ({ name: row[0]?.t ?? "", share: row[2]?.v ?? 0, text: percentOf(row[2]?.t ?? "") }));
   if (!block || !parts.some((part) => part.share > 0)) return null;
   const circumference = 2 * Math.PI * DONUT_RADIUS;
   const svg = createSvg("svg", {
     viewBox: "0 0 120 120",
     class: "donut",
     role: "img",
-    "aria-label": `1 m³ の質量の内訳: ${parts.map((part) => `${part.name} ${part.text}%`).join("、")}`,
+    "aria-label": `1 m³ の質量の内訳: ${parts.map((part) => `${part.name} ${part.text}`).join("、")}`,
   });
   let offset = 0;
   const legend = createElement("ul", "donut-legend");
@@ -341,7 +343,7 @@ function compositionOf(block: TurnBlock | undefined) {
     const item = createElement("li");
     const chip = createElement("span", "donut-legend__chip");
     chip.style.background = color;
-    item.append(chip, createElement("span", "donut-legend__name", part.name), createElement("span", "donut-legend__share", `${part.text}%`));
+    item.append(chip, createElement("span", "donut-legend__name", part.name), createElement("span", "donut-legend__share", part.text));
     legend.append(item);
   });
   svg.append(createSvg("text", { x: 60, y: 64, "text-anchor": "middle", class: "donut__total" }, block.text ?? ""));
@@ -368,6 +370,18 @@ function printReport(sheet: HTMLElement) {
   window.print();
 }
 
+// 印刷のボタンは、プリンターのアイコンだけ（名前は、ツールチップと読み上げ用）
+const PRINTER_PATH = "M5.5 7V3.5h9V7M5.5 14.5h-2a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h13a1 1 0 0 1 1 1v5.5a1 1 0 0 1-1 1h-2M5.5 11.5h9v5h-9z";
+function createPrintButton(onClick: () => void) {
+  const button = createElement("button", "app-icon-btn report-sheet__print");
+  button.type = "button";
+  button.title = "印刷／PDF で保存";
+  button.setAttribute("aria-label", "印刷／PDF で保存");
+  button.append(createIcon(18, PRINTER_PATH));
+  button.addEventListener("click", onClick);
+  return button;
+}
+
 function showReport(data: TurnResponse) {
   const { reply } = data;
   const blocks = listOf(reply.blocks);
@@ -376,10 +390,10 @@ function showReport(data: TurnResponse) {
     const found = block(id);
     return found ? guideBlockOf(found) : null;
   };
-  const pair = (...nodes: (Node | null)[]) => {
-    const row = createElement("div", "report-sheet__pair");
-    row.append(...nodes.flatMap((item) => item ?? []));
-    return row;
+  // 紙の配置（grid-template-areas は CSS。紙の幅で、表は横いっぱい・図は 2 つ並べる／印刷の幅では 2 列）
+  const area = (name: string, item: Node | null) => {
+    if (item instanceof HTMLElement) item.style.gridArea = name;
+    return item;
   };
   const sheet = createElement("article", "report-sheet");
   sheet.setAttribute("aria-label", reply.headline);
@@ -389,14 +403,24 @@ function showReport(data: TurnResponse) {
     createElement("p", "report-sheet__sub", [reply.detail, block("report_date")?.text].filter(Boolean).join("　")),
   );
   const head = createElement("header", "report-sheet__head");
-  head.append(titles, createChatButton("印刷／PDF で保存", "btn report-sheet__print", () => printReport(sheet)));
+  head.append(titles, createPrintButton(() => printReport(sheet)));
   const premise = createPremiseRow(listOf(reply.premise));
-  sheet.append(
-    head,
-    ...(premise ? [premise] : []),
-    ...[node("weigh"), pair(node("recipe"), compositionOf(block("composition"))), pair(node("properties"), node("strength")), node("report_note")].flatMap((item) => item ?? []),
+  const body = createElement("div", "report-sheet__grid");
+  body.append(
+    ...[
+      area("weigh", node("weigh")),
+      area("recipe", node("recipe")),
+      area("donut", compositionOf(block("composition"))),
+      area("props", node("properties")),
+      area("strength", node("strength")),
+      area("note", node("report_note")),
+    ].flatMap((item) => item ?? []),
   );
-  const message = addChatMessage("bot", sheet);
+  sheet.append(head, ...(premise ? [premise] : []), body);
+  // 画面では、台の上に紙を置いた形にする（印刷は、紙の複製だけを出す）
+  const stage = createElement("div", "report-stage");
+  stage.append(sheet);
+  const message = addChatMessage("bot", stage);
   showChoices(data, message);
   // 前に出した一言（notices）から見せる
   revealChat((listOf(reply.notices).length ? message.previousElementSibling : null) ?? message, "start");

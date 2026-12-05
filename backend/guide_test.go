@@ -92,8 +92,8 @@ func TestGuideMinimalPath(t *testing.T) {
 	if !strings.Contains(turn.reply.Headline, "を 1.05 m³ 練ります（150 L のミキサーで 7 回）。") {
 		t.Errorf("結論: %q", turn.reply.Headline)
 	}
-	if turn.reply.Divider == "" || len(turn.trail) != 5 {
-		t.Errorf("完了の案内と決めた内容: %q %+v", turn.reply.Divider, turn.trail)
+	if turn.reply.Divider != "" || len(turn.trail) != 5 {
+		t.Errorf("結果に区切りは要らない・決めた内容: %q %+v", turn.reply.Divider, turn.trail)
 	}
 	// 直す: 作る量 → 割増 → ミキサー。結果の直しは、変わる点を出す
 	turn, state = step(t, d, state, actionNamed(t, turn, "作る量を変える"))
@@ -527,8 +527,12 @@ func TestGuideReport(t *testing.T) {
 	if turn.reply.Kind != kindGuideReport || turn.reply.Headline != "シミュレーションレポート" || !state.Done || *state.Step != stepResult {
 		t.Fatalf("レポート: %s %+v", turn.reply.Kind, state)
 	}
+	// レポートのあとに、ガイドモードの終わりの区切りが付く
+	if turn.reply.Divider != "ガイドモードを終了しました。自由に聞いてください。" {
+		t.Errorf("レポートの区切り: %q", turn.reply.Divider)
+	}
 	// シートの前に、会話の返事として一言が付く
-	if len(turn.reply.Notices) != 1 || !strings.Contains(turn.reply.Notices[0], "印刷／PDF で保存") {
+	if len(turn.reply.Notices) != 1 || !strings.Contains(turn.reply.Notices[0], "印刷アイコン") {
 		t.Errorf("レポートの前の一言: %v", turn.reply.Notices)
 	}
 	var ids []string

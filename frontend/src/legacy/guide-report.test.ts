@@ -2,7 +2,7 @@
 // 結果のあとの「この配合でよいですか？」と、OK で出る A4 のレポートの描画と印刷（API は録った回答。画面の骨組みは本物の jsdom）
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { choose, lastBot, textOf } from "./fixtures/test-page.ts";
-import { panelOptions, play, scenario } from "./fixtures/walk.ts";
+import { dividers, panelOptions, play, scenario } from "./fixtures/walk.ts";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -24,8 +24,10 @@ describe("レポート", () => {
     // シートの前に、会話の返事として一言が出る（シートとは別の吹き出し）
     const lead = lastBot().previousElementSibling!;
     expect(lead.classList.contains("chat-msg--bot")).toBe(true);
-    expect(textOf(lead)).toContain("シミュレーションレポートを作りました。「印刷／PDF で保存」で、A4 1 枚にできます。");
+    expect(textOf(lead)).toContain("シミュレーションレポートを作りました。右上の印刷アイコンから、A4 1 枚で印刷または PDF 保存ができます。");
     expect(lead.querySelector(".report-sheet")).toBeNull();
+    // レポートのあとに、ガイドモードの終わりの区切り
+    expect(dividers().pop()).toBe("ガイドモードを終了しました。自由に聞いてください。");
     expect(textOf(sheet.querySelector(".report-sheet__title")!)).toBe("シミュレーションレポート");
     expect(textOf(sheet.querySelector(".report-sheet__sub")!)).toMatch(/作成日 \d{4}年\d{1,2}月\d{1,2}日/);
     // 金額の列と合計、物性と目標の表、強度の図、質量の内訳（ドーナツ図と凡例）
@@ -39,7 +41,7 @@ describe("レポート", () => {
     expect(curve.querySelectorAll("circle.report-dot").length).toBeGreaterThanOrEqual(2);
     const legend = [...sheet.querySelectorAll(".donut-legend li")].map(textOf);
     expect(legend.length).toBeGreaterThanOrEqual(3);
-    expect(legend.every((item) => /%$/.test(item))).toBe(true);
+    expect(legend.every((item) => /%( 未満)?$/.test(item))).toBe(true);
     expect(sheet.querySelector(".donut")?.getAttribute("aria-label")).toContain("1 m³ の質量の内訳");
     // 「値を表で見る」は、紙には要らない。注記は、値が架空であること
     expect(sheet.querySelector("details")).toBeNull();
@@ -55,7 +57,10 @@ describe("レポート", () => {
     const print = vi.fn();
     vi.stubGlobal("print", print);
     const button = [...document.querySelectorAll<HTMLButtonElement>(".report-sheet__print")].pop()!;
-    expect(textOf(button)).toBe("印刷／PDF で保存");
+    expect(button.getAttribute("aria-label")).toBe("印刷／PDF で保存");
+    expect(button.title).toBe("印刷／PDF で保存");
+    expect(button.querySelector("svg")).not.toBeNull();
+    expect(textOf(button)).toBe("");
     button.click();
     expect(print).toHaveBeenCalledTimes(1);
     const root = document.querySelector("#print-root")!;

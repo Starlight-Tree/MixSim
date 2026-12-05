@@ -2635,7 +2635,7 @@ button.chat-option:hover { background: var(--tag-bg); }
   }
 }
 
-/* ===== 「レポート」タブ（保存したレポートの一覧と、開いた紙）。localStorage だけに保存。形は Perplexity の「リンク」: 出どころの行・題・説明、右に縮小表示 ===== */
+/* ===== 「レポート」タブ（今の会話のレポートの一覧と、開いた紙）。会話の履歴（localStorage）に残る。形は Perplexity の「リンク」: 出どころの行・題・説明、右に縮小表示 ===== */
 .report-list { display: grid; width: min(100%, 52rem); margin: 0 auto; padding: 8px 0 24px; row-gap: 4px; }
 .report-list__caption { margin: 0 0 8px; color: var(--muted); font-size: 14px; }
 .report-list__items { display: grid; margin: 0; padding: 0; list-style: none; }
@@ -2662,21 +2662,10 @@ button.chat-option:hover { background: var(--tag-bg); }
 /* 紙の縮小表示: 会話に出す紙（210mm）と同じものを、幅 140px に縮めて写す */
 .report-list__thumb { position: relative; width: 140px; height: 198px; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: #ffffff; pointer-events: none; }
 .report-list__thumb .report-sheet { position: absolute; top: 0; left: 0; width: 210mm; border-radius: 0; box-shadow: none; transform: scale(0.1764); transform-origin: 0 0; }
-.report-list__delete {
-  position: absolute; top: 10px; right: 176px; z-index: 1; display: inline-grid; width: 32px; height: 32px; padding: 0; place-items: center; border: 0; border-radius: 8px;
-  background: transparent; color: var(--muted); cursor: pointer; opacity: 0;
-}
-.report-list__item:hover .report-list__delete, .report-list__item:focus-within .report-list__delete { opacity: 1; }
-.report-list__delete:hover { background: var(--danger-bg); color: var(--danger-text); }
-.report-list__delete:focus-visible, .report-list__back:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
-.report-list__confirm { position: absolute; top: 10px; right: 176px; z-index: 1; display: flex; gap: 6px; }
-.report-list__small { padding: 4px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; }
-.report-list__small--danger { border-color: var(--danger-text); color: var(--danger-text); }
-@media (hover: none) { .report-list__delete { opacity: 1; } }
+.report-list__back:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 @media (max-width: 560px) {
   .report-list__item { grid-template-columns: minmax(0, 1fr); }
   .report-list__thumb { display: none; }
-  .report-list__delete, .report-list__confirm { right: 10px; }
 }
 .report-list__back {
   display: inline-flex; align-items: center; gap: 4px; width: fit-content; padding: 6px 10px 6px 6px; border: 0; border-radius: 8px;

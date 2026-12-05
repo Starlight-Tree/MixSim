@@ -162,9 +162,20 @@ function recordLog(items: LogItem[]) {
   (record.log ??= []).push(...items);
   record.updatedAt = Date.now();
   storeHistory([record, ...loadHistory().filter((entry) => entry.id !== record.id)].slice(0, HISTORY_LIMIT));
+  if (items.some((item) => item.t === "r" && item.v.reply.kind === "guide_report")) notifyReports();
   // 題は、結果が出てから決める
   setTimeout(syncHistory, 0);
 }
+
+// 今の会話で出したレポート（新しい順）。「レポート」タブは、会話ごとに分かれる（記録は会話の流れの中の回答）
+function reportsOfChat(): TurnResponse[] {
+  const reports: TurnResponse[] = [];
+  for (const item of chatRecord?.log ?? []) if (item.t === "r" && item.v.reply.kind === "guide_report") reports.unshift(item.v);
+  return reports;
+}
+
+// 今の会話が変わった・レポートが増えた（report-list.ts が、タブを出し直す。読み込みの順のため、イベントで知らせる）
+const notifyReports = () => document.dispatchEvent(new CustomEvent("mixsim:reports-changed"));
 
 // 並び順は変えない
 function syncHistory() {
@@ -181,6 +192,7 @@ function leaveHistory() {
   chatRecord = null;
   chatRestoring = false;
   find('[data-view="simulate"]').classList.remove("is-restoring");
+  notifyReports();
 }
 
 /* ---------- 開き直し ---------- */
@@ -279,6 +291,7 @@ async function openHistory(id: string) {
     // 古い形の題は直す
     syncHistory();
   }
+  notifyReports();
   window.scrollTo(0, document.documentElement.scrollHeight);
   find<HTMLTextAreaElement>("#chat-input").focus({ preventScroll: true });
   statusLine.textContent = `「${saved.title}」を開きました。`;
@@ -414,4 +427,4 @@ window.addEventListener("storage", (event) => {
 renderHistory();
 
 export type { LogItem, Suggestion };
-export { chatRestoring, recordAction, recordLog, syncHistory, leaveHistory, renderHistory, TRASH_PATH };
+export { chatRestoring, recordAction, recordLog, syncHistory, leaveHistory, renderHistory, reportsOfChat, TRASH_PATH };

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // 結果のあとの「この配合でよいですか？」と、OK で出る A4 のレポートの描画と PDF の保存（API は録った回答。画面の骨組みは本物の jsdom）
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { choose, lastBot, settle, textOf } from "./fixtures/test-page.ts";
+import { choose, click, lastBot, log, settle, textOf } from "./fixtures/test-page.ts";
 import { dividers, panelOptions, play, scenario } from "./fixtures/walk.ts";
 
 afterEach(() => {
@@ -106,29 +106,35 @@ describe("レポート", () => {
     expect(document.querySelector("#print-root")).toBeNull();
   });
 
-  it("出したレポートは「レポート」タブに残り、一覧から開いて、PDF を保存し、削除できる（API は呼ばない）", async () => {
+  it("出したレポートは、その会話の「レポート」タブに残り、一覧から開いて、PDF を保存できる（API は呼ばない）。会話ごとに分かれる", async () => {
     const steps = scenario("report");
-    window.localStorage.removeItem("mixsim-reports");
+    const tabBar = () => document.querySelector("#tab-reports")!.parentElement!;
     await play("report");
-    const stored = JSON.parse(window.localStorage.getItem("mixsim-reports") ?? "[]") as { id: string; data: { reply: { kind: string } } }[];
-    expect(stored).toHaveLength(1);
-    expect(stored[0]!.data.reply.kind).toBe("guide_report");
-    // 会話を始める前の画面でも、保存があれば「レポート」タブを出す
-    expect(document.querySelector("#tab-reports")!.parentElement!.hasAttribute("data-has-reports")).toBe(true);
+    // レポートは、会話の履歴に残る（別の保存はしない）
+    const entries = JSON.parse(window.localStorage.getItem("mixsim-chat-history") ?? "[]") as { id: string; log: { t: string; v: { reply?: { kind: string }; at?: string } }[] }[];
+    const reports = entries[0]!.log.filter((item) => item.t === "r" && item.v.reply?.kind === "guide_report");
+    expect(reports).toHaveLength(1);
+    expect(reports[0]!.v.at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(window.localStorage.getItem("mixsim-reports")).toBeNull();
+    // この会話にレポートがあるので、タブを出す
+    expect(tabBar().hasAttribute("data-has-reports")).toBe(true);
 
-    // タブを押すと一覧（新しい順）。1 行は、配合と量・時刻・前提条件
+    // タブを押すと一覧。1 行は、時刻・前提条件・題・説明文・縮小表示
     (document.querySelector("#tab-reports") as HTMLElement).click();
     expect(document.querySelector<HTMLElement>("[data-view='reports']")!.hidden).toBe(false);
     expect(document.querySelector<HTMLElement>("[data-view='simulate']")!.hidden).toBe(true);
     const rows = [...document.querySelectorAll(".report-list__item")];
     expect(rows).toHaveLength(1);
-    expect(textOf(rows[0]!.querySelector(".report-list__title")!)).toMatch(/を .* m³ 練る$/);
+    expect(textOf(rows[0]!.querySelector(".report-list__title")!)).toMatch(/^断熱コンクリート（P:C=[\d.]+:1）を .* m³ 練る$/);
+    expect(textOf(rows[0]!.querySelector(".report-list__time")!)).toMatch(/^今日 \d{1,2}:\d{2}$/);
     expect(textOf(rows[0]!.querySelector(".report-list__premise")!)).toContain("割増");
     // 説明文: 物性（目標つき）と買う金額の合計。右に、紙の縮小表示（触れない）
     expect(textOf(rows[0]!.querySelector(".report-list__summary")!)).toMatch(/熱伝導率 23℃ [\d.]+（目標 .* ✓）.*買う金額 [\d,]+ 円/);
     const thumb = rows[0]!.querySelector(".report-list__thumb")!;
     expect(thumb.querySelector(".report-sheet")).not.toBeNull();
     expect(thumb.hasAttribute("inert")).toBe(true);
+    // 会話ごとなので、削除の部品はない（会話を消すと、レポートも消える）
+    expect(document.querySelector(".report-list__delete")).toBeNull();
     expect(textOf(document.querySelector(".report-list__caption")!)).toBe(`シミュレーション: ${textOf(rows[0]!.querySelector(".report-list__title")!)}`);
 
     // 開くと紙（会話に出した紙と同じ）。「↓」は、残した状態を API に送る
@@ -147,18 +153,22 @@ describe("レポート", () => {
     expect(calls[0]!.body).toEqual({ v: 1, input: { type: "op", op: { type: "guide_report" } }, state: steps.at(-1)!.response.state });
     expect(saved).toHaveLength(1);
 
-    // 一覧へ戻り、削除は 2 段階（やめると残る・削除すると消えて、空の案内）
+    // 一覧へ戻る
     (document.querySelector(".report-list__back") as HTMLElement).click();
-    (document.querySelector(".report-list__delete") as HTMLElement).click();
-    expect([...document.querySelectorAll(".report-list__small")].map(textOf)).toEqual(["削除する", "やめる"]);
-    (document.querySelectorAll(".report-list__small")[1] as HTMLElement).click();
     expect(document.querySelectorAll(".report-list__item")).toHaveLength(1);
-    (document.querySelector(".report-list__delete") as HTMLElement).click();
-    (document.querySelector(".report-list__small--danger") as HTMLElement).click();
-    expect(document.querySelectorAll(".report-list__item")).toHaveLength(0);
-    expect(textOf(document.querySelector(".report-list__empty")!)).toContain("レポートはまだありません");
-    expect(JSON.parse(window.localStorage.getItem("mixsim-reports") ?? "[]")).toEqual([]);
-    expect(document.querySelector("#tab-reports")!.parentElement!.hasAttribute("data-has-reports")).toBe(false);
+
+    // 新しい会話では、タブを出さず、「回答」に戻る。履歴から前の会話を開くと、タブもレポートも戻る
+    click(document.querySelector("#new-chat"));
+    await settle();
+    expect(log().querySelectorAll(".chat-msg")).toHaveLength(0);
+    expect(tabBar().hasAttribute("data-has-reports")).toBe(false);
+    expect(document.querySelector<HTMLElement>("[data-view='simulate']")!.hidden).toBe(false);
+    click(document.querySelector(`#side-history-list [data-history-action="open"][data-history-id="${entries[0]!.id}"]`));
+    await settle();
+    expect(tabBar().hasAttribute("data-has-reports")).toBe(true);
+    (document.querySelector("#tab-reports") as HTMLElement).click();
+    expect(document.querySelectorAll(".report-list__item")).toHaveLength(1);
+    expect(textOf(document.querySelector(".report-list__time")!)).toMatch(/^今日 \d{1,2}:\d{2}$/);
 
     // 「回答」のタブに戻ると、会話はそのまま
     (document.querySelector("#tab-simulate") as HTMLElement).click();

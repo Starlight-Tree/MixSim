@@ -68,6 +68,8 @@ type TurnResponse = {
   quota?: { used: number; limit: number } | null;
   // 送ってから回答が来るまでの時間（ミリ秒）。画面で測って足す（API の回答には含まれない）
   ms?: number;
+  // 回答が来た時刻（ISO 8601）。レポートだけに、画面で足す（「レポート」タブの時刻）
+  at?: string;
 };
 
 export type {

@@ -1,14 +1,16 @@
 package main
 
-// 本物の検証（internal/auth）を API につないで、鍵の取得から登録までを確かめる。
+// 本物の検証（internal/auth）を API につないで、鍵の取得から登録までを確かめる。偽の Google が、公開鍵（X.509 証明書）の一覧を配る。
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
 	"crypto/rand"
-	"encoding/base64"
-	"fmt"
+	"crypto/rsa"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/json"
+	"encoding/pem"
+	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -19,33 +21,39 @@ import (
 )
 
 func TestCreateMaterialWithRealVerifier(t *testing.T) {
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)
 	}
-	point, err := key.PublicKey.Bytes() // 0x04 || X || Y
+	template := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "mixsim-test"}, NotAfter: time.Now().Add(time.Hour)}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
 	if err != nil {
 		t.Fatal(err)
 	}
-	encode := base64.RawURLEncoding.EncodeToString
-	jwks := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		fmt.Fprintf(w, `{"keys":[{"kty":"EC","crv":"P-256","kid":"k1","x":%q,"y":%q}]}`, encode(point[1:33]), encode(point[33:]))
+	keysBody, err := json.Marshal(map[string]string{"k1": string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(keysBody)
 	}))
-	t.Cleanup(jwks.Close)
+	t.Cleanup(keys.Close)
 
 	pool, err := openPool(context.Background(), newSeededDB(t), defaultMaxConns)
 	if err != nil {
 		t.Fatalf("接続できません: %T", err)
 	}
 	t.Cleanup(pool.Close)
-	env := map[string]string{"AUTH_ISSUER": "http://localhost:3600", "AUTH_JWKS_URL": jwks.URL}
+	const issuer = "https://session.firebase.google.com/mixsim-test"
+	const project = "mixsim-test"
+	env := map[string]string{"AUTH_ISSUER": issuer, "AUTH_KEYS_URL": keys.URL, "AUTH_AUDIENCE": project}
 	env["MATERIAL_REGISTER_EMAILS"] = writerEmail
 	get := func(name string) string { return env[name] }
 	api := newServer(pgStore{pool: pool}, newAuthenticator(get, t.Logf), newRegistrants(get, t.Logf), t.Logf)
 
 	signAs := func(audience string, expires time.Duration, email string, verified bool) string {
-		token := jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{
-			"iss": "http://localhost:3600", "aud": audience, "sub": "user-0001", "exp": time.Now().Add(expires).Unix(),
+		token := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{
+			"iss": issuer, "aud": audience, "sub": "user-0001", "exp": time.Now().Add(expires).Unix(),
 			"email": email, "email_verified": verified,
 		})
 		token.Header["kid"] = "k1"
@@ -71,10 +79,10 @@ func TestCreateMaterialWithRealVerifier(t *testing.T) {
 		status      int
 	}{
 		{"違う対象", sign("townscan", time.Minute), http.StatusUnauthorized},
-		{"期限切れ", sign("mixsim", -time.Minute), http.StatusUnauthorized},
-		{"許可していない人", signAs("mixsim", time.Minute, "stranger@example.test", true), http.StatusForbidden},
-		{"メールが未確認", signAs("mixsim", time.Minute, writerEmail, false), http.StatusForbidden},
-		{"正しいトークン", sign("mixsim", time.Minute), http.StatusCreated},
+		{"期限切れ", sign(project, -time.Minute), http.StatusUnauthorized},
+		{"許可していない人", signAs(project, time.Minute, "stranger@example.test", true), http.StatusForbidden},
+		{"メールが未確認", signAs(project, time.Minute, writerEmail, false), http.StatusForbidden},
+		{"正しいトークン", sign(project, time.Minute), http.StatusCreated},
 	} {
 		if got := send(c.token); got != c.status {
 			t.Errorf("%s = %d, want %d", c.name, got, c.status)

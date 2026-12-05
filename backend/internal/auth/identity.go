@@ -15,7 +15,7 @@ const (
 	maxPicture = 2048
 )
 
-// Identity は、検証に通った JWT から取り出した、ログイン中の人。Sub は Better Auth の利用者 ID。
+// Identity は、検証に通った JWT から取り出した、ログイン中の人。Sub は Identity Platform の利用者 ID（uid。Google ログインでは英数字 28 文字）。
 // API の本体が使うのは Email と EmailVerified だけ（材料の登録を許可した人かの確認。registrants.go）。
 type Identity struct {
 	Sub     string  `json:"sub"`
@@ -27,7 +27,7 @@ type Identity struct {
 }
 
 // identityFrom は、検証に通った claims から、人を取り出す。
-// sub は、Better Auth の利用者 ID の形（英数字と _ -、8〜64 文字）でなければ受け付けない。email・name・picture は、使えなければ null。
+// sub は、利用者 ID の形（英数字と _ -、8〜64 文字）でなければ受け付けない。email・name・picture は、使えなければ null。
 func identityFrom(claims jwt.MapClaims) (Identity, error) {
 	sub, ok := claims["sub"].(string)
 	if !ok || !validUserID(sub) {
@@ -39,12 +39,8 @@ func identityFrom(claims jwt.MapClaims) (Identity, error) {
 	if email, ok := text(claims["email"], maxEmail); ok && strings.Contains(email, "@") {
 		id.Email = &email
 	}
-	// 画像は claim `picture`（Better Auth の既定の payload では `image`）。picture が使える文字列なら、https でなくても image には替えない
-	// 画面は https の画像だけを表示するので、https 以外は持たない
+	// 画像は claim `picture`。画面は https の画像だけを表示するので、https 以外は持たない
 	picture, ok := text(claims["picture"], maxPicture)
-	if !ok {
-		picture, ok = text(claims["image"], maxPicture)
-	}
 	if ok && strings.HasPrefix(picture, "https://") {
 		id.Picture = &picture
 	}

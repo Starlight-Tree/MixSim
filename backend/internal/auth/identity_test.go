@@ -35,7 +35,7 @@ func TestIdentityMissingClaimsBecomeNull(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := `{"sub":"ba_user_0000000001","email":null,"name":null,"picture":null}`; string(b) != want {
+	if want := `{"sub":"` + testSub + `","email":null,"name":null,"picture":null}`; string(b) != want {
 		t.Errorf("JSON = %s\n期待 = %s", b, want)
 	}
 }
@@ -64,10 +64,8 @@ func TestIdentityPicture(t *testing.T) {
 		{"ちょうど 2048 文字は持つ", jwt.MapClaims{"picture": https2048}, https2048},
 		{"空白だけ", jwt.MapClaims{"picture": "   "}, "<nil>"},
 		{"数", jwt.MapClaims{"picture": 123}, "<nil>"},
-		{"picture が無ければ image を使う", jwt.MapClaims{"image": "https://lh3.googleusercontent.com/a/img"}, "https://lh3.googleusercontent.com/a/img"},
-		{"picture が空白だけなら image を使う", jwt.MapClaims{"picture": "  ", "image": "https://example.com/i.png"}, "https://example.com/i.png"},
-		{"picture が長すぎれば image を使う", jwt.MapClaims{"picture": "https://example.com/" + strings.Repeat("a", 2100), "image": "https://example.com/i.png"}, "https://example.com/i.png"},
-		{"picture が使える文字列なら、https でなくても image には替えない", jwt.MapClaims{"picture": "http://example.com/a.png", "image": "https://example.com/i.png"}, "<nil>"},
+		{"image は見ない（Identity Platform の claim は picture だけ）", jwt.MapClaims{"image": "https://lh3.googleusercontent.com/a/img"}, "<nil>"},
+		{"picture が使えなくても image には替えない", jwt.MapClaims{"picture": "  ", "image": "https://example.com/i.png"}, "<nil>"},
 		{"picture があれば image は見ない", jwt.MapClaims{"picture": "https://example.com/p.png", "image": "https://example.com/i.png"}, "https://example.com/p.png"},
 	}
 	for _, c := range cases {

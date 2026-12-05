@@ -16,13 +16,13 @@ func TestAuthFromEnv(t *testing.T) {
 		log  string
 	}{
 		{"未設定", map[string]string{}, nil, ""},
-		{"発行元だけ", map[string]string{"AUTH_ISSUER": "http://localhost:3600"}, nil, ""},
-		{"そろっている（末尾の / は外し、対象は既定）",
-			map[string]string{"AUTH_ISSUER": " http://localhost:3600/ ", "AUTH_JWKS_URL": "http://frontend:3000/api/auth/jwks"},
-			&auth.Config{Issuer: "http://localhost:3600", JWKSURL: "http://frontend:3000/api/auth/jwks", Audience: "mixsim"}, ""},
-		{"対象の指定", map[string]string{"AUTH_ISSUER": "http://a", "AUTH_JWKS_URL": "http://b/jwks", "AUTH_AUDIENCE": "x"},
-			&auth.Config{Issuer: "http://a", JWKSURL: "http://b/jwks", Audience: "x"}, ""},
-		{"形が不正（値はログに出さない）", map[string]string{"AUTH_ISSUER": "localhost:3600", "AUTH_JWKS_URL": "http://u:pw@b/jwks"},
+		{"発行元だけ", map[string]string{"AUTH_ISSUER": "https://session.firebase.google.com/p"}, nil, ""},
+		{"対象が無い（既定は持たない）",
+			map[string]string{"AUTH_ISSUER": "https://session.firebase.google.com/p", "AUTH_KEYS_URL": "https://keys.example/publicKeys"}, nil, ""},
+		{"そろっている（末尾の / は外す）",
+			map[string]string{"AUTH_ISSUER": " https://session.firebase.google.com/p/ ", "AUTH_KEYS_URL": "https://keys.example/publicKeys", "AUTH_AUDIENCE": " p "},
+			&auth.Config{Issuer: "https://session.firebase.google.com/p", KeysURL: "https://keys.example/publicKeys", Audience: "p"}, ""},
+		{"形が不正（値はログに出さない）", map[string]string{"AUTH_ISSUER": "localhost:3600", "AUTH_KEYS_URL": "http://u:pw@b/keys", "AUTH_AUDIENCE": "p"},
 			nil, "AUTH_ISSUER"},
 	} {
 		var logged strings.Builder

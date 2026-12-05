@@ -8,16 +8,14 @@ import (
 	"mixsim/api/internal/auth"
 )
 
-// 画面の JWT の対象（aud）の既定。frontend/src/lib/auth.ts の DEFAULT_AUDIENCE と同じ値。
-const defaultAuthAudience = "mixsim"
-
-// authFromEnv は、AUTH_ISSUER と AUTH_JWKS_URL がそろっているときだけ、ログインの検証の設定を返す（TownScan の config と同じ規則）。
-// 足りない・形が不正なときは nil で、材料の登録が 503 になるだけ（起動は止めない。止めると画面まで開けなくなる）。
+// authFromEnv は、AUTH_ISSUER・AUTH_KEYS_URL・AUTH_AUDIENCE がそろっているときだけ、ログインの検証の設定を返す。
+// 値は Identity Platform のプロジェクトで決まる（docs/api.md の「ログインの確認」）。
+// 足りない・形が不正なときは nil で、材料の登録とチャットの自由入力が 503 になるだけ（起動は止めない。止めると画面まで開けなくなる）。
 // ログに出すのは変数名だけ（URL にユーザー名・パスワードが入っていることがあるため）。
 func authFromEnv(get func(string) string, logf func(string, ...any)) *auth.Config {
 	urls := map[string]string{}
 	var malformed []string
-	for _, name := range []string{"AUTH_ISSUER", "AUTH_JWKS_URL"} {
+	for _, name := range []string{"AUTH_ISSUER", "AUTH_KEYS_URL"} {
 		raw := strings.TrimSpace(get(name))
 		if raw == "" {
 			continue
@@ -33,14 +31,11 @@ func authFromEnv(get func(string) string, logf func(string, ...any)) *auth.Confi
 		logf("環境変数 %s は http(s) の URL ではないため、ログインの検証を無効にしました", strings.Join(malformed, "・"))
 		return nil
 	}
-	if urls["AUTH_ISSUER"] == "" || urls["AUTH_JWKS_URL"] == "" {
+	audience := strings.TrimSpace(get("AUTH_AUDIENCE"))
+	if urls["AUTH_ISSUER"] == "" || urls["AUTH_KEYS_URL"] == "" || audience == "" {
 		return nil
 	}
-	audience := strings.TrimSpace(get("AUTH_AUDIENCE"))
-	if audience == "" {
-		audience = defaultAuthAudience
-	}
-	return &auth.Config{Issuer: urls["AUTH_ISSUER"], JWKSURL: urls["AUTH_JWKS_URL"], Audience: audience}
+	return &auth.Config{Issuer: urls["AUTH_ISSUER"], KeysURL: urls["AUTH_KEYS_URL"], Audience: audience}
 }
 
 // httpURL は、末尾の / を外した URL。http(s) 以外・ホストなし・読めない形は false。

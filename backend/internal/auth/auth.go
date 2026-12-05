@@ -1,16 +1,16 @@
-// Package auth は、ログイン中の人の確認（画面のサーバー（Next.js）の中の Better Auth が発行した JWT の検証）。
-// TownScan の api/internal/auth を写した（変えたのは、設定の型・User-Agent・対象の名前・コメントと、identity.go の EmailVerified の追加）。直すときは、両方を見比べる。
+// Package auth は、ログイン中の人の確認（Identity Platform（Firebase Authentication）が発行したセッション Cookie の JWT の検証）。
+// TownScan の api/internal/auth を土台にした（検証の流れ・鍵の置き場・ログの決まりは同じ。署名を RS256 にし、鍵を Google の公開鍵（X.509 証明書）にした）。
 //
-// ログイン（Google との通信・セッション・JWT の発行）は Better Auth（画面のサーバー）の仕事で、この API は扱わない。呼び出し側が、ログイン中の人の
-// JWT（ES256・15 分）を `Authorization: Bearer <JWT>` で送ってくるので、ここで確かめる。
+// ログイン（Google との通信・利用者の管理・セッション Cookie の発行）は Identity Platform と画面のサーバー（Next.js）の仕事で、この API は扱わない。
+// 呼び出し側が、ログイン中の人のセッション Cookie（JWT・RS256・最長 14 日）を `Authorization: Bearer <JWT>` で送ってくるので、ここで確かめる。
 //
-//   - 署名の検証は、画面のサーバーが配る JWKS（AUTH_JWKS_URL）の公開鍵だけで行う。alg は ES256 に固定する。alg=none・HS256（公開鍵を共有秘密にする攻撃）・
-//     RS256 などは、鍵を取りに行く前に断る。発行元（iss）は AUTH_ISSUER、対象（aud）は AUTH_AUDIENCE（既定 mixsim。配列でもよい）に完全一致。
-//     exp・iss・aud・sub は必須。時計のずれは 10 秒まで許す。
+//   - 署名の検証は、Google が配る公開鍵（AUTH_KEYS_URL）だけで行う。alg は RS256 に固定する。alg=none・HS256（公開鍵を共有秘密にする攻撃）・
+//     ES256 などは、鍵を取りに行く前に断る。発行元（iss）は AUTH_ISSUER（https://session.firebase.google.com/<プロジェクト ID>）、
+//     対象（aud）は AUTH_AUDIENCE（プロジェクト ID。配列でもよい）に完全一致。exp・iss・aud・sub は必須。時計のずれは 10 秒まで許す。
 //   - 利用者の ID は、検証に通ったトークンの sub だけから取る。クライアントが送った別の値は使わない。
-//   - トークンの中身・Authorization ヘッダー・JWKS の URL・取得時のエラーの文は、ログにも応答にも出さない。残すのは、失敗の種類（固定の語）だけ。
+//   - トークンの中身・Authorization ヘッダー・公開鍵の URL・取得時のエラーの文は、ログにも応答にも出さない。残すのは、失敗の種類（固定の語）だけ。
 //   - 鍵を取れないときは、前に取れた鍵で続ける。前の鍵が無ければ、検証できない（ErrUnavailable。呼び出し側は 503）。共有秘密の検証には切り替えない。
-//     取得に失敗したあとは、しばらく取りに行かない（画面のサーバーが落ちている間に、要求のたびに待たされて、API が詰まらないように）。
+//     取得に失敗したあとは、しばらく取りに行かない（Google への接続が切れている間に、要求のたびに待たされて、API が詰まらないように）。
 package auth
 
 import (
@@ -21,8 +21,8 @@ import (
 )
 
 const (
-	// 署名に使ってよいアルゴリズムは ES256（EC の P-256）だけ
-	allowedAlgorithm = "ES256"
+	// 署名に使ってよいアルゴリズムは RS256（RSA。Identity Platform のセッション Cookie の方式）だけ
+	allowedAlgorithm = "RS256"
 	// 端末・サーバーの時計のずれを許す長さ（exp・nbf・iat）
 	leeway = 10 * time.Second
 	// 受け取るトークンの長さの上限（これを超えたら、署名を見る前に断る）
@@ -34,7 +34,7 @@ const (
 	reasonMalformed    = "malformed"
 	reasonKeyID        = "kid"
 	reasonUnknownKey   = "unknown_key"
-	reasonSignature    = "signature" // 署名が合わない・alg が ES256 でない（ライブラリは、この 2 つを分けない）
+	reasonSignature    = "signature" // 署名が合わない・alg が RS256 でない（ライブラリは、この 2 つを分けない）
 	reasonExpired      = "expired"
 	reasonNotYetValid  = "not_yet_valid"
 	reasonIssuer       = "issuer"
@@ -74,7 +74,7 @@ func Reason(err error) string {
 	return "unknown"
 }
 
-// Verifier は、設定（発行元・JWKS の URL・対象）に対するトークンの検証。JWKS の鍵の置き場を持つ（API に 1 つ。並行に使える）。
+// Verifier は、設定（発行元・公開鍵の URL・対象）に対するトークンの検証。公開鍵の置き場を持つ（API に 1 つ。並行に使える）。
 type Verifier struct {
 	keys   *keyCache
 	parser *jwt.Parser
@@ -83,16 +83,16 @@ type Verifier struct {
 }
 
 // NewVerifier は、検証を作る。logf は警告の出力先（nil なら出さない。URL・本文・エラーの文は渡さない）。
-// 発行元・JWKS の URL・対象のどれかが空なら、エラー（空の iss・aud は、ライブラリが検査を省くため。config は、空にならないようにしてある）。
+// 発行元・公開鍵の URL・対象のどれかが空なら、エラー（空の iss・aud は、ライブラリが検査を省くため。config は、空にならないようにしてある）。
 func NewVerifier(cfg Config, logf func(format string, args ...any)) (*Verifier, error) {
-	if cfg.Issuer == "" || cfg.JWKSURL == "" || cfg.Audience == "" {
-		return nil, errors.New("auth: 発行元・JWKS の URL・対象のどれかが空です")
+	if cfg.Issuer == "" || cfg.KeysURL == "" || cfg.Audience == "" {
+		return nil, errors.New("auth: 発行元・公開鍵の URL・対象のどれかが空です")
 	}
 	v := &Verifier{now: time.Now}
 	clock := func() time.Time { return v.now() }
-	v.keys = newKeyCache(cfg.JWKSURL, clock, logf)
+	v.keys = newKeyCache(cfg.KeysURL, clock, logf)
 	v.parser = jwt.NewParser(
-		jwt.WithValidMethods([]string{allowedAlgorithm}), // 鍵を取りに行く前に、alg を ES256 に固定する
+		jwt.WithValidMethods([]string{allowedAlgorithm}), // 鍵を取りに行く前に、alg を RS256 に固定する
 		jwt.WithTimeFunc(clock),
 		jwt.WithLeeway(leeway),
 		jwt.WithExpirationRequired(),
@@ -105,8 +105,8 @@ func NewVerifier(cfg Config, logf func(format string, args ...any)) (*Verifier, 
 
 // Verify は、トークンを検証して、ログイン中の人を返す。受け付けないときは ErrInvalidToken、鍵が取れないときは ErrUnavailable。
 //
-// 順序: 長さ → 形（3 つの部分・JSON）→ alg（ES256 だけ。ここまでは鍵を取りに行かない）→ kid → 鍵（取得）→ 署名 → claims。
-// ライブラリは本文（claims）を鍵より先に読むので、本文が壊れたトークンは、JWKS が取れないときも 401 になる（鍵なしで断れるものは 401）。
+// 順序: 長さ → 形（3 つの部分・JSON）→ alg（RS256 だけ。ここまでは鍵を取りに行かない）→ kid → 鍵（取得）→ 署名 → claims。
+// ライブラリは本文（claims）を鍵より先に読むので、本文が壊れたトークンは、公開鍵が取れないときも 401 になる（鍵なしで断れるものは 401）。
 func (v *Verifier) Verify(token string) (Identity, error) {
 	if token == "" || len(token) > maxTokenBytes {
 		return Identity{}, invalid(reasonMalformed)

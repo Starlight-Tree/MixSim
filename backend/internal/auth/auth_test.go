@@ -1,10 +1,7 @@
 package auth
 
 import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/sha256"
+	"crypto/rsa"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -29,7 +26,7 @@ func wantInvalid(t *testing.T, err error, reason string) {
 }
 
 func TestVerifyAValidTokenGivesTheIdentity(t *testing.T) {
-	srv := newJWKSServer(t)
+	srv := newKeysServer(t)
 	v, _, _ := newTestVerifier(t, srv.url())
 	got, err := v.Verify(token(t, nil))
 	if err != nil {
@@ -41,18 +38,27 @@ func TestVerifyAValidTokenGivesTheIdentity(t *testing.T) {
 	}
 }
 
-// Better Auth の実際の JWKS は alg・use を持たない。使えない鍵が混ざっていても、使える鍵で検証できる。
-func TestVerifyWithAKeyWhoseJWKSEntryHasNoAlgOrUse(t *testing.T) {
-	srv := newJWKSServer(t)
+// 公開鍵の一覧に、使えない鍵（小さい RSA・EC・壊れた PEM など）が混ざっていても、使える鍵（A・B のどちらも）で検証できる。
+func TestVerifyWithEitherUsableKeyWhenUnusableKeysAreMixedIn(t *testing.T) {
+	srv := newKeysServer(t)
 	v, _, _ := newTestVerifier(t, srv.url())
-	tok := signed(t, jwt.SigningMethodES256, keyPlain, kidPlain, claims(testNow))
-	if _, err := v.Verify(tok); err != nil {
-		t.Fatal(err)
+	for _, c := range []struct {
+		kid string
+		key any
+	}{{kidA, keyA}, {kidB, keyB}} {
+		if _, err := v.Verify(signed(t, jwt.SigningMethodRS256, c.key, c.kid, claims(testNow))); err != nil {
+			t.Errorf("%s: %v", c.kid, err)
+		}
+	}
+	// 使えない鍵の kid は、知らない kid と同じ（受け付けない）
+	for _, kid := range []string{"test-weak", "test-ec", "test-garbage", "test-pubkey", "test-number", "test-null"} {
+		_, err := v.Verify(signed(t, jwt.SigningMethodRS256, keyA, kid, claims(testNow)))
+		wantInvalid(t, err, reasonUnknownKey)
 	}
 }
 
 func TestVerifyAudienceMayBeAListContainingOurs(t *testing.T) {
-	srv := newJWKSServer(t)
+	srv := newKeysServer(t)
 	v, _, _ := newTestVerifier(t, srv.url())
 	if _, err := v.Verify(token(t, func(c jwt.MapClaims) { c["aud"] = []string{testAudience, "another-app"} })); err != nil {
 		t.Errorf("配列の aud に自分の名前があるのに断られた: %v", err)
@@ -60,8 +66,8 @@ func TestVerifyAudienceMayBeAListContainingOurs(t *testing.T) {
 }
 
 func TestVerifyAudienceComesFromTheConfig(t *testing.T) {
-	srv := newJWKSServer(t)
-	v, err := NewVerifier(Config{Issuer: testIssuer, JWKSURL: srv.url(), Audience: "another-app"}, nil)
+	srv := newKeysServer(t)
+	v, err := NewVerifier(Config{Issuer: testIssuer, KeysURL: srv.url(), Audience: "another-app"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,13 +75,13 @@ func TestVerifyAudienceComesFromTheConfig(t *testing.T) {
 	if _, err := v.Verify(token(t, func(c jwt.MapClaims) { c["aud"] = "another-app" })); err != nil {
 		t.Errorf("設定の aud の token が断られた: %v", err)
 	}
-	_, err = v.Verify(token(t, nil)) // aud=mixsim は、another-app の API では受け付けない
+	_, err = v.Verify(token(t, nil)) // aud がこのプロジェクトのものは、another-app の API では受け付けない
 	wantInvalid(t, err, reasonAudience)
 }
 
 // 時計のずれは 10 秒まで。exp は「いま - 10 秒」ちょうどで切れる。nbf・iat は「いま + 10 秒」ちょうどまで受け付ける。
 func TestVerifyClockSkewBoundaries(t *testing.T) {
-	srv := newJWKSServer(t)
+	srv := newKeysServer(t)
 	v, _, _ := newTestVerifier(t, srv.url())
 	now := testNow.Unix()
 	cases := []struct {
@@ -106,7 +112,7 @@ func TestVerifyClockSkewBoundaries(t *testing.T) {
 }
 
 func TestVerifyBadClaims(t *testing.T) {
-	srv := newJWKSServer(t)
+	srv := newKeysServer(t)
 	v, _, _ := newTestVerifier(t, srv.url())
 	now := testNow.Unix()
 	cases := []struct {
@@ -124,7 +130,7 @@ func TestVerifyBadClaims(t *testing.T) {
 		{"まだ有効でない（nbf）", func(c jwt.MapClaims) { c["nbf"] = now + 3600 }, reasonNotYetValid},
 		{"未来に発行された（iat）", func(c jwt.MapClaims) { c["iat"] = now + 3600 }, reasonNotYetValid},
 		{"aud が違う", func(c jwt.MapClaims) { c["aud"] = "docunavi" }, reasonAudience},
-		{"aud が mixsim の別名", func(c jwt.MapClaims) { c["aud"] = "mixsim-other" }, reasonAudience},
+		{"aud がプロジェクト ID の別名", func(c jwt.MapClaims) { c["aud"] = testAudience + "-other" }, reasonAudience},
 		{"aud が無い", func(c jwt.MapClaims) { delete(c, "aud") }, reasonMissingClaim},
 		{"aud が null", func(c jwt.MapClaims) { c["aud"] = nil }, reasonMissingClaim},
 		{"aud が空の文字列", func(c jwt.MapClaims) { c["aud"] = "" }, reasonMissingClaim},
@@ -132,6 +138,7 @@ func TestVerifyBadClaims(t *testing.T) {
 		{"aud が数", func(c jwt.MapClaims) { c["aud"] = 5 }, reasonMissingClaim},
 		{"aud の配列に文字列でないものが混ざる", func(c jwt.MapClaims) { c["aud"] = []any{testAudience, 5} }, reasonInvalid},
 		{"iss が違う", func(c jwt.MapClaims) { c["iss"] = "http://evil.example" }, reasonIssuer},
+		{"iss が ID トークンの発行元（securetoken）", func(c jwt.MapClaims) { c["iss"] = "https://securetoken.google.com/" + testProject }, reasonIssuer},
 		{"iss の末尾に / （完全一致）", func(c jwt.MapClaims) { c["iss"] = testIssuer + "/" }, reasonIssuer},
 		{"iss が無い", func(c jwt.MapClaims) { delete(c, "iss") }, reasonMissingClaim},
 		{"iss が文字列でない", func(c jwt.MapClaims) { c["iss"] = 5 }, reasonInvalid},
@@ -151,9 +158,9 @@ func TestVerifyBadClaims(t *testing.T) {
 }
 
 func TestVerifySubBoundariesThatAreAccepted(t *testing.T) {
-	srv := newJWKSServer(t)
+	srv := newKeysServer(t)
 	v, _, _ := newTestVerifier(t, srv.url())
-	for _, sub := range []string{"abcdefgh", strings.Repeat("a", 64), "ba_user-0000_0001", "ABCDEFGH12345678"} {
+	for _, sub := range []string{"abcdefgh", strings.Repeat("a", 64), "ba_user-0000_0001", "ABCDEFGH12345678", testSub} {
 		got, err := v.Verify(token(t, func(c jwt.MapClaims) { c["sub"] = sub }))
 		if err != nil || got.Sub != sub {
 			t.Errorf("sub=%q: %+v, %v", sub, got, err)
@@ -162,12 +169,12 @@ func TestVerifySubBoundariesThatAreAccepted(t *testing.T) {
 }
 
 func TestVerifyRejectsForgeriesAndOtherAlgorithmsWithoutFetchingKeys(t *testing.T) {
-	srv := newJWKSServer(t)
+	srv := newKeysServer(t)
 	v, _, _ := newTestVerifier(t, srv.url())
-	publicJWK, _ := json.Marshal(jwksDocument()["keys"].([]any)[0])
+	publicPEM := keysDocument()[kidA].(string)
 	hs256 := jwt.NewWithClaims(jwt.SigningMethodHS256, claims(testNow))
 	hs256.Header["kid"] = kidA
-	hs256Token, err := hs256.SignedString(publicJWK) // 公開鍵（JWKS で誰でも読める）を共有秘密にした偽造
+	hs256Token, err := hs256.SignedString([]byte(publicPEM)) // 公開鍵（誰でも読める）を共有秘密にした偽造
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,18 +184,18 @@ func TestVerifyRejectsForgeriesAndOtherAlgorithmsWithoutFetchingKeys(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 鍵を取りに行く前に断れるもの（alg が ES256 でない）。JWKS は、一度も取りに行かない。
-	// ライブラリは、知っている別の方式（none・HS256・RS256・PS256・ES384）を「署名の方式が違う」、知らない・無い・文字列でない alg を「検証できない」と分ける。
+	// 鍵を取りに行く前に断れるもの（alg が RS256 でない）。公開鍵は、一度も取りに行かない。
+	// ライブラリは、知っている別の方式（none・HS256・RS384・PS256・ES256）を「署名の方式が違う」、知らない・無い・文字列でない alg を「検証できない」と分ける。
 	// どちらも 401 で、ログの理由だけが違う
 	beforeKey := []struct {
 		name, token, reason string
 	}{
 		{"alg=none", noneToken, reasonSignature},
 		{"HS256（公開鍵を秘密にした偽造）", hs256Token, reasonSignature},
-		{"RS256（正しく署名されていても）", signed(t, jwt.SigningMethodRS256, keyRSA, kidA, claims(testNow)), reasonSignature},
-		{"PS256", signed(t, jwt.SigningMethodPS256, keyRSA, kidA, claims(testNow)), reasonSignature},
-		{"ES384（正しく署名されていても）", signed(t, jwt.SigningMethodES384, keyP384, kidA, claims(testNow)), reasonSignature},
-		{"alg が小文字の es256", retag(t, token(t, nil), `{"alg":"es256","kid":"`+kidA+`"}`), reasonInvalid},
+		{"RS384（正しく署名されていても）", signed(t, jwt.SigningMethodRS384, keyA, kidA, claims(testNow)), reasonSignature},
+		{"PS256（正しく署名されていても）", signed(t, jwt.SigningMethodPS256, keyA, kidA, claims(testNow)), reasonSignature},
+		{"ES256（正しく署名されていても）", signed(t, jwt.SigningMethodES256, keyEC, kidA, claims(testNow)), reasonSignature},
+		{"alg が小文字の rs256", retag(t, token(t, nil), `{"alg":"rs256","kid":"`+kidA+`"}`), reasonInvalid},
 		{"alg が知らない名前", retag(t, token(t, nil), `{"alg":"XX999","kid":"`+kidA+`"}`), reasonInvalid},
 		{"alg が無い", retag(t, token(t, nil), `{"kid":"`+kidA+`"}`), reasonInvalid},
 		{"alg が文字列でない", retag(t, token(t, nil), `{"alg":256,"kid":"`+kidA+`"}`), reasonInvalid},
@@ -199,10 +206,10 @@ func TestVerifyRejectsForgeriesAndOtherAlgorithmsWithoutFetchingKeys(t *testing.
 		})
 	}
 	if n := srv.hits.Load(); n != 0 {
-		t.Errorf("alg が ES256 でないトークンのために JWKS を %d 回取りに行った", n)
+		t.Errorf("alg が RS256 でないトークンのために公開鍵を %d 回取りに行った", n)
 	}
-	// 名前だけ ES256 にした HS256 は、鍵を取って、署名で断る（HMAC の 32 バイトは、ES256 の署名の長さ（64 バイト）ではない）
-	renamed := retag(t, hs256Token, `{"alg":"ES256","kid":"`+kidA+`"}`)
+	// 名前だけ RS256 にした HS256 は、鍵を取って、署名で断る（HMAC の 32 バイトは、RS256 の署名の長さ（256 バイト）ではない）
+	renamed := retag(t, hs256Token, `{"alg":"RS256","kid":"`+kidA+`"}`)
 	wantInvalid(t, verifyErr(v, renamed), reasonSignature)
 }
 
@@ -222,19 +229,19 @@ func retag(t *testing.T, tok, header string) string {
 }
 
 func TestVerifyRejectsABadSignature(t *testing.T) {
-	srv := newJWKSServer(t)
+	srv := newKeysServer(t)
 	v, _, _ := newTestVerifier(t, srv.url())
 	good := token(t, nil)
 	parts := strings.Split(good, ".")
 	forgedClaims := claims(testNow)
-	forgedClaims["sub"] = "ba_admin_00000001"
+	forgedClaims["sub"] = "AdminAdminAdminAdminAdmin0001"
 	forgedJSON, _ := json.Marshal(forgedClaims)
 	cases := map[string]string{
-		"別の鍵で署名（kid は同じ）":          signed(t, jwt.SigningMethodES256, keyOther, kidA, claims(testNow)),
-		"kid が plain の鍵なのに、別の鍵の署名": signed(t, jwt.SigningMethodES256, mustECKey(elliptic.P256()), kidPlain, claims(testNow)),
-		"本文だけ書き換えた":                b64([]byte(`{"alg":"ES256","kid":"`+kidA+`","typ":"JWT"}`)) + "." + b64(forgedJSON) + "." + parts[2],
-		"署名が短い":                    parts[0] + "." + parts[1] + "." + b64([]byte("short")),
-		"署名が空":                     parts[0] + "." + parts[1] + ".",
+		"別の鍵で署名（kid は同じ）":       signed(t, jwt.SigningMethodRS256, keyOther, kidA, claims(testNow)),
+		"kid が B の鍵なのに、A の鍵の署名": signed(t, jwt.SigningMethodRS256, keyA, kidB, claims(testNow)),
+		"本文だけ書き換えた":             b64([]byte(`{"alg":"RS256","kid":"`+kidA+`","typ":"JWT"}`)) + "." + b64(forgedJSON) + "." + parts[2],
+		"署名が短い":                 parts[0] + "." + parts[1] + "." + b64([]byte("short")),
+		"署名が空":                  parts[0] + "." + parts[1] + ".",
 	}
 	for name, tok := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -245,7 +252,7 @@ func TestVerifyRejectsABadSignature(t *testing.T) {
 }
 
 func TestVerifyMalformedTokens(t *testing.T) {
-	srv := newJWKSServer(t)
+	srv := newKeysServer(t)
 	v, _, _ := newTestVerifier(t, srv.url())
 	good := token(t, nil)
 	cases := map[string]string{
@@ -258,7 +265,7 @@ func TestVerifyMalformedTokens(t *testing.T) {
 		"日本語":               "é.é.é",
 		"Bearer を含む":        "Bearer " + good,
 		"ヘッダーが JSON でない":    b64([]byte("not json")) + ".e30.AAAA",
-		"ヘッダーが JSON の配列":    b64([]byte(`["ES256"]`)) + ".e30.AAAA",
+		"ヘッダーが JSON の配列":    b64([]byte(`["RS256"]`)) + ".e30.AAAA",
 		"本文が JSON でない":      strings.Split(good, ".")[0] + "." + b64([]byte("not json")) + "." + strings.Split(good, ".")[2],
 		"本文が JSON の配列":      strings.Split(good, ".")[0] + "." + b64([]byte(`[1]`)) + "." + strings.Split(good, ".")[2],
 		"署名が base64url でない": strings.Split(good, ".")[0] + "." + strings.Split(good, ".")[1] + ".!!!!",
@@ -279,7 +286,7 @@ func TestVerifyMalformedTokens(t *testing.T) {
 
 // 長さの上限（8192 バイト）は、署名・claims を見る前の断り。ほかは全部正しいトークンで、長さだけを境にして確かめる。
 func TestVerifyTokenLengthLimit(t *testing.T) {
-	srv := newJWKSServer(t)
+	srv := newKeysServer(t)
 	v, _, _ := newTestVerifier(t, srv.url())
 	padded := func(n int) string {
 		return token(t, func(c jwt.MapClaims) { c["pad"] = strings.Repeat("a", n) })
@@ -306,31 +313,31 @@ func TestVerifyTokenLengthLimit(t *testing.T) {
 }
 
 func TestVerifyTokenWithoutKidIsRejectedWithoutFetching(t *testing.T) {
-	srv := newJWKSServer(t)
+	srv := newKeysServer(t)
 	v, _, _ := newTestVerifier(t, srv.url())
-	_, err := v.Verify(signed(t, jwt.SigningMethodES256, keyA, "", claims(testNow)))
+	_, err := v.Verify(signed(t, jwt.SigningMethodRS256, keyA, "", claims(testNow)))
 	wantInvalid(t, err, reasonKeyID)
-	_, err = v.Verify(retag(t, token(t, nil), `{"alg":"ES256","kid":""}`))
+	_, err = v.Verify(retag(t, token(t, nil), `{"alg":"RS256","kid":""}`))
 	wantInvalid(t, err, reasonKeyID)
-	_, err = v.Verify(retag(t, token(t, nil), `{"alg":"ES256","kid":7}`))
+	_, err = v.Verify(retag(t, token(t, nil), `{"alg":"RS256","kid":7}`))
 	wantInvalid(t, err, reasonKeyID)
 	if n := srv.hits.Load(); n != 0 {
-		t.Errorf("kid の無いトークンのために JWKS を %d 回取りに行った", n)
+		t.Errorf("kid の無いトークンのために 公開鍵 を %d 回取りに行った", n)
 	}
 }
 
-func TestVerifyUnknownKidIsRejectedAndTheJWKSIsNotHammered(t *testing.T) {
-	srv := newJWKSServer(t)
+func TestVerifyUnknownKidIsRejectedAndThe公開鍵IsNotHammered(t *testing.T) {
+	srv := newKeysServer(t)
 	v, clk, _ := newTestVerifier(t, srv.url())
-	_, err := v.Verify(signed(t, jwt.SigningMethodES256, keyA, "nope-1", claims(testNow)))
+	_, err := v.Verify(signed(t, jwt.SigningMethodRS256, keyA, "nope-1", claims(testNow)))
 	wantInvalid(t, err, reasonUnknownKey)
 	if n := srv.hits.Load(); n != 1 {
 		t.Fatalf("取得 = %d 回", n)
 	}
-	// でたらめな kid を続けても、最小間隔（60 秒）のあいだは、JWKS を取り直さない
+	// でたらめな kid を続けても、最小間隔（60 秒）のあいだは、公開鍵 を取り直さない
 	for i := 0; i < 5; i++ {
 		clk.advance(5 * time.Second)
-		_, err := v.Verify(signed(t, jwt.SigningMethodES256, keyA, "nope-"+string(rune('a'+i)), claims(clk.Now())))
+		_, err := v.Verify(signed(t, jwt.SigningMethodRS256, keyA, "nope-"+string(rune('a'+i)), claims(clk.Now())))
 		wantInvalid(t, err, reasonUnknownKey)
 	}
 	if n := srv.hits.Load(); n != 1 {
@@ -338,7 +345,7 @@ func TestVerifyUnknownKidIsRejectedAndTheJWKSIsNotHammered(t *testing.T) {
 	}
 	// 間隔が過ぎれば、新しい鍵（ローテーション）を取りに行ける
 	clk.advance(120 * time.Second)
-	_, err = v.Verify(signed(t, jwt.SigningMethodES256, keyA, "nope-after", claims(clk.Now())))
+	_, err = v.Verify(signed(t, jwt.SigningMethodRS256, keyA, "nope-after", claims(clk.Now())))
 	wantInvalid(t, err, reasonUnknownKey)
 	if n := srv.hits.Load(); n != 2 {
 		t.Errorf("間隔が過ぎたのに取り直さなかった: %d 回", n)
@@ -346,29 +353,29 @@ func TestVerifyUnknownKidIsRejectedAndTheJWKSIsNotHammered(t *testing.T) {
 }
 
 func TestVerifyPicksUpAKeyRotationForAnUnknownKid(t *testing.T) {
-	srv := newJWKSServer(t)
+	srv := newKeysServer(t)
 	v, clk, _ := newTestVerifier(t, srv.url())
 	if _, err := v.Verify(token(t, nil)); err != nil {
 		t.Fatal(err)
 	}
-	newKey := mustECKey(elliptic.P256())
-	rotated := jwksDocument()
-	rotated["keys"] = append(rotated["keys"].([]any), ecJWK(&newKey.PublicKey, map[string]any{"kid": "rotated-2"}))
-	srv.setDocument(rotated) // web が鍵を回した
-	rotatedToken := func() string { return signed(t, jwt.SigningMethodES256, newKey, "rotated-2", claims(clk.Now())) }
+	newKey := mustRSAKey(2048)
+	rotated := keysDocument()
+	rotated["rotated-2"] = certPEM(newKey, time.Time{})
+	srv.setDocument(rotated) // Google が鍵を回した
+	rotatedToken := func() string { return signed(t, jwt.SigningMethodRS256, newKey, "rotated-2", claims(clk.Now())) }
 	_, err := v.Verify(rotatedToken())
 	wantInvalid(t, err, reasonUnknownKey) // 最小間隔の内は、取り直さない
 	clk.advance(minRefreshInterval + time.Second)
 	if got, err := v.Verify(rotatedToken()); err != nil || got.Sub != testSub {
 		t.Errorf("回した鍵が使えない: %+v, %v", got, err)
 	}
-	if _, err := v.Verify(signed(t, jwt.SigningMethodES256, keyA, kidA, claims(clk.Now()))); err != nil {
-		t.Errorf("古い鍵も、JWKS に残っている間は使える: %v", err)
+	if _, err := v.Verify(signed(t, jwt.SigningMethodRS256, keyA, kidA, claims(clk.Now()))); err != nil {
+		t.Errorf("古い鍵も、公開鍵 に残っている間は使える: %v", err)
 	}
 }
 
 func TestVerifyKeysAreCachedAndRefreshedAfterTheTTL(t *testing.T) {
-	srv := newJWKSServer(t)
+	srv := newKeysServer(t)
 	v, clk, _ := newTestVerifier(t, srv.url())
 	for i := 0; i < 3; i++ {
 		if _, err := v.Verify(token(t, nil)); err != nil {
@@ -379,14 +386,14 @@ func TestVerifyKeysAreCachedAndRefreshedAfterTheTTL(t *testing.T) {
 		t.Fatalf("取得 = %d 回（鍵は覚えているはず）", n)
 	}
 	clk.advance(keysTTL - time.Second)
-	if _, err := v.Verify(signed(t, jwt.SigningMethodES256, keyA, kidA, claims(clk.Now()))); err != nil {
+	if _, err := v.Verify(signed(t, jwt.SigningMethodRS256, keyA, kidA, claims(clk.Now()))); err != nil {
 		t.Fatal(err)
 	}
 	if n := srv.hits.Load(); n != 1 {
 		t.Errorf("期限（600 秒）の前に取り直した: %d 回", n)
 	}
 	clk.advance(2 * time.Second)
-	if _, err := v.Verify(signed(t, jwt.SigningMethodES256, keyA, kidA, claims(clk.Now()))); err != nil {
+	if _, err := v.Verify(signed(t, jwt.SigningMethodRS256, keyA, kidA, claims(clk.Now()))); err != nil {
 		t.Fatal(err)
 	}
 	if n := srv.hits.Load(); n != 2 {
@@ -394,17 +401,17 @@ func TestVerifyKeysAreCachedAndRefreshedAfterTheTTL(t *testing.T) {
 	}
 }
 
-// ---- JWKS が取れないとき ----
+// ---- 公開鍵 が取れないとき ----
 
-func TestVerifyKeepsUsingPreviousKeysWhenTheJWKSFails(t *testing.T) {
-	srv := newJWKSServer(t)
+func TestVerifyKeepsUsingPreviousKeysWhenThe公開鍵Fails(t *testing.T) {
+	srv := newKeysServer(t)
 	v, clk, logs := newTestVerifier(t, srv.url())
 	if _, err := v.Verify(token(t, nil)); err != nil {
 		t.Fatal(err)
 	}
 	srv.setStatus(500)
 	clk.advance(keysTTL + time.Second)
-	mk := func() string { return signed(t, jwt.SigningMethodES256, keyA, kidA, claims(clk.Now())) }
+	mk := func() string { return signed(t, jwt.SigningMethodRS256, keyA, kidA, claims(clk.Now())) }
 	if _, err := v.Verify(mk()); err != nil { // 取り直しに失敗しても、前の鍵で続ける
 		t.Fatalf("前の鍵で続けられない: %v", err)
 	}
@@ -415,7 +422,7 @@ func TestVerifyKeepsUsingPreviousKeysWhenTheJWKSFails(t *testing.T) {
 	if n := srv.hits.Load(); n != hits {
 		t.Errorf("最小間隔の内に、また取りに行った: %d → %d", hits, n)
 	}
-	if !strings.Contains(logs.text(), "JWKS を取得できませんでした (status)") {
+	if !strings.Contains(logs.text(), "公開鍵を取得できませんでした (status)") {
 		t.Errorf("ログ = %q", logs.text())
 	}
 	// 間隔が過ぎて、web が戻っていれば、取り直せる
@@ -429,23 +436,24 @@ func TestVerifyKeepsUsingPreviousKeysWhenTheJWKSFails(t *testing.T) {
 	}
 }
 
-func TestVerifyWithoutKeysAndTheJWKSDownIsUnavailable(t *testing.T) {
-	for name, setup := range map[string]func(*jwksServer){
-		"500":         func(s *jwksServer) { s.setStatus(500) },
-		"404":         func(s *jwksServer) { s.setStatus(404) },
-		"200 だが本文が空":  func(s *jwksServer) { s.setBody(nil) },
-		"JSON でない":    func(s *jwksServer) { s.setBody([]byte("<html>not json</html>")) },
-		"JSON の配列":    func(s *jwksServer) { s.setBody([]byte("[1, 2]")) },
-		"JSON の null": func(s *jwksServer) { s.setBody([]byte("null")) },
-		"keys が空":     func(s *jwksServer) { s.setBody([]byte(`{"keys":[]}`)) },
-		"keys が配列でない": func(s *jwksServer) { s.setBody([]byte(`{"keys":"x"}`)) },
-		"keys が無い":    func(s *jwksServer) { s.setBody([]byte(`{}`)) },
-		"使える鍵が 1 つも無い": func(s *jwksServer) {
-			s.setDocument(map[string]any{"keys": []any{ecJWK(&keyP384.PublicKey, map[string]any{"kid": "p384"})}})
+func TestVerifyWithoutKeysAndThe公開鍵DownIsUnavailable(t *testing.T) {
+	for name, setup := range map[string]func(*keysServer){
+		"500":         func(s *keysServer) { s.setStatus(500) },
+		"404":         func(s *keysServer) { s.setStatus(404) },
+		"200 だが本文が空":  func(s *keysServer) { s.setBody(nil) },
+		"JSON でない":    func(s *keysServer) { s.setBody([]byte("<html>not json</html>")) },
+		"JSON の配列":    func(s *keysServer) { s.setBody([]byte("[1, 2]")) },
+		"JSON の null": func(s *keysServer) { s.setBody([]byte("null")) },
+		"一覧が空":        func(s *keysServer) { s.setBody([]byte(`{}`)) },
+		"公開鍵 の形（鍵が配列）": func(s *keysServer) {
+			s.setBody([]byte(`{"keys":[{"kty":"RSA","kid":"` + kidA + `","n":"AQAB","e":"AQAB"}]}`))
+		},
+		"使える鍵が 1 つも無い": func(s *keysServer) {
+			s.setDocument(map[string]any{"test-weak": certPEM(keyWeak, time.Time{}), "test-ec": certPEM(keyEC, time.Time{})})
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			srv := newJWKSServer(t)
+			srv := newKeysServer(t)
 			setup(srv)
 			v, _, _ := newTestVerifier(t, srv.url())
 			_, err := v.Verify(token(t, nil))
@@ -457,7 +465,7 @@ func TestVerifyWithoutKeysAndTheJWKSDownIsUnavailable(t *testing.T) {
 }
 
 func TestVerifyConnectionRefusedIsUnavailableAndLogsNoAddress(t *testing.T) {
-	srv := newJWKSServer(t)
+	srv := newKeysServer(t)
 	url := srv.url()
 	srv.Close() // 接続を拒否される
 	v, _, logs := newTestVerifier(t, url)
@@ -465,7 +473,7 @@ func TestVerifyConnectionRefusedIsUnavailableAndLogsNoAddress(t *testing.T) {
 	if !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("err = %v", err)
 	}
-	for _, leaked := range []string{url, strings.TrimPrefix(srv.Server.URL, "http://"), "127.0.0.1", "refused", "dial", "jwks"} {
+	for _, leaked := range []string{url, strings.TrimPrefix(srv.Server.URL, "http://"), "127.0.0.1", "refused", "dial", "publicKeys"} {
 		if strings.Contains(logs.text(), leaked) || strings.Contains(err.Error(), leaked) {
 			t.Errorf("ログ・エラーに %q が入っている: %q / %v", leaked, logs.text(), err)
 		}
@@ -477,7 +485,7 @@ func TestVerifyConnectionRefusedIsUnavailableAndLogsNoAddress(t *testing.T) {
 
 // web が落ちている間、要求のたびに取得を待たせない（API の処理を詰まらせない）。
 func TestVerifyFailureIsNotRetriedOnEveryRequest(t *testing.T) {
-	srv := newJWKSServer(t)
+	srv := newKeysServer(t)
 	srv.setStatus(503)
 	v, clk, _ := newTestVerifier(t, srv.url())
 	for i := 0; i < 4; i++ {
@@ -492,7 +500,7 @@ func TestVerifyFailureIsNotRetriedOnEveryRequest(t *testing.T) {
 	// 間隔（5 秒）が過ぎれば、もう一度試す。web が戻っていれば、そのまま使える
 	clk.advance(failureBackoff)
 	srv.setStatus(200)
-	if _, err := v.Verify(signed(t, jwt.SigningMethodES256, keyA, kidA, claims(clk.Now()))); err != nil {
+	if _, err := v.Verify(signed(t, jwt.SigningMethodRS256, keyA, kidA, claims(clk.Now()))); err != nil {
 		t.Fatal(err)
 	}
 	if n := srv.hits.Load(); n != 2 {
@@ -500,30 +508,30 @@ func TestVerifyFailureIsNotRetriedOnEveryRequest(t *testing.T) {
 	}
 }
 
-// 使える鍵が 1 つも無い JWKS は、取得の失敗として扱う（前の鍵は捨てない）。
-func TestVerifyJWKSWithoutUsableKeysKeepsTheOldKeys(t *testing.T) {
-	srv := newJWKSServer(t)
-	srv.setBody([]byte(`{"keys":[]}`))
+// 使える鍵が 1 つも無い 公開鍵 は、取得の失敗として扱う（前の鍵は捨てない）。
+func TestVerify公開鍵WithoutUsableKeysKeepsTheOldKeys(t *testing.T) {
+	srv := newKeysServer(t)
+	srv.setBody([]byte(`{}`))
 	v, clk, _ := newTestVerifier(t, srv.url())
 	if _, err := v.Verify(token(t, nil)); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("err = %v", err)
 	}
-	srv.setDocument(jwksDocument())
+	srv.setDocument(keysDocument())
 	clk.advance(failureBackoff)
-	mk := func() string { return signed(t, jwt.SigningMethodES256, keyA, kidA, claims(clk.Now())) }
+	mk := func() string { return signed(t, jwt.SigningMethodRS256, keyA, kidA, claims(clk.Now())) }
 	if _, err := v.Verify(mk()); err != nil {
 		t.Fatal(err)
 	}
-	srv.setBody([]byte(`{"keys":[]}`))
+	srv.setBody([]byte(`{}`))
 	clk.advance(keysTTL + time.Second)
 	if _, err := v.Verify(mk()); err != nil {
-		t.Errorf("使える鍵が無い JWKS で、前の鍵を捨てた: %v", err)
+		t.Errorf("使える鍵が無い 公開鍵 で、前の鍵を捨てた: %v", err)
 	}
 }
 
-// 鍵を使う検証だけが 503。鍵が要らずに断れるもの（形・alg）は、JWKS が落ちていても 401（鍵の取得に失敗しない）。
-func TestVerifyWhatCanBeRefusedWithoutAKeyIsStillInvalidWhenTheJWKSIsDown(t *testing.T) {
-	srv := newJWKSServer(t)
+// 鍵を使う検証だけが 503。鍵が要らずに断れるもの（形・alg）は、公開鍵 が落ちていても 401（鍵の取得に失敗しない）。
+func TestVerifyWhatCanBeRefusedWithoutAKeyIsStillInvalidWhenThe公開鍵IsDown(t *testing.T) {
+	srv := newKeysServer(t)
 	srv.setStatus(500)
 	v, _, _ := newTestVerifier(t, srv.url())
 	none := jwt.NewWithClaims(jwt.SigningMethodNone, claims(testNow))
@@ -531,23 +539,23 @@ func TestVerifyWhatCanBeRefusedWithoutAKeyIsStillInvalidWhenTheJWKSIsDown(t *tes
 	noneToken, _ := none.SignedString(jwt.UnsafeAllowNoneSignatureType)
 	for name, tok := range map[string]string{
 		"空": "", "形が違う": "not-a-jwt", "alg=none": noneToken,
-		"kid が無い": signed(t, jwt.SigningMethodES256, keyA, "", claims(testNow)),
+		"kid が無い": signed(t, jwt.SigningMethodRS256, keyA, "", claims(testNow)),
 	} {
 		if _, err := v.Verify(tok); !errors.Is(err, ErrInvalidToken) {
 			t.Errorf("%s: err = %v, 期待 ErrInvalidToken", name, err)
 		}
 	}
 	if n := srv.hits.Load(); n != 0 {
-		t.Errorf("鍵の要らない断りのために、JWKS を %d 回取りに行った", n)
+		t.Errorf("鍵の要らない断りのために、公開鍵 を %d 回取りに行った", n)
 	}
 	if _, err := v.Verify(token(t, nil)); !errors.Is(err, ErrUnavailable) {
 		t.Errorf("鍵が要るものは 503 のはず: %v", err)
 	}
 }
 
-// 同時に来た要求は、JWKS への問い合わせを 1 回に束ねる（-race で、鍵の置き場の排他も確かめる）。
-func TestVerifyConcurrentRequestsFetchTheJWKSOnce(t *testing.T) {
-	srv := newJWKSServer(t)
+// 同時に来た要求は、公開鍵 への問い合わせを 1 回に束ねる（-race で、鍵の置き場の排他も確かめる）。
+func TestVerifyConcurrentRequestsFetchThe公開鍵Once(t *testing.T) {
+	srv := newKeysServer(t)
 	srv.setDelay(100 * time.Millisecond) // 取得の最中に、ほかの要求が来るように
 	v, _, _ := newTestVerifier(t, srv.url())
 	tok := token(t, nil)
@@ -573,14 +581,14 @@ func TestVerifyConcurrentRequestsFetchTheJWKSOnce(t *testing.T) {
 	}
 }
 
-func TestNewVerifierRefusesAnEmptyIssuerJWKSURLOrAudience(t *testing.T) {
-	full := Config{Issuer: testIssuer, JWKSURL: "http://web:3000/api/auth/jwks", Audience: testAudience}
+func TestNewVerifierRefusesAnEmptyIssuerKeysURLOrAudience(t *testing.T) {
+	full := Config{Issuer: testIssuer, KeysURL: "http://api.test/publicKeys", Audience: testAudience}
 	if _, err := NewVerifier(full, nil); err != nil {
 		t.Fatalf("正しい設定が断られた: %v", err)
 	}
 	for name, mutate := range map[string]func(*Config){
 		"Issuer":   func(a *Config) { a.Issuer = "" },
-		"JWKSURL":  func(a *Config) { a.JWKSURL = "" },
+		"KeysURL":  func(a *Config) { a.KeysURL = "" },
 		"Audience": func(a *Config) { a.Audience = "" },
 	} {
 		cfg := full
@@ -600,31 +608,16 @@ func TestReasonOfOtherErrorsIsUnknown(t *testing.T) {
 	}
 }
 
-// 秘密を共有する形の偽造（HS256）が、鍵を使わずに断られることの別の確かめ: 検証に使う鍵の型は *ecdsa.PublicKey だけ。
-func TestKeyForReturnsOnlyECDSAPublicKeys(t *testing.T) {
-	srv := newJWKSServer(t)
+// 秘密を共有する形の偽造（HS256）が、鍵を使わずに断られることの別の確かめ: 検証に使う鍵の型は *rsa.PublicKey だけ。
+func TestKeyForReturnsOnlyRSAPublicKeys(t *testing.T) {
+	srv := newKeysServer(t)
 	v, _, _ := newTestVerifier(t, srv.url())
 	tok := &jwt.Token{Header: map[string]any{"kid": kidA}}
 	k, err := v.keyFor(tok)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := k.(*ecdsa.PublicKey); !ok {
+	if _, ok := k.(*rsa.PublicKey); !ok {
 		t.Errorf("鍵の型 = %T", k)
 	}
-}
-
-// 署名は、64 バイトの R||S 形式（JOSE）だけ。DER 形式の署名（ASN.1）は受け付けない。
-func TestVerifyRejectsADERSignature(t *testing.T) {
-	srv := newJWKSServer(t)
-	v, _, _ := newTestVerifier(t, srv.url())
-	good := token(t, nil)
-	parts := strings.Split(good, ".")
-	digest := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
-	der, err := ecdsa.SignASN1(rand.Reader, keyA, digest[:])
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = v.Verify(parts[0] + "." + parts[1] + "." + b64(der))
-	wantInvalid(t, err, reasonSignature)
 }

@@ -1,9 +1,10 @@
 package auth
 
-// Config は、JWT の検証の設定。Issuer は画面の BETTER_AUTH_URL（JWT の iss）、JWKSURL は API から届く JWKS の URL
-// （compose の中では http://frontend:3000/api/auth/jwks）、Audience は JWT の aud（画面側の JWT_AUDIENCE と同じ値）。
+// Config は、トークンの検証の設定。Issuer は JWT の iss（Identity Platform のセッション Cookie では https://session.firebase.google.com/<プロジェクト ID>）、
+// KeysURL は署名の公開鍵（kid → X.509 証明書の PEM）の一覧の URL（Google の https://www.googleapis.com/identitytoolkit/v3/relyingparty/publicKeys）、
+// Audience は JWT の aud（プロジェクト ID）。
 type Config struct {
 	Issuer   string
-	JWKSURL  string
+	KeysURL  string
 	Audience string
 }

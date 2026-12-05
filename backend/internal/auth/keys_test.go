@@ -3,10 +3,14 @@ package auth
 import (
 	"bytes"
 	"compress/gzip"
-	"crypto/ecdsa"
-	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
+	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -15,78 +19,36 @@ import (
 	"time"
 )
 
-// absent は、鍵の項目を「無い」にする目印（nil は、JSON の null になる）
-type absent struct{}
-
-func TestParseJWKSKeepsOnlyUsableKeys(t *testing.T) {
-	good := ecJWK(&keyA.PublicKey, map[string]any{"kid": kidA, "alg": "ES256", "use": "sig"})
-	with := func(extra map[string]any) map[string]any {
-		m := map[string]any{}
-		for k, v := range good {
-			m[k] = v
-		}
-		for k, v := range extra {
-			if _, gone := v.(absent); gone {
-				delete(m, k)
-				continue
-			}
-			m[k] = v // nil は JSON の null になる
-		}
-		return m
-	}
-	doc := map[string]any{"keys": []any{
-		good,
-		with(map[string]any{"kid": ""}),                          // kid が空
-		with(map[string]any{"kid": absent{}}),                    // kid なし
-		with(map[string]any{"kid": nil}),                         // kid が null
-		with(map[string]any{"kid": 7}),                           // kid が文字列でない
-		with(map[string]any{"kid": "enc", "use": "enc"}),         // 署名用ではない
-		with(map[string]any{"kid": "use-null", "use": nil}),      // use が null（持っていて署名用でない）
-		with(map[string]any{"kid": "alg-es384", "alg": "ES384"}), // alg が ES256 でない
-		with(map[string]any{"kid": "alg-rs256", "alg": "RS256"}), // alg が ES256 でない
-		with(map[string]any{"kid": "garbled", "x": 12345}),       // 壊れた鍵（捨てるだけで、ほかの鍵は使える）
-		with(map[string]any{"kid": "garbled2", "x": "!!!"}),      // base64url でない
-		with(map[string]any{"kid": "no-y", "y": absent{}}),       // y が無い
-		with(map[string]any{"kid": "no-crv", "crv": absent{}}),   // crv が無い
-		with(map[string]any{"kid": "crv-384", "crv": "P-384"}),   // 曲線が P-256 でない
-		ecJWK(&keyP384.PublicKey, map[string]any{"kid": "p384"}), // ES384 の鍵は使わない
-		map[string]any{"kty": "RSA", "kid": "rsa", "n": "AQAB", "e": "AQAB"},
-		map[string]any{"kty": "oct", "kid": "sym", "k": "c2VjcmV0"}, // 共有秘密の鍵は使わない
-		map[string]any{"kty": "OKP", "crv": "Ed25519", "kid": "ed", "x": b64(edPublic)},
-		"not-a-dict",
-		nil,
-		42,
-	}}
-	b, _ := json.Marshal(doc)
-	keys, err := parseJWKS(b)
+func TestParseKeysKeepsOnlyUsableKeys(t *testing.T) {
+	b, _ := json.Marshal(keysDocument())
+	keys, err := parseKeys(b)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(keys) != 1 || keys[kidA] == nil || !keys[kidA].Equal(&keyA.PublicKey) {
+	if len(keys) != 2 || keys[kidA] == nil || !keys[kidA].Equal(&keyA.PublicKey) || keys[kidB] == nil || !keys[kidB].Equal(&keyB.PublicKey) {
 		t.Errorf("使える鍵 = %d 個: %v", len(keys), keys)
 	}
 }
 
-func TestParseJWKSErrors(t *testing.T) {
+func TestParseKeysErrors(t *testing.T) {
+	good, _ := json.Marshal(certPEM(keyA, time.Time{}))
 	cases := []struct {
 		name, body, kind string
 	}{
 		{"空", ``, "not_json"},
 		{"JSON でない", `<html>not json</html>`, "not_json"},
-		{"切れた JSON", `{"keys": [`, "not_json"},
+		{"切れた JSON", `{"` + kidA + `": "-----BEGIN`, "not_json"},
 		{"配列", `[1, 2]`, "not_object"},
-		{"文字列", `"keys"`, "not_object"},
+		{"文字列", string(good), "not_object"},
 		{"null", `null`, "not_object"},
 		{"数", `1`, "not_object"},
-		{"keys が無い", `{}`, "no_usable_keys"},
-		{"keys が配列でない", `{"keys": "x"}`, "no_usable_keys"},
-		{"keys が空", `{"keys": []}`, "no_usable_keys"},
-		{"keys が null", `{"keys": null}`, "no_usable_keys"},
-		{"keys が全部使えない", `{"keys": [{"kty":"oct","kid":"a","k":"AA"}, 1]}`, "no_usable_keys"},
+		{"一覧が空", `{}`, "no_usable_keys"},
+		{"JWKS の形（鍵が配列に入っている）", `{"keys":[{"kty":"RSA","kid":"a","n":"AQAB","e":"AQAB"}]}`, "no_usable_keys"},
+		{"値が全部、使えない", `{"a": 1, "b": null, "c": "not a pem", "d": {"x": 1}}`, "no_usable_keys"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			keys, err := parseJWKS([]byte(c.body))
+			keys, err := parseKeys([]byte(c.body))
 			if err == nil || keys != nil || fetchKind(err) != c.kind {
 				t.Errorf("keys=%v err=%v kind=%s, 期待 kind=%s", keys, err, fetchKind(err), c.kind)
 			}
@@ -94,87 +56,65 @@ func TestParseJWKSErrors(t *testing.T) {
 	}
 }
 
-func TestParseJWKSLaterEntryWithTheSameKidWins(t *testing.T) {
-	doc := map[string]any{"keys": []any{
-		ecJWK(&keyA.PublicKey, map[string]any{"kid": "same"}),
-		ecJWK(&keyPlain.PublicKey, map[string]any{"kid": "same"}),
-	}}
-	b, _ := json.Marshal(doc)
-	keys, err := parseJWKS(b)
-	if err != nil || len(keys) != 1 || !keys["same"].Equal(&keyPlain.PublicKey) {
+// 同じ kid が 2 回あれば、あとのものが使われる（JSON のオブジェクトを読むときの決まり）。
+func TestParseKeysLaterEntryWithTheSameKidWins(t *testing.T) {
+	a, _ := json.Marshal(certPEM(keyA, time.Time{}))
+	b, _ := json.Marshal(certPEM(keyB, time.Time{}))
+	keys, err := parseKeys([]byte(`{"same":` + string(a) + `,"same":` + string(b) + `}`))
+	if err != nil || len(keys) != 1 || !keys["same"].Equal(&keyB.PublicKey) {
 		t.Errorf("keys=%v err=%v", keys, err)
 	}
 }
 
-// findKey は、条件に合う P-256 の鍵が出るまで作る（先頭が 0 の座標は、約 1/256）。
-func findKey(t *testing.T, ok func(*ecdsa.PrivateKey) bool) *ecdsa.PrivateKey {
-	t.Helper()
-	for i := 0; i < 20000; i++ {
-		if k := mustECKey(elliptic.P256()); ok(k) {
-			return k
-		}
-	}
-	t.Fatal("条件に合う鍵を作れなかった")
-	return nil
-}
-
-func TestParseKeyCoordinates(t *testing.T) {
-	// 先頭が 0 の座標は、省いて書く送り手がいる。短いものは 0 で埋めて、同じ鍵になる
-	shortX := findKey(t, func(k *ecdsa.PrivateKey) bool { return k.X.BitLen() <= 248 })
-	shortY := findKey(t, func(k *ecdsa.PrivateKey) bool { return k.Y.BitLen() <= 248 })
-	for name, k := range map[string]*ecdsa.PrivateKey{"x": shortX, "y": shortY} {
-		jwk := map[string]any{"kty": "EC", "crv": "P-256", "kid": "short", "x": b64(k.X.Bytes()), "y": b64(k.Y.Bytes())} // Bytes() は先頭の 0 を省く
-		_, key, ok := parseKey(jwk)
-		if !ok || !key.Equal(&k.PublicKey) {
-			t.Errorf("先頭の 0 を省いた %s を読めない: ok=%v", name, ok)
-		}
-	}
-
-	full := ecJWK(&keyA.PublicKey, map[string]any{"kid": "k"})
-	mut := func(over map[string]any) map[string]any {
-		m := map[string]any{}
-		for k, v := range full {
-			m[k] = v
-		}
-		for k, v := range over {
-			m[k] = v
-		}
-		return m
-	}
+func TestParseCertificateKey(t *testing.T) {
+	pemA := certPEM(keyA, time.Time{})
+	key3072 := mustRSAKey(3072)
 	cases := []struct {
 		name string
-		jwk  map[string]any
+		text string
 		ok   bool
 	}{
-		{"そのまま", full, true},
-		{"= の埋めが付いた座標", mut(map[string]any{"x": full["x"].(string) + "=", "y": full["y"].(string) + "=="}), true},
-		{"x が 33 バイト", mut(map[string]any{"x": b64(append([]byte{0}, keyA.X.FillBytes(make([]byte, 32))...))}), false},
-		{"x が空", mut(map[string]any{"x": ""}), false},
-		{"y が空", mut(map[string]any{"y": ""}), false},
-		{"標準の base64（+ /）は読まない", mut(map[string]any{"x": "+/+/+/+/+/+/+/+/+/+/+/+/+/+/+/+/+/+/+/+/+/8"}), false},
-		{"曲線の上に無い点", mut(map[string]any{"y": b64(make([]byte, 32))}), false},
-		{"x と y が入れ替わった点", mut(map[string]any{"x": full["y"], "y": full["x"]}), false},
-		{"無限遠点（0, 0）", mut(map[string]any{"x": b64(make([]byte, 32)), "y": b64(make([]byte, 32))}), false},
-		{"use が sig", mut(map[string]any{"use": "sig"}), true},
-		{"use が大文字", mut(map[string]any{"use": "SIG"}), false},
-		{"alg が ES256", mut(map[string]any{"alg": "ES256"}), true},
-		{"alg が es256（小文字）", mut(map[string]any{"alg": "es256"}), false},
-		{"d（秘密鍵）が付いていても、公開鍵の部分だけを使う", mut(map[string]any{"d": "AAAA"}), true},
+		{"そのまま", pemA, true},
+		{"前後に空白・改行・別の文字がある", "  \n# comment\n" + pemA + "\ntrailer\n", true},
+		{"3072 ビット", certPEM(key3072, time.Time{}), true},
+		{"2048 ビット未満（1024）", certPEM(keyWeak, time.Time{}), false},
+		{"EC の鍵", certPEM(keyEC, time.Time{}), false},
+		{"期限が切れた証明書でも、鍵だけを使う", certPEM(keyA, time.Now().Add(-time.Hour)), true},
+		{"空", "", false},
+		{"PEM でない", "MIIB...", false},
+		{"公開鍵だけの PEM（証明書でない）", string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: mustMarshalPKIX(&keyA.PublicKey)})), false},
+		{"種類が CERTIFICATE でない（中身は証明書）", strings.NewReplacer("BEGIN CERTIFICATE", "BEGIN TRUSTED CERTIFICATE", "END CERTIFICATE", "END TRUSTED CERTIFICATE").Replace(pemA), false},
+		{"中身が証明書でない", string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte("not der")})), false},
+		{"途中で切れている", pemA[:len(pemA)/2], false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			kid, key, ok := parseKey(c.jwk)
-			if ok != c.ok || (ok && (kid != "k" || key == nil)) {
+			key, ok := parseCertificateKey(c.text)
+			if ok != c.ok || (ok && key == nil) {
 				t.Errorf("ok = %v, 期待 %v", ok, c.ok)
 			}
 		})
 	}
 }
 
+// 証明書は、2 つの鍵を持たない（公開鍵は 1 つ）。署名の鍵と証明書の公開鍵が同じことを、実際の署名で確かめる。
+func TestParseCertificateKeyIsTheCertificatesPublicKey(t *testing.T) {
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(7), Subject: pkix.Name{CommonName: "x"}, NotAfter: time.Now().Add(time.Hour)}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &keyB.PublicKey, keyA) // A が署名した、B の公開鍵の証明書
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, ok := parseCertificateKey(string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})))
+	if !ok || !key.Equal(&keyB.PublicKey) || key.Equal(&keyA.PublicKey) {
+		t.Errorf("ok=%v: 証明書に入っている公開鍵（B）でなく、署名した鍵（A）を使った可能性がある", ok)
+	}
+	var _ *rsa.PublicKey = key
+}
+
 // ---- 本物の HTTP での取得 ----
 
 func TestFetchSendsAcceptAndUserAgent(t *testing.T) {
-	srv := newJWKSServer(t)
+	srv := newKeysServer(t)
 	v, _, _ := newTestVerifier(t, srv.url())
 	if _, err := v.Verify(token(t, nil)); err != nil {
 		t.Fatal(err)
@@ -184,14 +124,14 @@ func TestFetchSendsAcceptAndUserAgent(t *testing.T) {
 		t.Errorf("ヘッダー = %v", h)
 	}
 	if h.Get("Authorization") != "" || h.Get("Cookie") != "" {
-		t.Errorf("認証情報を JWKS の取得に付けている: %v", h)
+		t.Errorf("認証情報を 公開鍵 の取得に付けている: %v", h)
 	}
 }
 
 // 本文の上限は 1,000,000 バイト。ちょうどは読み、1 バイト超えたら失敗。
 func TestFetchBodyLimit(t *testing.T) {
 	doc := func(size int) []byte {
-		base := map[string]any{"keys": []any{ecJWK(&keyA.PublicKey, map[string]any{"kid": kidA})}, "pad": ""}
+		base := map[string]any{kidA: certPEM(keyA, time.Time{}), "pad": ""}
 		b, _ := json.Marshal(base)
 		padding := size - len(b)
 		base["pad"] = strings.Repeat("a", padding)
@@ -201,19 +141,19 @@ func TestFetchBodyLimit(t *testing.T) {
 		}
 		return b
 	}
-	srv := newJWKSServer(t)
+	srv := newKeysServer(t)
 	v, _, _ := newTestVerifier(t, srv.url())
 
-	srv.setBody(doc(maxJWKSBytes))
+	srv.setBody(doc(maxKeysBytes))
 	if _, err := v.Verify(token(t, nil)); err != nil {
-		t.Errorf("上限ちょうどの JWKS を読めない: %v", err)
+		t.Errorf("上限ちょうどの 公開鍵 を読めない: %v", err)
 	}
 
-	srv2 := newJWKSServer(t)
-	srv2.setBody(doc(maxJWKSBytes + 1))
+	srv2 := newKeysServer(t)
+	srv2.setBody(doc(maxKeysBytes + 1))
 	v2, _, logs := newTestVerifier(t, srv2.url())
 	if _, err := v2.Verify(token(t, nil)); !errors.Is(err, ErrUnavailable) {
-		t.Errorf("上限を 1 バイト超えた JWKS を読んでしまった: %v", err)
+		t.Errorf("上限を 1 バイト超えた 公開鍵 を読んでしまった: %v", err)
 	}
 	if !strings.Contains(logs.text(), "(too_large)") {
 		t.Errorf("ログ = %q", logs.text())
@@ -225,7 +165,7 @@ func TestFetchStopsReadingAnEndlessBody(t *testing.T) {
 	var written atomic.Int64
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		chunk := bytes.Repeat([]byte("a"), 64<<10)
-		_, _ = w.Write([]byte(`{"keys":[],"pad":"`))
+		_, _ = w.Write([]byte(`{"pad":"`))
 		for written.Load() < 200<<20 { // 読むのをやめない相手への安全弁（200 MB）
 			n, err := w.Write(chunk)
 			written.Add(int64(n))
@@ -252,11 +192,11 @@ func TestFetchStopsReadingAnEndlessBody(t *testing.T) {
 func TestFetchLimitAppliesToTheDecompressedBody(t *testing.T) {
 	var gz bytes.Buffer
 	w := gzip.NewWriter(&gz)
-	_, _ = w.Write([]byte(`{"keys":[],"pad":"`))
-	_, _ = w.Write(bytes.Repeat([]byte("a"), 5*maxJWKSBytes))
+	_, _ = w.Write([]byte(`{"pad":"`))
+	_, _ = w.Write(bytes.Repeat([]byte("a"), 5*maxKeysBytes))
 	_, _ = w.Write([]byte(`"}`))
 	_ = w.Close()
-	if gz.Len() > maxJWKSBytes {
+	if gz.Len() > maxKeysBytes {
 		t.Fatalf("圧縮後が大きすぎる: %d", gz.Len())
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -273,12 +213,12 @@ func TestFetchLimitAppliesToTheDecompressedBody(t *testing.T) {
 	}
 }
 
-// 転送先へは行かない（JWKS の URL は、設定した 1 つだけ）。転送の応答は失敗として扱う。
+// 転送先へは行かない（公開鍵の URL は、設定した 1 つだけ）。転送の応答は失敗として扱う。
 func TestFetchDoesNotFollowRedirects(t *testing.T) {
 	var targetHits atomic.Int32
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		targetHits.Add(1)
-		_ = json.NewEncoder(w).Encode(jwksDocument())
+		_ = json.NewEncoder(w).Encode(keysDocument())
 	}))
 	defer target.Close()
 	for _, code := range []int{http.StatusMovedPermanently, http.StatusFound, http.StatusTemporaryRedirect, http.StatusPermanentRedirect} {
@@ -300,7 +240,7 @@ func TestFetchDoesNotFollowRedirects(t *testing.T) {
 }
 
 func TestFetchTimesOutWithoutWaitingForASlowServer(t *testing.T) {
-	srv := newJWKSServer(t)
+	srv := newKeysServer(t)
 	srv.setDelay(2 * time.Second)
 	v, _, logs := newTestVerifier(t, srv.url())
 	v.keys.client.Timeout = 300 * time.Millisecond
@@ -346,7 +286,7 @@ func TestFetchTimesOutWhileReadingTheBody(t *testing.T) {
 
 // 失敗のログに、URL・本文・エラーの文（接続先のアドレス）を出さない。
 func TestFetchFailureLogsOnlyTheKind(t *testing.T) {
-	srv := newJWKSServer(t)
+	srv := newKeysServer(t)
 	srv.setStatus(500)
 	srv.setBody([]byte("secret-body-marker"))
 	v, _, logs := newTestVerifier(t, srv.url())
@@ -355,19 +295,19 @@ func TestFetchFailureLogsOnlyTheKind(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := logs.text()
-	for _, leaked := range []string{srv.Server.URL, "127.0.0.1", "secret-body-marker", tok, "jwks", jwksPath} {
+	for _, leaked := range []string{srv.Server.URL, "127.0.0.1", "secret-body-marker", tok, keysPath} {
 		if strings.Contains(text, leaked) {
 			t.Errorf("ログに %q が入っている: %q", leaked, text)
 		}
 	}
-	if text != "JWKS を取得できませんでした (status)" {
+	if text != "公開鍵を取得できませんでした (status)" {
 		t.Errorf("ログ = %q", text)
 	}
 }
 
-// 環境の HTTP_PROXY を使わない（JWKS は、同じネットワークの中の web へ直接つなぐ）。
+// 環境の HTTP_PROXY を使わない（公開鍵 は、同じネットワークの中の web へ直接つなぐ）。
 func TestFetchTransportDoesNotUseTheProxyEnvironment(t *testing.T) {
-	c := newKeyCache("http://web:3000"+jwksPath, time.Now, nil)
+	c := newKeyCache("http://web:3000"+keysPath, time.Now, nil)
 	tr, ok := c.client.Transport.(*http.Transport)
 	if !ok || tr.Proxy != nil {
 		t.Errorf("Transport = %#v", c.client.Transport)
@@ -378,7 +318,7 @@ func TestFetchTransportDoesNotUseTheProxyEnvironment(t *testing.T) {
 }
 
 func TestKeyCacheWithoutLoggerDoesNotPanic(t *testing.T) {
-	srv := newJWKSServer(t)
+	srv := newKeysServer(t)
 	srv.setStatus(500)
 	c := newKeyCache(srv.url(), time.Now, nil)
 	if _, err := c.get("x"); !errors.Is(err, ErrUnavailable) {
@@ -388,7 +328,7 @@ func TestKeyCacheWithoutLoggerDoesNotPanic(t *testing.T) {
 
 // 鍵を覚えたあと、未知の kid には nil（受け付けない）を返し、取得の失敗にはしない。
 func TestKeyCacheUnknownKidIsNilNotAnError(t *testing.T) {
-	srv := newJWKSServer(t)
+	srv := newKeysServer(t)
 	c := newKeyCache(srv.url(), time.Now, nil)
 	if k, err := c.get(kidA); err != nil || k == nil {
 		t.Fatalf("known: %v %v", k, err)

@@ -100,7 +100,7 @@ func serveMain() int {
 }
 
 // newAuthenticator は、ログインの確認。未設定なら nil（インターフェースの nil を返す）。
-// JWKS はここでは取りに行かない（最初の登録の要求まで取らないので、画面が先に起きていなくても起動できる）。
+// 公開鍵はここでは取りに行かない（最初のログインを確かめる要求まで取らないので、Google への接続がなくても起動できる）。
 func newAuthenticator(get func(string) string, logf func(string, ...any)) authenticator {
 	config := authFromEnv(get, logf)
 	if config == nil {

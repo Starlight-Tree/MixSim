@@ -60,16 +60,16 @@ Docker Compose runs the database, the API and the screen (see Quick start).
 flowchart LR
     B[Browser] --> W
     subgraph CW["Cloud Run: web"]
-        W["Next.js server<br/>with Better Auth"] --> PW["AlloyDB Auth Proxy<br/>(sidecar)"]
+        W["Next.js server<br/>(session cookie)"] --> PW["AlloyDB Auth Proxy<br/>(sidecar)"]
     end
     subgraph CA["Cloud Run: api"]
         A["Go API"] --> PA["AlloyDB Auth Proxy<br/>(sidecar)"]
     end
     W -->|reads over REST| A
-    W -->|sign-in| G[Google]
-    A -.->|"fetches<br/>JWT keys"| W
-    PW -->|auth tables| D[("AlloyDB Express<br/>PostgreSQL 18")]
-    PA -->|reads and material registration| D
+    B -->|"Google sign-in<br/>(ID token)"| IP["Identity Platform<br/>(Google)"]
+    W -->|"verifies ID token,<br/>creates session cookie"| IP
+    A -.->|"fetches<br/>public keys"| IP
+    PA -->|reads and material registration| D[("AlloyDB Express<br/>PostgreSQL 18")]
     T["api bootstrap / migrate / seed<br/>GitHub Actions (manual)<br/>via Workload Identity Federation"] -->|"roles, tables and<br/>sample data"| D
 ```
 

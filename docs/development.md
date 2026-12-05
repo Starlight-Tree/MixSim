@@ -25,38 +25,38 @@ VS Code の「Reopen in Container」で開きます。Node と Go が入りま�
 
 ## ログイン（Google）
 
-会員登録とログインは、画面（Next.js の中の Better Auth）が受け持ちます。ログインの画面は `/login` で、左下の「ログイン」のメニューにある「Google でログイン」から開きます。Google で初めてログインしたときに、利用者の行（`auth_user`）ができます。パスワードは預かりません。会員登録は誰でもできますが、API で材料を登録できるのは `MATERIAL_REGISTER_EMAILS` の人だけで、ログインで取る JWT が要ります（[api.md](api.md#材料の登録)）。ログインは 14 日で切れます。値が足りない間は、ログインだけが使えません。
+会員登録とログインは、Identity Platform（Google の認証サービス）と画面（Next.js）が受け持ちます。ログインの画面は `/login` で、左下の「ログイン」のメニューにある「Google でログイン」から開きます。流れは次のとおりです（理由は [adr-0002](adr-0002-identity-platform.md)）。
 
-Google に求めるのは、本人の確認（`openid`）とメールアドレス（`email`）だけです。名前の列にはメールアドレスを入れ、写真は保存しません。
+1. ブラウザーの Firebase SDK が、Google のログインの小窓を開きます。ログインすると、Google が発行した ID トークン（1 時間）が届きます。
+2. ブラウザーは、その ID トークンを `POST /api/auth/session` で画面のサーバーへ送ります。サーバーは、ID トークンを確かめ（Google の署名・Google でのログイン・メールがあること・つい先ほどのログイン）、セッション Cookie（14 日・HttpOnly）に替えます。
+3. 画面の描画は、その Cookie を確かめます。チャットの自由入力は、同じ Cookie の値（Google が署名した JWT）を API へ渡し、API が Google の公開鍵で検証します（[api.md](api.md#材料の登録)）。
 
-公開中の版も、Google でログインできます（設定は [Cloudflare Workers 向けのビルドと配備](#cloudflare-workers-向けのビルドと配備)）。下の手順は、手元の開発用です。
+利用者の表・署名の鍵・Secret は、このアプリでは持ちません（利用者は Identity Platform にいます）。パスワードは預かりません。会員登録は誰でもできますが、API で材料を登録できるのは `MATERIAL_REGISTER_EMAILS` の人だけです。ログインは 14 日で切れます。値が足りない間は、ログインだけが使えません。
 
-Google の設定は、このアプリ専用にします。同意画面はクライアントではなく Google Cloud のプロジェクトごとに 1 つなので、ほかのアプリと共用すると、ログインに別のアプリの名前が出ます。公開中の版は、開発用とは別のプロジェクトを使います（同意画面は「本番環境」に公開。リダイレクト URI は、公開の URL の `/api/auth/callback/google`）。
+Google に求めるのは、本人の確認（`openid`）とメールアドレス（`email`）だけです。名前と写真は求めません。
 
-1. Google Cloud Console で、このアプリ専用のプロジェクトを作り、同意画面を設定します（アプリ名は `MixSim`、対象は外部）。テスト中の状態で使い、ログインするアカウントをテストユーザーに足します。
-2. 同じプロジェクトで、OAuth クライアント（ウェブ アプリケーション）を作り、承認済みのリダイレクト URI に `http://localhost:3600/api/auth/callback/google` を入れます。
-3. `.env.example` を `.env` にコピーして、`BETTER_AUTH_SECRET`・`GOOGLE_CLIENT_ID`・`GOOGLE_CLIENT_SECRET` と、材料を登録できる人の `MATERIAL_REGISTER_EMAILS` を入れます。
-4. `docker compose run --rm --build migrate` でログインの表を足してから、`docker compose up -d --build api frontend` で作り直します。
+### 公開中の版の設定
+
+Google Cloud のプロジェクトを `ops/terraform/` で作ります（`identity_platform.tf`）。Identity Platform の設定・Web 用の API キー・セッション Cookie を作る権限（画面のサービスアカウントだけ）・画面と API の環境変数が入ります。Google のログインの設定（OAuth クライアントの ID とシークレット）だけは、シークレットを Terraform の状態に入れないため、別の手順です（[ops/identity-platform/README.md](../ops/identity-platform/README.md)）。
+
+### 手元の開発
+
+手元で `/login` からログインまで確かめるには、Google Cloud のプロジェクト（Identity Platform を設定したもの）と、そのプロジェクトでセッション Cookie を作れる資格情報（`GOOGLE_APPLICATION_CREDENTIALS`）が要ります。`.env.example` を `.env` にコピーして、`IDENTITY_PLATFORM_PROJECT_ID`・`IDENTITY_PLATFORM_API_KEY` と、材料を登録できる人の `MATERIAL_REGISTER_EMAILS` を入れます。資格情報は、`docker-compose.yml` のとおり、コンテナに渡しません（渡すなら、自分で `frontend` に足します）。ログインしなくても、画面と読み取りの API は動きます。ログインは、公開中の画面で確かめます。
 
 値やコードを変えたときの反映は、次のとおりです。
 
 | 変えたもの | 反映 |
 |---|---|
-| `MATERIAL_REGISTER_EMAILS` | `docker compose up -d api` |
-| `GOOGLE_CLIENT_ID`・`GOOGLE_CLIENT_SECRET` | `docker compose up -d --no-deps frontend` |
-| `frontend/src/lib/auth.ts`（ログインの設定は、起動後の最初の 1 回だけ作る） | `docker compose restart frontend` |
+| `MATERIAL_REGISTER_EMAILS`・`IDENTITY_PLATFORM_PROJECT_ID` | `docker compose up -d api frontend` |
+| `IDENTITY_PLATFORM_API_KEY`・`IDENTITY_PLATFORM_AUTH_DOMAIN` | `docker compose up -d --no-deps frontend` |
 | `frontend/app/` に新しいページを足した（再起動するまで 404 になる） | `docker compose restart frontend` |
 
 注意:
 
-- `BETTER_AUTH_SECRET` を変えると、DB の署名鍵（`auth_jwks`）を読めなくなり、ログインし直してもログインできません。漏えいなどで変えるときは、次の順で直します。古い鍵の行は消えて戻せませんが、次のログインで新しい鍵ができます。全員、ログインし直しになります。
-  1. `.env` の値を変えて、`docker compose up -d frontend` で作り直します。
-  2. `docker compose exec db psql -U mixsim mixsim -c 'DELETE FROM auth_jwks'` で、古い鍵を消します。
-  3. `docker compose restart frontend api` で、画面と API が覚えている古い公開鍵を捨てます。
-- `/api/auth/` で通すのは、画面・Google・API が使う 5 つの経路だけです（`frontend/app/api/auth/[...all]/route.ts`。ほかは 404）。公開鍵の一覧（`/api/auth/jwks`）は 5 分覚えます。ログインしていない人の呼び出しで DB の操作が増えないように、ログインの途中の状態は Cookie に置きます。
-- 画面は `http://localhost:3600` で開きます。`127.0.0.1` で開くと、ログインできません。
+- セッション Cookie は、サーバーに状態を持たず、ログアウトで Google 側の記録を消しません。Cookie を消すだけです。漏れたときの対処は [adr-0002](adr-0002-identity-platform.md#結果) にあります。
+- `/api/auth/` にあるのは、`session`（ログイン）と `sign-out`（ログアウト）の 2 つの経路だけです（`frontend/app/api/auth/`）。どちらも、この画面からの呼び出し（`Sec-Fetch-Site: same-origin`）だけを受けます。
+- ログインの小窓は、Google が `<プロジェクト ID>.firebaseapp.com` に置く画面を開きます。公開の画面の URL は、Identity Platform の「承認済みドメイン」に入れてあります（`identity_platform.tf`）。
 - 開発コンテナからはリポジトリがそのまま見えるので、`.env` の値も読めます。
-- ログインを設定すると、画面のサーバーは、ログインの表を読み書きするために DB に接続します。手元の接続の権限は `api` と同じで、表ごとには分けていません。
 
 ## チャットの AI（Gemini API）
 
@@ -122,7 +122,7 @@ API を変えていなければ、`git status frontend/src/legacy/fixtures` に�
 
 - API の接続文字列（プール接続）は Git に入れず、Secret Manager から Cloud Run に渡します。
 - ログインはできますが、API の `MATERIAL_REGISTER_EMAILS` を設定していないので、材料はだれも登録できません。
-- 回数の制限は、画面の Worker にだけ入れています（同じ接続元から 60 秒に 60 回まで。数は Cloudflare の拠点ごとの、おおよその値。`GET /api/auth/jwks` は数えません）。API（Cloud Run）を直接呼ぶ分の制限と、DB の定期バックアップは、まだ入れていません。
+- 回数の制限は、画面の Worker にだけ入れています（同じ接続元から 60 秒に 60 回まで。数は Cloudflare の拠点ごとの、おおよその値）。API（Cloud Run）を直接呼ぶ分の制限と、DB の定期バックアップは、まだ入れていません。
 
 ## Cloudflare Workers 向けのビルドと配備
 

@@ -60,16 +60,16 @@ Docker Compose が、データベース・API・画面を動かします（手�
 flowchart LR
     B[ブラウザー] --> W
     subgraph CW["Cloud Run: 画面"]
-        W["Next.js サーバー<br/>（Better Auth つき）"] --> PW["AlloyDB Auth Proxy<br/>（サイドカー）"]
+        W["Next.js サーバー<br/>（セッション Cookie）"] --> PW["AlloyDB Auth Proxy<br/>（サイドカー）"]
     end
     subgraph CA["Cloud Run: API"]
         A["Go の API"] --> PA["AlloyDB Auth Proxy<br/>（サイドカー）"]
     end
     W -->|REST API で読み取り| A
-    W -->|ログイン| G[Google]
-    A -.->|"JWT の検証の<br/>鍵を取得"| W
-    PW -->|ログインの表| D[("AlloyDB Express<br/>PostgreSQL 18")]
-    PA -->|読み取りと材料の登録| D
+    B -->|"Google ログイン<br/>（ID トークン）"| IP["Identity Platform<br/>（Google）"]
+    W -->|"ID トークンを確認し、<br/>セッション Cookie を作る"| IP
+    A -.->|"公開鍵を取得"| IP
+    PA -->|読み取りと材料の登録| D[("AlloyDB Express<br/>PostgreSQL 18")]
     T["api bootstrap / migrate / seed<br/>GitHub Actions（手動）<br/>Workload Identity Federation 経由"] -->|"ロール・表・<br/>サンプルデータ"| D
 ```
 

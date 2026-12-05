@@ -36,19 +36,18 @@ API のプロセス（`api`）が読む環境変数です。値はリポジト�
 | `DATABASE_URL` | なし（必須） | DB の接続文字列。ない・空のときは、起動しません |
 | `PORT` | 8000 | 待ち受けるポート（Cloud Run は 8080） |
 | `DB_MAX_CONNS` | 5 | 同時に張る DB の接続の上限（1〜100） |
-| `AUTH_ISSUER`・`AUTH_JWKS_URL` | なし | ログインの JWT の発行元と、公開鍵の URL（画面の `/api/auth/jwks`）。どちらかが足りないと、材料の登録は 503（起動は止めません） |
-| `AUTH_AUDIENCE` | `mixsim` | JWT の対象（`aud`）。画面の `JWT_AUDIENCE` と同じ値にします |
+| `AUTH_ISSUER`・`AUTH_KEYS_URL`・`AUTH_AUDIENCE` | なし | ログインの確認（Identity Platform のセッション Cookie の JWT）の設定。発行元（`iss`）・Google の公開鍵の URL・対象（`aud`）。3 つともそろわないと、材料の登録とチャットの自由入力は 503（起動は止めません）。値は下の表 |
 | `MATERIAL_REGISTER_EMAILS` | 空 | 材料を登録できる人（[材料の登録](#材料の登録)） |
 
-**切り替えまでは旧構成**です。本番の API（Cloud Run `mixsim-api`）の `DATABASE_URL` は Prisma Postgres のプール接続で、`AUTH_ISSUER` は今の画面（Cloudflare Worker）の URL です。新しい構成（Cloud Run `mixsim-api-v2` と AlloyDB Express）は、切り替え前で、本番には繋がっていません。
+本番の API は、Cloud Run `mixsim-api-v2`（AlloyDB Express）です。旧 API `mixsim-api`（Prisma Postgres）は、削除待ちで使っていません。`mixsim-api-v2` の値は、次のとおりです。
 
-| 名前 | 新しい構成（`mixsim-api-v2`）の値 |
+| 名前 | `mixsim-api-v2` の値 |
 |---|---|
 | `DATABASE_URL` | Secret `database-url-alloydb`（`postgres://mixsim_app:…@127.0.0.1:5432/mixsim?sslmode=disable`）。同じ Cloud Run サービスのサイドカー（AlloyDB Auth Proxy）が、127.0.0.1 で受ける |
 | `DB_MAX_CONNS` | 2 |
-| `AUTH_ISSUER` | 新しい画面（Cloud Run `mixsim-web`）の URL |
-| `AUTH_JWKS_URL` | 上の URL ＋ `/api/auth/jwks` |
-| `AUTH_AUDIENCE` | `mixsim` |
+| `AUTH_ISSUER` | `https://session.firebase.google.com/<プロジェクト ID>`（セッション Cookie の発行元） |
+| `AUTH_KEYS_URL` | `https://www.googleapis.com/identitytoolkit/v3/relyingparty/publicKeys`（Google が配る、署名の公開鍵（X.509 証明書）の一覧） |
+| `AUTH_AUDIENCE` | `<プロジェクト ID>` |
 | `CHAT_PROVIDER`・`GEMINI_API_KEY` | `gemini_api`・Secret `gemini-api-key` |
 
 **起動のときの DB 待ち:** 本番の DB（AlloyDB Express）は、使わないあいだ止まり、再開に 20 秒ほどかかることがあります。API は、起動のときの接続を 1 回で諦めず、最長 60 秒まで、間隔をあけて（1 秒から倍にして、5 秒まで）再試行します。待っているあいだは、まだ待ち受けません（Cloud Run の起動の確認は、待ち受けが始まるまで通りません）。ログに出すのは、何回目かとエラーの型だけです（接続文字列・パスワードは出しません）。認証の失敗（パスワードの誤り）と、DB がないときは、待っても直らないので、すぐに止まります。60 秒でも繋がらなければ、API は終了します。`GET /health` は DB を読まないので、死活確認が止まった DB を起こし続けることはありません。
@@ -59,12 +58,12 @@ DB の道具（`api migrate`・`api seed`・`api bootstrap`）の環境変数と
 
 登録できるのは、ログインした人（`Authorization: Bearer <JWT>`）のうち、`MATERIAL_REGISTER_EMAILS` にメールアドレスがある人だけです。ほかの経路は、ログインなしで使えます。更新と削除の経路はないので、登録した行は API からは消せません。
 
-会員登録とログインは画面側（Better Auth）が受け持ちます（設定は [development.md](development.md#ログインgoogle)）。公開中の版はログインできますが、API に `MATERIAL_REGISTER_EMAILS` を設定していないので、だれも登録できません。手元で試すときの JWT は、次の順で取ります。
+会員登録とログインは Identity Platform と画面側が受け持ちます（設定は [development.md](development.md#ログインgoogle)）。公開中の版はログインできますが、API に `MATERIAL_REGISTER_EMAILS` を設定していないので、だれも登録できません。API が受け取る JWT は、ログインで画面のサーバーが置くセッション Cookie（Google が署名したもの）の値です。試すときは、次の順で取ります。
 
-1. `http://localhost:3600/login` で、Google でログインします。
-2. 同じブラウザーで `http://localhost:3600/api/auth/token` を開くと、`{"token":"…"}` が出ます。15 分で期限が切れます。期限内は誰でもこの JWT で登録できるので、人に見せません。
+1. 画面の `/login` で、Google でログインします。
+2. 同じブラウザーの開発者ツール（Application → Cookies）で、Cookie `mixsim.session`（https の本番では `__Secure-mixsim.session`）の値を写します。期限（14 日）内は誰でもこの JWT で登録できるので、人に見せません。
 
-次の 1 行目を実行してから `token` の値を貼って Enter を押すと、画面にもコマンドの履歴にも残さずに渡せます。
+次の 1 行目を実行してから値を貼って Enter を押すと、画面にもコマンドの履歴にも残さずに渡せます。
 
 ```bash
 read -rs TOKEN
@@ -76,8 +75,8 @@ curl -i http://localhost:8600/api/materials \
 
 - 本文は `name`（材料名）・`category`（分類）・`name_kana`（読み）の 3 項目で、どれも空でない 100 文字までの 1 行です。本文は 4 KB までです。
 - ほかの項目（製造会社・比重など）は空欄になります。
-- API は、画面の公開鍵（`/api/auth/jwks`）で JWT の署名（ES256 だけ）を確かめ、期限・発行元・対象も見ます。そのうえで、JWT のメールアドレスが Google で確認済み（`email_verified`）で、`MATERIAL_REGISTER_EMAILS`（カンマ区切り。英字の大小は区別しない）にある人だけを通します。一覧が空なら、だれも登録できません。ログイン（会員登録）は、だれでもできます。
-- ログアウトしても、取ってある JWT は期限（最長 15 分）まで使えます。
+- API は、Google の公開鍵（`AUTH_KEYS_URL`）で JWT の署名（RS256 だけ）を確かめ、期限・発行元・対象も見ます。そのうえで、JWT のメールアドレスが Google で確認済み（`email_verified`）で、`MATERIAL_REGISTER_EMAILS`（カンマ区切り。英字の大小は区別しない）にある人だけを通します。一覧が空なら、だれも登録できません。ログイン（会員登録）は、だれでもできます。
+- ログアウトは、ブラウザーの Cookie を消すだけです。取ってある JWT は、期限（最長 14 日）まで使えます（セッション Cookie は、サーバーに状態を持たないため。漏れたときの対処は [adr-0002](adr-0002-identity-platform.md#結果)）。
 
 ## チャット
 

@@ -6,6 +6,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"slices"
 	"strings"
@@ -488,5 +489,68 @@ func TestGuideNewDesignForOtherField(t *testing.T) {
 	turn, _ = step(t, d, kept, actionNamed(t, offer, "このまま会話する"))
 	if turn.reply.Headline != "このまま続けます。結果について聞くか、直したいところを書いてください。" || !hasAction(turn, "作る量を変える") {
 		t.Errorf("このまま: %+v", turn.reply)
+	}
+}
+
+// 結果のあとに「この配合でよいですか？」を聞き、OK なら A4 のレポートを出す（金額・1 m³ の配合・質量の内訳・物性と目標・強度の図）。
+func TestGuideReport(t *testing.T) {
+	d := loadChatFixtureData(t)
+	turn, state := step(t, d, newChatState(), chatOp{Type: opStartGuide, Ratio: fp(4.8), Quantity: &chatQuantity{Method: quantityVolume, Volume: fp(1)}})
+	if turn.reply.Kind != kindGuideResult || turn.reply.Question != reportQuestion {
+		t.Fatalf("結果と確認の質問: %s %q", turn.reply.Kind, turn.reply.Question)
+	}
+	var labels []string
+	for _, a := range turn.reply.Actions {
+		if a.Group == groupChoice {
+			labels = append(labels, a.Label)
+		}
+	}
+	if !slices.Equal(labels, []string{"OK", "条件を変える"}) {
+		t.Fatalf("確認の選択肢: %v", labels)
+	}
+	// 結果の回答には、比の行・注記の文・物性の文はない（材料名の下の補足と、目標つきの表にした）
+	for _, id := range []string{"weigh_facts", "weigh_notes"} {
+		if hasSection(turn.reply.Blocks, id) {
+			t.Errorf("結果に %s は要りません", id)
+		}
+	}
+
+	turn, state = step(t, d, state, actionNamed(t, turn, "OK"))
+	if turn.reply.Kind != kindGuideReport || turn.reply.Headline != "シミュレーションレポート" || !state.Done || *state.Step != stepResult {
+		t.Fatalf("レポート: %s %+v", turn.reply.Kind, state)
+	}
+	var ids []string
+	for _, b := range turn.reply.Blocks {
+		ids = append(ids, b.ID)
+	}
+	if !slices.Equal(ids, []string{"report_date", "weigh", "recipe", "composition", "properties", "strength", "report_note"}) {
+		t.Fatalf("レポートの並び: %v", ids)
+	}
+	weigh := turn.reply.Blocks[1].Children[0]
+	last := weigh.Columns[len(weigh.Columns)-1]
+	if last.Key != "yen" || weigh.Rows[len(weigh.Rows)-1][0].T != "合計" {
+		t.Errorf("金額の列と合計の行: %+v", weigh.Columns)
+	}
+	var share float64
+	for _, row := range turn.reply.Blocks[3].Rows {
+		share += *row[2].V
+	}
+	if math.Abs(share-100) > 1e-9 {
+		t.Errorf("質量の内訳の割合の合計: %v", share)
+	}
+	if hasSection(turn.reply.Blocks, "strength_table") {
+		t.Error("レポートに「値を表で見る」は要りません")
+	}
+	if len(turn.reply.Premise) == 0 || !strings.Contains(turn.reply.Blocks[6].Text, "架空") {
+		t.Errorf("前提条件と注記: %v %q", turn.reply.Premise, turn.reply.Blocks[6].Text)
+	}
+
+	// 結果を出す前は、いまの質問に戻る。操作は、ほかの項目を持たない
+	early, err := d.execute(newChatState(), chatOp{Type: opGuideReport})
+	if err != nil || early.reply.Kind != kindGuideQuestion {
+		t.Errorf("結果の前のレポート: %v %+v", err, early.reply.Kind)
+	}
+	if err := d.validateOp(chatOp{Type: opGuideReport, Ratio: fp(1)}); err == nil {
+		t.Error("項目つきの guide_report は受け付けません")
 	}
 }

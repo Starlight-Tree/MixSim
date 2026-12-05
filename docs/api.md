@@ -154,7 +154,7 @@ AI を呼ぶ自由入力だけを数えます。値は仮で、環境変数で�
 
 ## ガイドモード
 
-配合を作る相談を、選択肢で順に決めていき、練る材料の量まで出す流れです。分野 → 断熱性 → 強度（届く範囲）→ 候補の表 →（もっと断熱・安く・強く・ほかの候補）→ 全部は満たせないときの緩和案 → 作る量（供試体・面積と厚さ・体積）→ 結果（練る量・使う材料と量・金額・1 m³ の配合・強度の曲線・ほかの配合との比較）。割増・ミキサー・決めた内容は、結果のあとも直せます。
+配合を作る相談を、選択肢で順に決めていき、練る材料の量まで出す流れです。分野 → 断熱性 → 強度（届く範囲）→ 候補の表 →（もっと断熱・安く・強く・ほかの候補）→ 全部は満たせないときの緩和案 → 作る量（供試体・面積と厚さ・体積）→ 結果（練る量・使う材料と量・物性と目標。金額・1 m³ の配合・強度の曲線・ほかの配合との比較は「詳しく見る」）→「この配合でよいですか？」→「OK」で A4 1 枚のシミュレーションレポート。割増・ミキサー・決めた内容は、結果のあとも直せます（「条件を変える」）。
 
 - 数値・結論・表・文は、すべて Go が作ります。AI は通りません（ログインも回数も要りません。認証の決まりは、上の `op` と同じです）。
 - 画面は、返事（`reply`・`steps`・`trail`）から描くだけです。計算の前提の値（2 配合の間の補間の両端・刻み・割増・ミキサー・選択肢）と、計算は、Go（`backend/guide_*.go`）が正本です。
@@ -176,6 +176,7 @@ AI を呼ぶ自由入力だけを数えます。値は仮で、環境変数で�
 | `guide_redo` | `step`（`field`・`type`・`insulation`・`strength`・`pick`・`quantity`・`spare`・`mixer`） | 決めた内容を直す。完了後に `field` を選ぶと、新しい会話で始めるかを聞く |
 | `guide_fix` | なし | どこを直すかを聞く（決めた内容の一覧から選ぶ） |
 | `guide_resume` | なし | いまの質問（`state.step`）を出し直す。質問に答えたあと、ガイドに戻る |
+| `guide_report` | なし | 結果のあとの「この配合でよいですか？」の「OK」。いまの結果（`state.last_result`）から、A4 のシミュレーションレポート（`kind` が `guide_report`）を作る。結果がまだなら、いまの質問を出し直す |
 
 条件（`start_guide`・`new_design`・`guide_apply`）は、次の項目です（画面の JS の `Found` と同じ）。
 
@@ -199,7 +200,7 @@ AI を呼ぶ自由入力だけを数えます。値は仮で、環境変数で�
 ```jsonc
 { "v": 1, "understood": [],
   "reply": {
-    "kind": "guide_question",       // guide_question・guide_candidates・guide_result・guide_notice
+    "kind": "guide_question",       // guide_question・guide_candidates・guide_result・guide_report・guide_notice
     "headline": "", "detail": "", "premise": [], "blocks": [], "refs": [],
     "notices": ["…"],               // 回答の前に出す短い文（読み取った内容の注意）
     "question": "断熱性はどのくらい必要ですか？",   // 選択肢への問い（guide_question・guide_candidates）
@@ -216,10 +217,13 @@ AI を呼ぶ自由入力だけを数えます。値は仮で、環境変数で�
 |---|---|
 | `guide_question` | 選択肢で聞く。`question` が問い、`actions`（`group` が `choice`）が選択肢（`sub` は補足）、`detail` が問いの下の注記、`prompt` が自由に答える欄の案内。緩和案では、`blocks` の先頭（`summary`）が「条件を満たす配合はありません」の理由 |
 | `guide_candidates` | 候補の表。`headline` が結論、`premise` が前提条件、`blocks` が表（`candidates`。値のマスは `v` と `t`、いちばん良い値は `best`、配合の名前のマスの `sub` は種類と主材料）と注記。`question` が「どの配合の結果を見ますか？」、`group` が `choice` の `actions` が候補（`guide_pick`）、`follow` の `actions` が「もっと断熱」「もっと安く」「もっと強く」「ほかの候補を見る」「条件を直す」 |
-| `guide_result` | 結果。`headline` が練る量と回数、`detail` が目標に届かないときの文（と、聞かれたときの費用）、`premise` が前提条件、`blocks` が下の部品、`actions`（`follow`）が「作る量を変える」「ほかの候補を見る」「割増を変える」「ミキサーを変える」「別の配合を考える」。初めての結果だけ、`divider` が付き、`state.done` が true になる |
+| `guide_result` | 結果。`headline` が練る量と回数、`detail` が目標に届かないときの文（と、聞かれたときの費用）、`premise` が前提条件、`blocks` が下の部品、`actions`（`follow`）が「作る量を変える」「ほかの候補を見る」「割増を変える」「ミキサーを変える」「別の配合を考える」。`question` が「この配合でよいですか？」で、`group` が `choice` の `actions` が「OK」（`guide_report`）と「条件を変える」（`guide_fix`）。初めての結果だけ、`divider` が付き、`state.done` が true になる |
+| `guide_report` | A4 1 枚のシミュレーションレポート（「OK」のあと）。`headline` が「シミュレーションレポート」、`detail` が「〈配合〉 を 〈量〉 練る」、`premise` が前提条件、`blocks` が下の部品、`actions`（`follow`）は結果と同じ。印刷は画面の `window.print()`（API は PDF を作りません）。ほかの配合との比較と根拠は入れません |
 | `guide_notice` | 選択肢のない短い案内。新しい設計を始めるかの確認（`actions`: 「新しい会話で始める」`new_design`、「今の結果を直す」`guide_apply` か「このまま会話する」`guide_resume`）と、結果のあとのボタンの出し直し |
 
-`blocks` の部品（`type`）: `table`・`facts`・`notes`（チャットと同じ）と、ガイドの `summary`（`title` が太字の結論、`text` が続き）・`paragraph`・`note`（`text`）・`section`（`title` の見出しと `children`）・`details`（`title` の見出しで畳む。`children`）・`strength_curve`・`position`。結果の `blocks` は、「使う材料と量」（`section`。量る水は、軽量骨材の吸水分を足した値。ミキサーの回数が 2 回以上なら、1 回の量の列が付く）・物性（`paragraph`。`verdict` が目標を満たすかの判定）・「詳しく見る」（`details`。変わる点・金額・1 m³ の配合・強度の伸び方・根拠・同じ種類の中の位置）の順です。数値のマスは、丸める前の値（`v`）と表示の文字（`t`）の両方を返します。
+`blocks` の部品（`type`）: `table`・`facts`・`notes`（チャットと同じ）と、ガイドの `summary`（`title` が太字の結論、`text` が続き）・`paragraph`・`note`（`text`）・`section`（`title` の見出しと `children`）・`details`（`title` の見出しで畳む。`children`）・`strength_curve`・`position`。結果の `blocks` は、「使う材料と量」（`section`。量る水は、軽量骨材の吸水分を足した値。ミキサーの回数が 2 回以上なら、1 回の量の列が付く。材料名のマスの `sub` が、かさ容積・吸水分・表乾の注記）・「物性（水中養生・4週）」（`section`。表は 項目・結果・目標・判定で、目標があれば判定が ✓ か ✕）・「詳しく見る」（`details`。変わる点・金額・1 m³ の配合・強度の伸び方・根拠・同じ種類の中の位置）の順です。数値のマスは、丸める前の値（`v`）と表示の文字（`t`）の両方を返します。
+
+レポート（`guide_report`）の `blocks`（`id`）は、`report_date`（作成日。日本時間）・`weigh`（使う材料と量。結果と同じ表に「買う金額 (円)」の列と「合計」の行、買う荷姿の金額の注記が付く）・`recipe`（1 m³ の配合）・`composition`（質量の内訳。表の列は 材料・質量 (kg/m³)・割合 (%)（数値は `v`）。水は骨材の吸水分を足した量、かさ容積の材料も質量で出す。`text` が合計の質量。画面がドーナツ図にする）・`properties`（物性と目標）・`strength`（強度の伸び方）・`report_note`（値がすべて架空である注記）の順です。
 
 - `strength_curve`: `known`（実測の点。材齢・`v`・`t`）、`curve`（材齢 1〜28 日の曲線と幅 `lower`・`upper`）、`band`（0.15）、`limit`（目標の強度。なければ null）。曲線は、材齢 7 日と 28 日の 2 点を通る S(t) = t / (a + b t) で、予測モデルではありません。
 - `position`: `points`（同じ種類の配合の値。`values` に `strength`・`conductivity`・`gravity`・`cost` の `v` と `t`。`chosen` が選んだ配合）、`axes`（横軸の候補。`front` が、より良い配合がほかにない点の名前を横の値の順に並べたもの＝パレート、`goal_x`・`has_area` が目標の範囲）、`goal_strength`。散布図の描画は画面です。
@@ -254,7 +258,7 @@ AI を呼ぶ自由入力だけを数えます。値は仮で、環境変数で�
 
 ### 正しさの確かめ方
 
-画面の JS（`frontend/src/legacy/*.ts`）を基準にした正解データ（`backend/testdata/chat/guide-golden.json`。作り方は `backend/testdata/chat/gen/gen-guide-golden.mjs`）と、数値は相対誤差 1e-9、文字列は完全一致で照合します（`backend/chat_guide_golden_test.go`）。登録の配合 7 と 2 配合の間 14 × 養生 2 × 材齢 2 の値、目標の組と境目の値、作る量の 3 方式（割り切れる回数・0.1 m³ の境）× 割増 × ミキサーの金額と荷姿、緩和、パレート、通しの操作（選択肢を乱数でたどった 124 通りと、結果の格子）を比べています。同点は「先のもの」が勝ちます（`slices.SortStableFunc`。map の順に頼りません）。丸めは、最短の 10 進表現を文字のまま四捨五入します（`toLocaleString` と同じ文字）。
+画面の JS（`frontend/src/legacy/*.ts`）を基準にした正解データ（`backend/testdata/chat/guide-golden.json`。作り方は `backend/testdata/chat/gen/gen-guide-golden.mjs`）と、数値は相対誤差 1e-9、文字列は完全一致で照合します（`backend/chat_guide_golden_test.go`）。登録の配合 7 と 2 配合の間 14 × 養生 2 × 材齢 2 の値、目標の組と境目の値、作る量の 3 方式（割り切れる回数・0.1 m³ の境）× 割増 × ミキサーの金額と荷姿、緩和、パレート、通しの操作（選択肢を乱数でたどった 124 通りと、結果の格子）を比べています。結果の回答の形を整理した（2026-12-05）あとの結果の記録は、生成スクリプトでなく、正解データを直接直してあります（`gen-guide-golden.mjs` は整理前の形。次に記録を作り直すなら、先にそれを直します）。同点は「先のもの」が勝ちます（`slices.SortStableFunc`。map の順に頼りません）。丸めは、最短の 10 進表現を文字のまま四捨五入します（`toLocaleString` と同じ文字）。
 
 ## 応答の決まり
 

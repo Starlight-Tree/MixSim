@@ -34,10 +34,11 @@ const (
 	opGuideRedo   = "guide_redo"   // 決めた内容を直す
 	opGuideFix    = "guide_fix"    // どこを直すかを聞く
 	opGuideResume = "guide_resume" // いまの質問を出し直す（質問に答えたあと、ガイドに戻る）
+	opGuideReport = "guide_report" // 結果の配合で、A4 のレポートを作る
 )
 
 // guideOps は、ガイドの操作。
-var guideOps = []string{opStartGuide, opNewDesign, opGuideField, opGuideApply, opGuidePick, opGuideRank, opGuideRedo, opGuideFix, opGuideResume}
+var guideOps = []string{opStartGuide, opNewDesign, opGuideField, opGuideApply, opGuidePick, opGuideRank, opGuideRedo, opGuideFix, opGuideResume, opGuideReport}
 
 // 聞いた内容（asked）。
 const (
@@ -207,6 +208,7 @@ const (
 	kindGuideCandidates = "guide_candidates" // 候補の表
 	kindGuideResult     = "guide_result"     // 結果（練る量・使う材料と量）
 	kindGuideNotice     = "guide_notice"     // 短い案内（選択肢のない文）
+	kindGuideReport     = "guide_report"     // A4 のレポート（結果のあと、OK を選んだとき）
 )
 
 // 固定の文（仮の文。画面の文は 5 章で決める）

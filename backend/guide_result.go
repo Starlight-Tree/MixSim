@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // chatVerdict は、目標を満たすかの判定。
@@ -89,6 +90,10 @@ func (r *guideRun) showResult(plan *guidePlan) chatTurn {
 	r.steps = append(r.steps, r.resultSteps(plan, g, total)...)
 	reply := r.proposal(plan, g, total, order, previous, previousDesign)
 	reply.Actions = r.resultFollowUps()
+	reply.Question = reportQuestion
+	reply.Actions = append(reply.Actions,
+		choice("OK", "A4 のレポートを作ります", chatOp{Type: opGuideReport}),
+		choice("条件を変える", "作る量・割増・ミキサーなどを直します", chatOp{Type: opGuideFix}))
 	if !r.done {
 		reply.Divider = "設計が完了しました。このまま、結果について聞いたり直したりできます。"
 		r.done = true
@@ -162,7 +167,7 @@ func (r *guideRun) proposal(plan *guidePlan, g guideDesign, total float64, order
 	reply.Premise = resultPremiseOf(g)
 
 	reply.Blocks = []chatBlock{
-		r.weighSection(plan, g, total, order, batches),
+		r.weighSection(plan, g, total, order, batches, false),
 		r.propertyBlock(plan, t),
 		{Type: "details", ID: "more", Title: "詳しく見る（金額・1 m³ の配合・強度の図・ほかの配合との比較）", Children: r.moreSections(plan, g, total, order, previous, previousDesign)},
 	}
@@ -196,10 +201,42 @@ func (d *chatData) planFacts(plan *guidePlan) (symbol, ratio string, hasLight bo
 }
 
 // weighSection は、使う材料と量。水は、軽量骨材の吸水分を足した「量る水」。
-func (r *guideRun) weighSection(plan *guidePlan, g guideDesign, total float64, order guideOrder, batches int) chatBlock {
+// 単位や水の扱いの注記は、表の外の文でなく、材料名の下の補足（sub）にする。
+// withYen のとき（レポート）は、買う金額の列と合計の行を足す。
+func (r *guideRun) weighSection(plan *guidePlan, g guideDesign, total float64, order guideOrder, batches int, withYen bool) chatBlock {
 	d := r.d
 	split := batches > 1
 	absorbed := plan.absorbed
+
+	var kinds []string
+	for _, u := range plan.units {
+		if isLightweight(u.material) {
+			if kind := d.lightKind(u.material); !slices.Contains(kinds, kind) {
+				kinds = append(kinds, kind)
+			}
+		}
+	}
+	lightNames := strings.Join(kinds, "・")
+	// 材料の名前の下に添える補足
+	subOf := func(m *Material) string {
+		switch {
+		case isLightweight(m):
+			return "かさ容積"
+		case m.Category == "水":
+			switch {
+			case absorbed == nil:
+				return "有効水量（骨材が吸う水は足していません）"
+			case *absorbed > 0:
+				return "乾いた" + lightNames + "が吸う分を含む"
+			case lightNames != "":
+				return lightNames + "が吸う水は足しません"
+			}
+		case (m.Category == "細骨材" || m.Category == "粗骨材") && absorbed != nil && *absorbed == 0:
+			return "表乾（表面が乾き、中が水で満ちた状態）の質量"
+		}
+		return ""
+	}
+
 	var rows [][]chatCell
 	for _, row := range order.rows {
 		isWater := row.material.Category == "水"
@@ -221,7 +258,9 @@ func (r *guideRun) weighSection(plan *guidePlan, g guideDesign, total float64, o
 				name = "水（量る量）"
 			}
 		}
-		cells := []chatCell{textCell(name)}
+		label := textCell(name)
+		label.Sub = subOf(row.material)
+		cells := []chatCell{label}
 		if split {
 			cells = append(cells, amount(weighed/float64(batches)))
 		}
@@ -229,7 +268,15 @@ func (r *guideRun) weighSection(plan *guidePlan, g guideDesign, total float64, o
 		if row.purchase != nil {
 			pack = textCell(packAmountText(row.purchase))
 		}
-		rows = append(rows, append(cells, amount(weighed), pack))
+		cells = append(cells, amount(weighed), pack)
+		if withYen {
+			yen := textCell("—")
+			if row.purchase != nil {
+				yen = numberCell(row.purchase.yen, yenText(row.purchase.yen))
+			}
+			cells = append(cells, yen)
+		}
+		rows = append(rows, cells)
 	}
 	columns := []chatColumn{{Key: "material", Label: "材料", Align: "name"}}
 	if split {
@@ -240,63 +287,43 @@ func (r *guideRun) weighSection(plan *guidePlan, g guideDesign, total float64, o
 		totalLabel = "全量（" + itoa(batches) + " 回）"
 	}
 	columns = append(columns, chatColumn{Key: "total", Label: totalLabel, Align: "num"}, chatColumn{Key: "package", Label: "用意する荷姿"})
-
-	symbol, ratio, hasLight, waterCement, air := d.planFacts(plan)
-	var facts []string
-	if hasLight {
-		facts = append(facts, symbol+":C（かさ容積）"+ratio)
+	if !withYen {
+		return section("weigh", "使う材料と量", table("weigh", "使う材料と量", columns, rows))
 	}
-	facts = append(facts, "水セメント比 "+waterCement+"（有効水量）", "目標空気量 "+air)
-
-	var kinds []string
-	hasSand := false
-	for _, u := range plan.units {
-		if isLightweight(u.material) {
-			if kind := d.lightKind(u.material); !slices.Contains(kinds, kind) {
-				kinds = append(kinds, kind)
-			}
-		}
-		if u.material.Category == "細骨材" || u.material.Category == "粗骨材" {
-			hasSand = true
-		}
+	columns = append(columns, chatColumn{Key: "yen", Label: "買う金額 (円)", Align: "num"})
+	sum := make([]chatCell, len(columns))
+	for i := range sum {
+		sum[i] = textCell("")
 	}
-	lightNames := strings.Join(kinds, "・")
-	var notes []string
-	if lightNames != "" {
-		notes = append(notes, lightNames+"はかさ容積です。")
-	}
-	if absorbed == nil {
-		notes = append(notes, "水は有効水量です（骨材が吸う水は足していません）。")
-	}
-	if num(absorbed) > 0 {
-		notes = append(notes, "水は、乾いた"+lightNames+"が吸う分を含みます。")
-	}
-	if absorbed != nil && *absorbed == 0 && lightNames != "" {
-		notes = append(notes, lightNames+"が吸う水は足しません。")
-	}
-	if absorbed != nil && *absorbed == 0 && hasSand {
-		notes = append(notes, "砂と砕石は、表乾（表面が乾き、中が水で満ちた状態）の質量です。")
-	}
+	sum[0], sum[len(sum)-1] = textCell("合計"), numberCell(order.yen, yenText(order.yen))
+	rows = append(rows, sum)
 	return section("weigh", "使う材料と量",
 		table("weigh", "使う材料と量", columns, rows),
-		chatBlock{Type: "paragraph", ID: "weigh_facts", Text: strings.Join(facts, "／")},
-		chatBlock{Type: "note", ID: "weigh_notes", Text: strings.Join(notes, "")},
+		chatBlock{Type: "note", ID: "weigh_yen_note", Text: "金額は税抜で、この量を買うのがいちばん安い荷姿を選んでいます。使う分の費用は約 " + yenText(order.usedYen) + " 円です。"},
 	)
 }
 
-// propertyBlock は、物性（この配合の値）と、目標を満たすかの判定。
+// propertyBlock は、物性（この配合の値）と、目標との比べ。結果と目標を同じ行に並べ、目標のある項目は ✓ か ✕ を付ける。
 func (r *guideRun) propertyBlock(plan *guidePlan, t guideTargets) chatBlock {
-	values := []string{
-		r.d.metricHeading(metricConductivity) + " " + metricText(metricConductivity, plan.conductivity),
-		"強度 " + metricText(metricStrength, plan.strength),
-		metricNames[metricGravity] + " " + metricText(metricGravity, plan.gravity),
+	failed := map[string]bool{}
+	for _, rule := range failedTargets(plan, t) {
+		failed[rule.key] = true
 	}
-	block := chatBlock{Type: "paragraph", ID: "properties", Title: "物性（" + guideConditionText + "）", Text: strings.Join(values, "／")}
-	if t.conductivity != nil || t.strength != nil {
-		ok := len(failedTargets(plan, t)) == 0
-		block.Verdict = &chatVerdict{OK: ok, Text: map[bool]string{true: "✓ 目標を満たす", false: "✕ 目標を満たさない"}[ok]}
+	row := func(key, label string, value *float64, limit *float64, sense string) []chatCell {
+		goal, mark := "—", ""
+		if limit != nil {
+			goal, mark = numberText(*limit)+" "+sense, map[bool]string{true: "✕", false: "✓"}[failed[key]]
+		}
+		return []chatCell{textCell(label), metricCell(key, value), textCell(goal), textCell(mark)}
 	}
-	return block
+	rows := [][]chatCell{
+		row(metricConductivity, r.d.metricHeading(metricConductivity)+" ("+conductivityUnit+")", plan.conductivity, t.conductivity, "以下"),
+		row(metricStrength, "強度 (N/mm²)", plan.strength, t.strength, "以上"),
+		row(metricGravity, metricNames[metricGravity]+" (−)", plan.gravity, nil, ""),
+	}
+	return section("properties", "物性（"+guideConditionText+"）", table("properties", "物性と目標", []chatColumn{
+		{Key: "item", Label: "項目", Align: "name"}, {Key: "value", Label: "結果", Align: "num"}, {Key: "goal", Label: "目標", Align: "num"}, {Key: "mark", Label: "判定"},
+	}, rows))
 }
 
 func (r *guideRun) moreSections(plan *guidePlan, g guideDesign, total float64, order guideOrder, previous *guidePlan, previousDesign guideDesign) []chatBlock {
@@ -736,4 +763,72 @@ func (r *guideRun) calcStep(plan *guidePlan, g guideDesign, total float64) chatS
 		add("1 回の量", "全量 ÷ "+itoa(batches))
 	}
 	return chatStep{Title: "量を計算する", Count: len(lines), Lines: lines}
+}
+
+/* ---------- レポート ---------- */
+
+// reportZone は、レポートの作成日を書く時刻（日本時間）。
+var reportZone = time.FixedZone("JST", 9*60*60)
+
+// reportQuestion は、結果のあとに聞く確認。OK を選ぶと、A4 のレポートを出す（guide_report）。
+const reportQuestion = "この配合でよいですか？"
+
+// showReport は、結果を出した配合の、A4 1 枚のレポート。内容は結果の回答と同じ計算で、金額・1 m³ の配合・質量の内訳・物性と目標・強度の図を並べる。
+// 結果を出していないとき（結果の前の操作）は、いまの質問に戻る。
+func (r *guideRun) showReport() chatTurn {
+	if r.last == nil || r.last.Pick == nil {
+		return r.resume()
+	}
+	g := r.last.clone()
+	plan := r.d.guideResolve(*g.Pick, r.cond())
+	total, ok := batchTotal(g)
+	if plan == nil || !ok {
+		return r.resume()
+	}
+	order := guideOrderOf(plan, total)
+	t := g.targets()
+	strength := r.strengthSection(plan, t)
+	strength.Children = slices.DeleteFunc(slices.Clone(strength.Children), func(b chatBlock) bool { return b.Type == "details" })
+
+	reply := emptyReply(kindGuideReport, "シミュレーションレポート")
+	reply.Detail = plan.label + " を " + volumeText(total) + " 練る"
+	reply.Premise = resultPremiseOf(g)
+	reply.Blocks = []chatBlock{
+		{Type: "paragraph", ID: "report_date", Text: "作成日 " + time.Now().In(reportZone).Format("2006年1月2日")},
+		r.weighSection(plan, g, total, order, batchCount(total, g.MixerL), true),
+		r.recipeSection(plan),
+		r.compositionBlock(plan),
+		r.propertyBlock(plan, t),
+		strength,
+		{Type: "note", ID: "report_note", Text: "このレポートの値はすべて架空です（実測値・規格値・製品値ではありません）。"},
+	}
+	reply.Actions = r.resultFollowUps()
+	return r.turn(reply, stepResult)
+}
+
+// compositionBlock は、1 m³ の質量の内訳（レポートの図の元）。水は、軽量骨材が吸う分を足した、量る水。
+func (r *guideRun) compositionBlock(plan *guidePlan) chatBlock {
+	masses := make([]float64, len(plan.units))
+	var sum float64
+	for i, u := range plan.units {
+		masses[i] = u.kg
+		if u.material.Category == "水" {
+			masses[i] += num(plan.absorbed)
+		}
+		sum += masses[i]
+	}
+	var rows [][]chatCell
+	for i, u := range plan.units {
+		share := masses[i] / sum * 100
+		shareText := fixedText(share, 1)
+		if share < 0.05 {
+			shareText = "0.1 未満"
+		}
+		rows = append(rows, []chatCell{textCell(r.d.materialLabel(u.material)), numberCell(masses[i], smallText(masses[i])), numberCell(share, shareText)})
+	}
+	block := table("composition", "1 m³ の質量の内訳", []chatColumn{
+		{Key: "material", Label: "材料", Align: "name"}, {Key: "mass_kg", Label: "質量 (kg/m³)", Align: "num"}, {Key: "share", Label: "割合 (%)", Align: "num"},
+	}, rows)
+	block.Text = "合計 " + fixedText(sum, 0) + " kg"
+	return block
 }

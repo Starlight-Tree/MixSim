@@ -153,6 +153,8 @@ func (d *chatData) executeGuide(state chatState, op chatOp) (chatTurn, error) {
 		return r.reask(op.Step), nil
 	case opGuideFix:
 		return r.askFix(), nil
+	case opGuideReport:
+		return r.showReport(), nil
 	}
 	return r.resume(), nil
 }
@@ -221,7 +223,7 @@ func (d *chatData) validateGuideOp(op chatOp) error {
 		if !onlyUses(op, func(o *chatOp) { o.Step = "" }) || !slices.Contains(redoSteps, op.Step) {
 			return errChatOp
 		}
-	case opGuideFix, opGuideResume:
+	case opGuideFix, opGuideResume, opGuideReport:
 		if !onlyUses(op, func(*chatOp) {}) {
 			return errChatOp
 		}

@@ -598,6 +598,9 @@ func guideEntries(turn chatTurn) []goldenEntry {
 		}
 	case kindGuideResult:
 		entries = append(entries, goldenEntry{T: "msg", Tokens: replyTokens(r)}, goldenEntry{T: "buttons", Labels: follows})
+		if r.Question != "" {
+			entries = append(entries, goldenEntry{T: "panel", Title: r.Question, Labels: choices})
+		}
 		if r.Divider != "" {
 			entries = append(entries, goldenEntry{T: "divider", Text: r.Divider})
 		}

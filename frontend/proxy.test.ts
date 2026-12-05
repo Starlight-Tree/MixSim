@@ -50,7 +50,7 @@ describe('matcher', () => {
   const matches = (path: string) => target.config.matcher.some((source) => new RegExp(`^${source}$`).test(path));
 
   it('画面と /api/ の経路は数える', () => {
-    for (const path of ['/', '/login', '/privacy', '/api/auth/token', '/api/auth/jwks', '/api/chat/turn', '/api/chat/report-pdf', '/not-found']) {
+    for (const path of ['/', '/login', '/privacy', '/api/auth/session', '/api/auth/sign-out', '/api/chat/turn', '/api/chat/report-pdf', '/not-found']) {
       expect(matches(path), path).toBe(true);
     }
   });

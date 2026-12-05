@@ -1,34 +1,79 @@
-// Better Auth の設定値の検査。依存を持たない（単体で試せる）。JobNavi の同じ名前のファイルを写した（変えたのは Cookie の接頭辞とコメント）。
-// Better Auth は BETTER_AUTH_SECRET が無いと、本番（NODE_ENV=production）以外では公開されている既定の Secret で動く。ここで先に止める。
+// ログイン（Identity Platform）の設定値の検査と、セッション Cookie の名前・読み書き。依存を持たない（単体で試せる）。
 // 返すのは変数名だけ（値は含めない）。
 
 export type AuthEnv = Record<string, string | undefined>;
 
-const REQUIRED = ['BETTER_AUTH_SECRET', 'BETTER_AUTH_URL', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'DATABASE_URL'] as const;
-/** Better Auth のソースに書かれている既定の Secret の接頭辞（公開されている値）。 */
-const DEFAULT_SECRET_PREFIX = 'better-auth-secret';
-/** Better Auth が勧める Secret の長さ（これより短いと推測されやすい）。 */
-export const MIN_SECRET_LENGTH = 32;
-/** Better Auth の Cookie 名の接頭辞（`<接頭辞>.session_token`。https では先頭に `__Secure-` が付く）。既定の `better-auth` のままだと、同じ localhost の別のアプリ（DocuNavi など）と Cookie を取り合う。 */
-export const AUTH_COOKIE_PREFIX = 'mixsim';
+/** 画面に出す Web の設定（Firebase SDK に渡す）。apiKey は公開してよい値（Google が Web 用に発行する。使える API とリファラーを、Google Cloud 側で絞る）。 */
+export type WebAuthConfig = { apiKey: string; authDomain: string; projectId: string };
 
-function isHttpUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname !== '';
-  } catch {
-    return false;
-  }
-}
+const REQUIRED = ['IDENTITY_PLATFORM_PROJECT_ID', 'IDENTITY_PLATFORM_API_KEY'] as const;
+/** GCP のプロジェクト ID の形（小文字・数字・ハイフン。6〜30 文字。先頭は英字、末尾はハイフンでない）。 */
+const PROJECT_ID = /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/;
+/** ホスト名の形（ポート・パス・スキームを含まない）。 */
+const HOST = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
+
+/** ログインが 14 日で切れる（Identity Platform のセッション Cookie の上限。延長しない）。 */
+export const SESSION_SECONDS = 60 * 60 * 24 * 14;
+/** セッション Cookie の名前。https では `__Secure-` を付ける（Secure なしでは、ブラウザーが受け付けない名前）。 */
+export const SESSION_COOKIE = 'mixsim.session';
 
 /** 問題があれば、変数名だけを含む説明を返す。問題が無ければ null。 */
 export function authConfigProblem(env: AuthEnv): string | null {
   const missing = REQUIRED.filter((name) => (env[name] ?? '').trim() === '');
   if (missing.length > 0) return `missing: ${missing.join(', ')}`;
-  // 形が違うと、Better Auth は作れても、あとの呼び出しごとに失敗し、画面には「ログアウト」としか見えない。ここで先に止める（API の httpURL と同じ検査）
-  if (!isHttpUrl((env.BETTER_AUTH_URL ?? '').trim())) return 'BETTER_AUTH_URL is not an http(s) URL';
-  const secret = (env.BETTER_AUTH_SECRET ?? '').trim();
-  if (secret.startsWith(DEFAULT_SECRET_PREFIX)) return 'BETTER_AUTH_SECRET is the public default value';
-  if (secret.length < MIN_SECRET_LENGTH) return `BETTER_AUTH_SECRET is shorter than ${MIN_SECRET_LENGTH} characters`;
+  if (!PROJECT_ID.test((env.IDENTITY_PLATFORM_PROJECT_ID ?? '').trim())) return 'IDENTITY_PLATFORM_PROJECT_ID is not a project ID';
+  const domain = (env.IDENTITY_PLATFORM_AUTH_DOMAIN ?? '').trim();
+  if (domain !== '' && !HOST.test(domain)) return 'IDENTITY_PLATFORM_AUTH_DOMAIN is not a host name';
   return null;
+}
+
+/** ブラウザーへ渡す設定。足りなければ null。authDomain の既定は `<プロジェクト ID>.firebaseapp.com`（Google が、ログインの途中の画面を置く）。 */
+export function webAuthConfig(env: AuthEnv): WebAuthConfig | null {
+  if (authConfigProblem(env) !== null) return null;
+  const projectId = (env.IDENTITY_PLATFORM_PROJECT_ID ?? '').trim();
+  const authDomain = (env.IDENTITY_PLATFORM_AUTH_DOMAIN ?? '').trim() || `${projectId}.firebaseapp.com`;
+  return { apiKey: (env.IDENTITY_PLATFORM_API_KEY ?? '').trim(), authDomain, projectId };
+}
+
+/** 本番（https）かどうか。手元の開発（http://localhost）では、Secure と `__Secure-` を付けない。 */
+export const isSecureContext = (env: AuthEnv): boolean => env.NODE_ENV === 'production';
+
+export const sessionCookieName = (secure: boolean): string => (secure ? `__Secure-${SESSION_COOKIE}` : SESSION_COOKIE);
+
+/**
+ * この画面からの呼び出しか。ブラウザーが付ける Sec-Fetch-Site が same-origin なら true。
+ * 付いていない古いブラウザーなどは、Origin のホストが Host と同じときだけ true。どちらも無い・違うときは false
+ * （別のサイトが、本人に代わってログイン・ログアウトさせる試みを断る。ブラウザーでない呼び出しは、ログインできないので困らない）。
+ */
+export function isSameOriginRequest(headers: Headers): boolean {
+  const site = headers.get('sec-fetch-site');
+  if (site !== null) return site === 'same-origin';
+  const origin = headers.get('origin');
+  const host = headers.get('host');
+  if (origin === null || host === null) return false;
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
+/** Cookie ヘッダーから、名前が name の値を取り出す。無ければ null。 */
+export function readCookie(header: string | null, name: string): string | null {
+  for (const part of (header ?? '').split(';')) {
+    const index = part.indexOf('=');
+    if (index < 0) continue;
+    if (part.slice(0, index).trim() === name) return part.slice(index + 1).trim() || null;
+  }
+  return null;
+}
+
+/** セッション Cookie を置く Set-Cookie の値。JS からは読めず（HttpOnly）、別のサイトからの POST には付かない（SameSite=Lax）。 */
+export function sessionSetCookie(value: string, secure: boolean): string {
+  return `${sessionCookieName(secure)}=${value}; Max-Age=${SESSION_SECONDS}; Path=/; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`;
+}
+
+/** セッション Cookie を消す Set-Cookie の値。 */
+export function sessionClearCookie(secure: boolean): string {
+  return `${sessionCookieName(secure)}=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`;
 }

@@ -22,13 +22,13 @@ describe('rateLimitResponse', () => {
   it('同じ接続元から 60 秒に 60 回までは通し、61 回目から 429（画面と /api/auth/* を 1 つの数にまとめる）', () => {
     expect(target.LIMIT).toBe(60);
     expect(target.WINDOW_MS).toBe(60_000);
-    const paths: [string, string][] = [['/', 'GET'], ['/login', 'GET'], ['/api/auth/token', 'GET'], ['/api/auth/sign-out', 'POST']];
+    const paths: [string, string][] = [['/', 'GET'], ['/login', 'GET'], ['/api/auth/session', 'POST'], ['/api/auth/sign-out', 'POST']];
     for (let i = 0; i < target.LIMIT; i++) {
       const [path, method] = paths[i % paths.length]!;
       expect(target.rateLimitResponse(request(path, method), T0 + i), `${i + 1} 回目`).toBeNull();
     }
     expect(target.rateLimitResponse(request('/privacy'), T0 + 100)?.status).toBe(429);
-    expect(target.rateLimitResponse(request('/api/auth/sign-in/social', 'POST'), T0 + 200)?.status).toBe(429);
+    expect(target.rateLimitResponse(request('/api/auth/session', 'POST'), T0 + 200)?.status).toBe(429);
   });
 
   it('超えた画面は、429 と読める文。Retry-After（窓が終わるまでの秒数）を付け、覚えさせない', async () => {
@@ -43,7 +43,7 @@ describe('rateLimitResponse', () => {
 
   it('超えた /api/ は、429 と JSON', async () => {
     useUp('203.0.113.10', T0);
-    const response = target.rateLimitResponse(request('/api/auth/sign-in/social', 'POST'), T0);
+    const response = target.rateLimitResponse(request('/api/auth/session', 'POST'), T0);
     expect(response?.status).toBe(429);
     expect(response?.headers.get('retry-after')).toBe('60');
     expect(response?.headers.get('content-type')).toContain('application/json');
@@ -78,30 +78,9 @@ describe('rateLimitResponse', () => {
     expect(target.rateLimitResponse(request('/', 'GET', '203.0.113.10, 203.0.113.99'), T0)).toBeNull();
   });
 
-  it('GET /api/auth/jwks は、数えずに通す（API が JWT の検証の鍵を取る）', () => {
+  it('/api/auth/* も、ほかの経路と同じに数える（数えない経路は、もう無い）', () => {
     useUp('203.0.113.10', T0);
-    for (const path of ['/api/auth/jwks', '/api/auth/jwks?x=1']) {
-      expect(target.rateLimitResponse(request(path), T0), path).toBeNull();
-    }
-    // 数えない: 上限の手前の接続元が、jwks を呼んでも、残りは減らない
-    const other = '203.0.113.20';
-    for (let i = 0; i < target.LIMIT * 2; i++) expect(target.rateLimitResponse(request('/api/auth/jwks', 'GET', other), T0)).toBeNull();
-    for (let i = 0; i < target.LIMIT; i++) expect(target.rateLimitResponse(request('/', 'GET', other), T0)).toBeNull();
-  });
-
-  it('jwks に似た経路と、GET でない呼び出しは数える', () => {
-    const others: [string, string][] = [
-      ['/api/auth/jwks', 'HEAD'],
-      ['/api/auth/jwks', 'POST'],
-      ['/api/auth/jwks/', 'GET'],
-      ['/api/auth/jwks/x', 'GET'],
-      ['//api/auth/jwks', 'GET'],
-      ['/api/auth/%6A%77%6B%73', 'GET'],
-      ['/API/AUTH/JWKS', 'GET'],
-      ['/?p=/api/auth/jwks', 'GET'],
-    ];
-    useUp('203.0.113.10', T0);
-    for (const [path, method] of others) {
+    for (const [path, method] of [['/api/auth/session', 'POST'], ['/api/auth/sign-out', 'POST'], ['/api/auth/jwks', 'GET']] as const) {
       expect(target.rateLimitResponse(request(path, method), T0)?.status, `${method} ${path}`).toBe(429);
     }
   });

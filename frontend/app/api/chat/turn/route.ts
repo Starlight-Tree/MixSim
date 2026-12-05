@@ -1,9 +1,8 @@
-import { withAuth } from '../../../../src/lib/auth.ts';
-import { isUnauthorized, logAuthError } from '../../../../src/lib/auth-log.ts';
+import { isSecureContext, readCookie, sessionCookieName } from '../../../../src/lib/auth-config.ts';
 
 // チャットの 1 回の発話を、API（Go）の POST /api/chat/turn に渡す。ブラウザーは API を直接呼ばない。
-//   - ログイン中なら、ここで JWT（15 分）を作って Authorization に付ける。Cookie は API に渡さない。
-//     自由入力（text）は API がログインを求める。ボタンの操作（op）はログインなしでも通る。
+//   - ログイン中なら、セッション Cookie の値（Google が署名した JWT）を Authorization に付ける。Cookie のヘッダーそのものは API に渡さない。
+//     この画面のサーバーは値を確かめない（API が Google の公開鍵で検証する）。自由入力（text）は API がログインを求める。ボタンの操作（op）はログインなしでも通る。
 //   - 経路と誤りの決まりは docs/api.md の「チャット」。応答は、状態・本文・Retry-After だけをそのまま返す。
 //   - 別のサイトからの呼び出し（Sec-Fetch-Site が same-origin でない）は、Cookie が付いていても断る（回数と費用を使わせない）。
 export const dynamic = 'force-dynamic';
@@ -15,18 +14,11 @@ const MAX_BODY_BYTES = 16 * 1024; // API の上限と同じ
 const json = (status: number, code: string, detail: string, headers: Record<string, string> = {}) =>
   Response.json({ code, detail }, { status, headers: { 'cache-control': 'no-store', ...headers } });
 
-/** ログイン中の人の JWT。ログインしていない・確かめられないときは null（API が、text なら 401 にする）。 */
-async function tokenOf(requestHeaders: Headers): Promise<string | null> {
-  return withAuth(async (auth) => {
-    if (!auth) return null;
-    try {
-      const result = await auth.api.getToken({ headers: requestHeaders });
-      return typeof result?.token === 'string' && result.token !== '' ? result.token : null;
-    } catch (error) {
-      if (!isUnauthorized(error)) logAuthError('chatToken', error);
-      return null;
-    }
-  });
+/** ログイン中の人のセッション Cookie の値（JWT）。無ければ null（API が、text なら 401 にする）。 */
+function tokenOf(requestHeaders: Headers): string | null {
+  const value = readCookie(requestHeaders.get('cookie'), sessionCookieName(isSecureContext(process.env)));
+  // JWT の形（base64url の 3 つの部分）でなければ、付けない（ヘッダーに使えない文字を、API への要求に入れない）
+  return value !== null && /^[\w-]+\.[\w-]+\.[\w-]+$/.test(value) ? value : null;
 }
 
 export async function POST(request: Request): Promise<Response> {
@@ -39,7 +31,7 @@ export async function POST(request: Request): Promise<Response> {
   if (new TextEncoder().encode(body).length > MAX_BODY_BYTES) return json(413, 'invalid_request', '長すぎます');
 
   const headers: Record<string, string> = { 'content-type': 'application/json' };
-  const token = await tokenOf(request.headers);
+  const token = tokenOf(request.headers);
   if (token) headers.authorization = `Bearer ${token}`;
 
   let upstream: Response;

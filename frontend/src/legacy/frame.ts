@@ -148,7 +148,7 @@ import { closestOf, find, isInside } from "./dom.ts";
     }
   });
 
-  /* ---------- ログアウト（Better Auth の /api/auth/sign-out）。ログインは /login の画面 ---------- */
+  /* ---------- ログアウト（セッション Cookie を消す /api/auth/sign-out）。ログインは /login の画面 ---------- */
 
   const logoutButton = menu.querySelector<HTMLButtonElement>('[data-auth="logout"]');
   logoutButton?.addEventListener("click", async () => {

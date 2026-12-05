@@ -7,8 +7,6 @@
 //   - 接続元は、x-forwarded-for の最後の値。Cloud Run が、受け取った相手の IP を最後に足す。先頭の側は利用者が自由に書けるので、使わない。
 //     値がない（または IP の形でない）要求は、数えずに通す。Cloud Run を通る要求には必ず付く（Next.js は、値がないと、つないできた相手のアドレスを入れる）。
 //   - 制限は本番（NODE_ENV=production）だけ。手元の next dev は、つないでくる相手がいつも同じ（Docker の入口）で、1 つの数になってしまうので、proxy.ts が通す。
-//   - 数えないのは GET /api/auth/jwks だけ。API（Cloud Run の mixsim-api-v2）が JWT の検証の鍵を取りに来る。Cloud Run の送信元は、ほかの利用者と共有する IP で、
-//     数えると、他人の呼び出しで鍵が取れなくなりうる。この経路の DB の読み取りは、成功した応答を覚えて抑える（app/api/auth/[...all]/route.ts）。
 // 抑えられないもの: 429 で返す分の処理、API（Cloud Run）を直接呼ぶ分、接続元を変えながらの呼び出し。
 
 /** 同じ接続元から、1 つの窓（WINDOW_MS）に通す回数。 */
@@ -17,7 +15,6 @@ export const LIMIT = 60;
 export const WINDOW_MS = 60_000;
 /** 覚えておく接続元の数の上限。越えたら、期限がいちばん近い記録から捨てる（メモリが増え続けないように。期限の切れた記録は、呼ぶたびに先に捨てる）。 */
 export const MAX_KEYS = 10_000;
-const UNCOUNTED_PATH = '/api/auth/jwks';
 
 type Entry = { count: number; resetAt: number };
 // Map は入れた順を覚える。窓の長さは同じで、期限が切れた記録は入れ直す（delete → set）ので、先頭ほど期限が近い
@@ -68,7 +65,7 @@ export const trackedKeys = (): number => entries.size;
 
 function tooManyRequests(pathname: string, retryAfterSeconds: number): Response {
   const headers = { 'retry-after': String(retryAfterSeconds), 'cache-control': 'no-store' };
-  // /api/ は、ほかの失敗の応答（route.ts の 404・503）と同じ形の JSON。画面は、そのまま読める文にする
+  // /api/ は、ほかの失敗の応答（各 route.ts の 4xx・5xx）と同じ形の JSON。画面は、そのまま読める文にする
   if (pathname.startsWith('/api/')) return Response.json({ error: 'rate_limited' }, { status: 429, headers });
   return new Response('アクセスが続いたため、一時的に止めています。1 分ほど待ってから、開き直してください。', {
     status: 429,
@@ -79,7 +76,6 @@ function tooManyRequests(pathname: string, retryAfterSeconds: number): Response 
 /** 回数を超えていれば 429 の応答。通すなら null。ログに IP は出さない。 */
 export function rateLimitResponse(request: Request, now: number = Date.now()): Response | null {
   const { pathname } = new URL(request.url);
-  if (request.method === 'GET' && pathname === UNCOUNTED_PATH) return null;
   const key = clientKey(request.headers.get('x-forwarded-for'));
   if (key === null) return null;
   const retryAfter = countHit(key, now);

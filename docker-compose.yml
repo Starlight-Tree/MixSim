@@ -76,10 +76,10 @@ services:
       local.ui.group: "App-MixSim"
     environment:
       DATABASE_URL: *database_url
-      # ログインの確認（JWT）。AUTH_ISSUER は frontend の BETTER_AUTH_URL と同じ値（JWT の iss）。AUTH_JWKS_URL は、API のコンテナから届く frontend の URL
-      AUTH_ISSUER: "${BETTER_AUTH_URL:-http://localhost:3600}"
-      AUTH_JWKS_URL: "http://frontend:3000/api/auth/jwks"
-      AUTH_AUDIENCE: "mixsim"
+      # ログインの確認（Identity Platform のセッション Cookie の JWT）。プロジェクト ID から決まる値。IDENTITY_PLATFORM_PROJECT_ID が空なら、3 つとも空で、ログインの確認は無効（材料の登録と自由入力は 503）
+      AUTH_ISSUER: "${IDENTITY_PLATFORM_PROJECT_ID:+https://session.firebase.google.com/}${IDENTITY_PLATFORM_PROJECT_ID:-}"
+      AUTH_KEYS_URL: "${IDENTITY_PLATFORM_PROJECT_ID:+https://www.googleapis.com/identitytoolkit/v3/relyingparty/publicKeys}"
+      AUTH_AUDIENCE: "${IDENTITY_PLATFORM_PROJECT_ID:-}"
       # 材料を登録できる人のメールアドレス（カンマ区切り。.env に書く）。空なら、だれも登録できない
       MATERIAL_REGISTER_EMAILS: "${MATERIAL_REGISTER_EMAILS:-}"
       # チャットの自由入力（AI）。値は .env か環境変数に書く（ここには書かない）。CHAT_PROVIDER が空なら、自由入力だけ 503（ボタンの操作は使える）。説明は .env.example
@@ -116,15 +116,12 @@ services:
       TZ: Asia/Tokyo
       API_BASE_URL: "http://api:8000"
       NEXT_TELEMETRY_DISABLED: "1"
-      # ログイン（Better Auth。Google だけ）。画面のサーバーの中で動く（frontend/src/lib/auth.ts）。値は .env（Git の管理外）に書く。足りない間は、ログインだけが使えない
-      # BETTER_AUTH_SECRET は 32 文字以上のランダムな値。変えると、DB の署名鍵を読めなくなり、ログインできなくなる（直し方は docs/development.md）
-      BETTER_AUTH_URL: "${BETTER_AUTH_URL:-http://localhost:3600}"
-      BETTER_AUTH_SECRET: "${BETTER_AUTH_SECRET:-}"
-      GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID:-}"
-      GOOGLE_CLIENT_SECRET: "${GOOGLE_CLIENT_SECRET:-}"
-      # ログインの表（auth_ で始まる表）を読み書きするための DB 接続。注意: api・migrate と同じ資格情報で、表ごとの権限分けはしていない（auth_ の表だけを使うのは、コードの上の約束）。
-      # アプリのデータは、これまでどおり API 経由で読む
-      DATABASE_URL: *database_url
+      # ログイン（Identity Platform。Google だけ）。画面のサーバーが、ブラウザーから届いた ID トークンを確かめて、セッション Cookie に替える（frontend/src/lib/auth.ts）。
+      # 値は .env（Git の管理外）に書く。足りない間は、ログインだけが使えない。手元でログインまで確かめるには、Google Cloud の資格情報（GOOGLE_APPLICATION_CREDENTIALS）も要る（docs/development.md）
+      IDENTITY_PLATFORM_PROJECT_ID: "${IDENTITY_PLATFORM_PROJECT_ID:-}"
+      IDENTITY_PLATFORM_API_KEY: "${IDENTITY_PLATFORM_API_KEY:-}"
+      IDENTITY_PLATFORM_AUTH_DOMAIN: "${IDENTITY_PLATFORM_AUTH_DOMAIN:-}"
+      # 画面は DB に接続しない（ログインの利用者は Identity Platform が持ち、アプリのデータは API 経由で読む）
     volumes:
       - ./frontend:/app
       # node_modules と .next は、ホストのものと分ける（ネイティブの依存が OS ごとに違うため）

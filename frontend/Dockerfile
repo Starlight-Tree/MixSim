@@ -1,11 +1,12 @@
-# 画面（Next.js + Better Auth）を Cloud Run（mixsim-web）に載せるイメージ。frontend/ を文脈にして作る: docker build -t <名前> frontend
+# 画面（Next.js + Identity Platform のログイン）を Cloud Run（mixsim-web）に載せるイメージ。frontend/ を文脈にして作る: docker build -t <名前> frontend
 # 3 段: deps（依存を入れる）→ build（next build）→ runtime（standalone の出力だけを載せる。ソース・devDependencies・ビルドの道具は入らない）。
-# DB と API の接続先・Secret は、イメージに入れない（Cloud Run の環境変数と Secret で渡す。docs/development.md）。
+# DB と API の接続先・Secret・Identity Platform の設定は、イメージに入れない（Cloud Run の環境変数と Secret で渡す。docs/development.md）。
 
 FROM node:24-slim AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --no-audit --no-fund
+# 依存の install スクリプトは流さない（firebase の @firebase/util と protobufjs が持つが、どちらも画面の動作に要らない）
+RUN npm ci --no-audit --no-fund --ignore-scripts
 
 FROM node:24-slim AS build
 WORKDIR /app

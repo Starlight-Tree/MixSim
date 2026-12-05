@@ -175,13 +175,23 @@ function formatElapsed(ms: number) {
   return whole < 60 ? `${whole}s` : `${Math.floor(whole / 60)}m${whole % 60 ? ` ${whole % 60}s` : ""}`;
 }
 
-// 実際に行った処理（API が数えた件数と、計算の式）。見出しは「完了 2s ›」だけ。開くと、左の縦線に沿って 1 件ずつ読める
-// elapsed: 送ってから回答が来るまで（画面で測った。古い履歴にはない）
+// 回答の前の「完了 2s」。処理があれば（API が数えた件数と、計算の式）、開いて 1 件ずつ読める（「完了 2s ›」）。処理がなければ、時間だけの 1 行（最初の画面を除く）
+// elapsed: 送ってから回答が来るまで（画面で測った。古い履歴にはない）。処理も時間もなければ、何も出さない
 function showSteps(steps: TurnStep[], elapsed?: number) {
+  const known = typeof elapsed === "number" && Number.isFinite(elapsed) && elapsed >= 0;
+  if (!steps.length && !known) return;
+  const parts = [createElement("span", "chat-run__label", "完了"), ...(known ? [createElement("span", "chat-run__time", formatElapsed(elapsed))] : [])];
+  if (!steps.length) {
+    // 会話の最初の画面（まだ吹き出しがない。選択肢だけの画面）には出さない
+    if (!document.querySelector("#chat-log .chat-msg")) return;
+    const line = createElement("div", "chat-run chat-run--plain");
+    line.append(...parts);
+    revealChat(addChatMessage("bot", line));
+    return;
+  }
   const run = createElement("details", "chat-run");
   const head = createElement("summary");
-  head.append(createElement("span", "chat-run__label", "完了"));
-  if (typeof elapsed === "number" && Number.isFinite(elapsed) && elapsed >= 0) head.append(createElement("span", "chat-run__time", formatElapsed(elapsed)));
+  head.append(...parts);
   run.append(head);
   const list = createElement("ol", "chat-steps");
   steps.forEach(({ title, count, lines }) => {
@@ -491,12 +501,11 @@ function titleOf({ trail }: TurnResponse) {
 
 /* ---------- 入口 ---------- */
 
-// ガイドの回答を出す。notices（回答の前の短い文）→ 処理 → 本体 → 区切りの順
+// ガイドの回答を出す。処理（完了 2s）→ notices（回答の前の短い文）→ 本体 → 区切りの順
 function showGuideReply(data: TurnResponse) {
   const { reply } = data;
+  showSteps(listOf(data.steps), data.ms);
   listOf(reply.notices).forEach((text) => addChatMessage("bot", createElement("p", "", text)));
-  const steps = listOf(data.steps);
-  if (steps.length) showSteps(steps, data.ms);
   lastGuide = data;
   reportShown = reply.kind === "guide_report";
   currentActions = listOf(reply.actions);

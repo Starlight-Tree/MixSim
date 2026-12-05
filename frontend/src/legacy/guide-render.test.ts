@@ -57,6 +57,23 @@ describe("全部の回答の描画", () => {
     expect(heads).toEqual(["2s", "13s", "1m 5s", "2m", "1s", null]);
   });
 
+  it("処理のない回答（質問など）も、時間があれば「完了 2s」の 1 行を出す（開く矢印はなし）。時間がなければ・最初の画面なら、何も出さない", async () => {
+    await mountPage(scriptedApi([]).fetchImpl);
+    const renderResponse = await renderer();
+    const question = SCENARIOS.highInsulation!.steps.find((step) => step.response.reply.kind === "guide_question" && !(step.response.steps ?? []).length)!.response;
+    const shown = (ms: number | undefined, bubbles: boolean) => {
+      const log = document.querySelector("#chat-log")!;
+      log.replaceChildren();
+      // 会話が始まっている（吹き出しがある）か、最初の画面か
+      if (bubbles) log.append(Object.assign(document.createElement("div"), { className: "chat-msg chat-msg--user" }));
+      renderResponse({ ...structuredClone(question), ...(ms === undefined ? {} : { ms }) });
+      return [...log.querySelectorAll(".chat-run")].map((run) => `${run.tagName}:${textOf(run)}`);
+    };
+    expect(shown(2300, true)).toEqual(["DIV:完了2s"]);
+    expect(shown(undefined, true)).toEqual([]);
+    expect(shown(2300, false)).toEqual([]);
+  });
+
   it("決めた内容の帯は、レポートを出したら隠れ、そのあとの通常の回答でも戻らない", async () => {
     await mountPage(scriptedApi([]).fetchImpl);
     const renderResponse = await renderer();

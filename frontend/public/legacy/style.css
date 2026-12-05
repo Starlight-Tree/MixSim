@@ -1906,18 +1906,22 @@ button.chat-option:hover { background: var(--tag-bg); }
   background: var(--primary-dark);
 }
 
-/* 処理の表示: 「完了 2s ›」だけ。開くと、左の縦線に沿って 1 件ずつ */
+/* 処理の表示: 「完了 2s ›」だけ（処理がないときは、›なしの「完了 2s」）。開くと、左の縦線に沿って 1 件ずつ */
 .chat-run {
   min-width: 0;
 }
 
-.chat-run summary {
+.chat-run summary,
+.chat-run--plain {
   display: flex;
   align-items: center;
   gap: 6px;
   width: fit-content;
   color: var(--muted);
   font-size: 13px;
+}
+
+.chat-run summary {
   cursor: pointer;
   list-style: none;
 }

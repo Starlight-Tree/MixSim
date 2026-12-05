@@ -106,7 +106,7 @@ const QUOTA_NOTICE_LEFT = 5;
 function showSearchReply(data: TurnResponse) {
   const { reply } = data;
   const steps = listOf(data.steps);
-  if (steps.length) showSteps(steps, data.ms);
+  showSteps(steps, data.ms);
 
   const report = createElement("div", "report search-answer");
   report.append(createSummary(reply.headline, reply.detail ?? ""));

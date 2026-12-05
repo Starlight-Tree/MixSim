@@ -1906,7 +1906,7 @@ button.chat-option:hover { background: var(--tag-bg); }
   background: var(--primary-dark);
 }
 
-/* 処理の表示: 「完了 2.3s ›」だけ。開くと、左の縦線に沿って 1 件ずつ */
+/* 処理の表示: 「完了 2s ›」だけ。開くと、左の縦線に沿って 1 件ずつ */
 .chat-run {
   min-width: 0;
 }

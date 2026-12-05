@@ -169,15 +169,13 @@ function candidatesOf(block: TurnBlock, pickKeys: Map<string, string>) {
 
 /* ---------- 処理 ---------- */
 
-// かかった時間: 10 秒未満は小数 1 桁（「2.3s」）、それ以上は整数（「13s」「1m 5s」）
+// かかった時間: 整数の秒（「2s」「13s」）。1 秒未満も 1s。1 分以上は「1m 5s」
 function formatElapsed(ms: number) {
-  const seconds = ms / 1000;
-  if (seconds < 10) return `${Math.max(seconds, 0.1).toFixed(1)}s`;
-  const whole = Math.round(seconds);
+  const whole = Math.max(1, Math.round(ms / 1000));
   return whole < 60 ? `${whole}s` : `${Math.floor(whole / 60)}m${whole % 60 ? ` ${whole % 60}s` : ""}`;
 }
 
-// 実際に行った処理（API が数えた件数と、計算の式）。見出しは「完了 2.3s ›」だけ。開くと、左の縦線に沿って 1 件ずつ読める
+// 実際に行った処理（API が数えた件数と、計算の式）。見出しは「完了 2s ›」だけ。開くと、左の縦線に沿って 1 件ずつ読める
 // elapsed: 送ってから回答が来るまで（画面で測った。古い履歴にはない）
 function showSteps(steps: TurnStep[], elapsed?: number) {
   const run = createElement("details", "chat-run");

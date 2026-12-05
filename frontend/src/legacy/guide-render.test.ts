@@ -44,7 +44,7 @@ describe("全部の回答の描画", () => {
     expect([...document.querySelectorAll("#chat-trail button")].map(textOf)).toEqual(["コンクリート", "熱伝導率 0.1 以下", "圧縮強度 0.5 以上"]);
   });
 
-  it("処理の見出しは「完了 2.3s」。時間は 10 秒未満が小数 1 桁、以上が整数、1 分以上は分と秒。測っていない（古い履歴）ときは時間を出さない", async () => {
+  it("処理の見出しは「完了 2s」。時間は整数の秒（1 秒未満も 1s）、1 分以上は分と秒。測っていない（古い履歴）ときは時間を出さない", async () => {
     await mountPage(scriptedApi([]).fetchImpl);
     const renderResponse = await renderer();
     const base = structuredClone(SCENARIOS.highInsulation!.steps.find((step) => (step.response.steps ?? []).length > 0)!.response);
@@ -54,7 +54,7 @@ describe("全部の回答の描画", () => {
       const run = document.querySelector("#chat-log details.chat-run")!;
       return run.querySelector(".chat-run__time") ? textOf(run.querySelector(".chat-run__time")!) : null;
     });
-    expect(heads).toEqual(["2.3s", "13s", "1m 5s", "2m", "0.1s", null]);
+    expect(heads).toEqual(["2s", "13s", "1m 5s", "2m", "1s", null]);
   });
 
   it("決めた内容の帯は、レポートを出したら隠れ、そのあとの通常の回答でも戻らない", async () => {

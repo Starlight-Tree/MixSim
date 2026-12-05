@@ -11,7 +11,7 @@ import { openDetail } from "./detail.ts";
 import { createNote, createReportSection, createReportTable, createSummary } from "./report.ts";
 import { dismissPending } from "./propose.ts";
 import {
-  addChatDivider, addChatMessage, addUserChoice, chatBusy, createChatButton, revealChat, setMode, showWaiting, startGuideChat,
+  addChatDivider, addChatMessage, addUserChoice, chatBusy, createChatButton, getLastSentAt, revealChat, setMode, showWaiting, startGuideChat,
 } from "./simulate.ts";
 import {
   actionLabeled, createFollowUps, currentPromptHint, guideBlockOf, guideStep, markPickedCandidate, reshowChoices, setGuideState, showGuideReply,
@@ -212,6 +212,8 @@ async function askTurn(input: TurnInput, options: AskOptions = {}) {
     addChatMessage("bot", createElement("p", "", "履歴の開き直しでは、自由入力の回答は呼び直しません。"));
     return false;
   }
+  // 自分の吹き出しの時刻（呼ぶ前に出している。回答を待つ間に変わらないよう、先に取る）
+  const sentAt = getLastSentAt();
   const finish = showWaiting();
   const result = await postTurn(input);
   if (!finish()) return false;
@@ -221,7 +223,7 @@ async function askTurn(input: TurnInput, options: AskOptions = {}) {
     return false;
   }
   const items: LogItem[] = [];
-  if (options.user !== undefined) items.push({ t: "u", v: options.user, ...(options.pick ? { p: options.pick } : {}) });
+  if (options.user !== undefined) items.push({ t: "u", v: options.user, ...(sentAt ? { at: sentAt } : {}), ...(options.pick ? { p: options.pick } : {}) });
   if (options.mode) items.push({ t: "m", v: options.mode });
   items.push({ t: "r", v: result.data });
   recordLog(items);

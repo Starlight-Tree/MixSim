@@ -9,7 +9,7 @@ afterEach(() => {
 });
 
 const HISTORY_KEY = "mixsim-chat-history";
-const saved = () => JSON.parse(window.localStorage.getItem(HISTORY_KEY) ?? "[]") as { id: string; title: string; actions: unknown[]; log?: { t: string; v: unknown }[] }[];
+const saved = () => JSON.parse(window.localStorage.getItem(HISTORY_KEY) ?? "[]") as { id: string; title: string; actions: unknown[]; log?: { t: string; v: unknown; at?: string }[] }[];
 
 // 新しい会話にして、履歴の先頭の会話を開く
 async function reopen() {
@@ -29,7 +29,12 @@ describe("ガイドモードの会話の履歴", () => {
       return play("highInsulation", { api: first });
     })();
     const calls = api.calls.length;
-    const before = { text: textOf(log()), trail: trailTexts(), follow: followUps(), dividers: dividers(), html: log().innerHTML };
+    const times = () => [...log().querySelectorAll("time.chat-time")].map(textOf);
+    const before = { text: textOf(log()), trail: trailTexts(), follow: followUps(), dividers: dividers(), html: log().innerHTML, times: times() };
+    // 自分の発言の時刻: 発言のたびに出る（「今日 4:46」の形）
+    expect(before.times).toHaveLength(log().querySelectorAll(".chat-msg--user").length);
+    expect(before.times.length).toBeGreaterThan(0);
+    expect(before.times.every((text) => /^今日 \d{1,2}:\d{2}$/.test(text))).toBe(true);
 
     // 保存: 会話の流れ（自分の吹き出し・API の回答・切り替え）。題は決めた内容
     const [entry] = saved();
@@ -38,11 +43,16 @@ describe("ガイドモードの会話の履歴", () => {
     expect(entry!.log!.filter((item) => item.t === "r")).toHaveLength(scenario("highInsulation").length);
     expect(entry!.log!.map((item) => item.t)).toEqual(["m", "r", "u", "r", "u", "r", "u", "r", "u", "r", "u", "r"]);
     expect(entry!.title).toBe("コンクリート・B:C=4.5:1・供試体 φ100×200 mm を 6 本");
+    // 自分の発言には、時刻（ISO 8601）を保存する
+    const bubbles = entry!.log!.filter((item) => item.t === "u");
+    expect(bubbles.length).toBeGreaterThan(0);
+    expect(bubbles.every((item) => typeof item.at === "string" && !Number.isNaN(Date.parse(item.at)))).toBe(true);
 
     await reopen();
     expect(api.calls).toHaveLength(calls);
     expect(api.mismatches).toEqual([]);
     expect(textOf(log())).toBe(before.text);
+    expect(times()).toEqual(before.times);
     expect(trailTexts()).toEqual(before.trail);
     expect(followUps()).toEqual(before.follow);
     expect(dividers()).toEqual(before.dividers);
@@ -54,6 +64,20 @@ describe("ガイドモードの会話の履歴", () => {
     // 開いただけでは、保存は増えない
     expect(saved()).toHaveLength(1);
     expect(saved()[0]!.log).toHaveLength(entry!.log!.length);
+  });
+
+  it("時刻を保存していない古い履歴は、時刻なしで開き直す", async () => {
+    const first = scriptedApi(scenario("highInsulation"));
+    await mountPage(first.fetchImpl);
+    await play("highInsulation", { api: first });
+    const history = saved();
+    history[0]!.log!.forEach((item) => {
+      if (item.t === "u") delete item.at;
+    });
+    window.localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+    await reopen();
+    expect(log().querySelectorAll("time.chat-time")).toHaveLength(0);
+    expect(log().querySelectorAll(".chat-msg--user").length).toBeGreaterThan(0);
   });
 
   it("途中の会話（候補を選ぶ前）を開き直すと、選択肢が出て、続きから進められる（状態は保存した回答のもの）", async () => {

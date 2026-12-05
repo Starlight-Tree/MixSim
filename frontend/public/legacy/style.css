@@ -2155,6 +2155,15 @@ button.chat-option:hover { background: var(--tag-bg); }
   font-weight: 700;
 }
 
+/* 自分の発言の前の時刻（中央・小さく・薄く。発言に寄せる） */
+.chat-time {
+  display: block;
+  margin-bottom: -9px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 /* 会話の区切り */
 .chat-divider {
   display: flex;

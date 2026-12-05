@@ -12,7 +12,8 @@ import { planParagraph } from "./propose.ts";
 import { showSuggestion } from "./ask.ts";
 import { renderResponse } from "./chat-api.ts";
 import { currentGuideField, currentGuideTitle, markPickedCandidate } from "./guide-view.ts";
-import { chatMode, chatSession, addChatMessage, addUserChoice, setMode, sendChatText, startNewChat } from "./simulate.ts";
+import { chatMode, chatSession, addChatMessage, addUserChoice, setMode, setReplaySentAt, sendChatText, startNewChat } from "./simulate.ts";
+import { parseSentAt } from "./sent-at.ts";
 import { isRecord } from "./turn-util.ts";
 import type { TurnOp, TurnResponse } from "./chat-types.ts";
 
@@ -25,10 +26,10 @@ const HISTORY_TYPES: ReadonlySet<unknown> = new Set(["text", "mode", "field", "c
 type HistoryAction = { t: string; v: string };
 // ガイドモードの提案の案内（通常の会話で、作る相談のように読めたとき。引き継ぐ内容と、始める操作）
 type Suggestion = { text: string; lines: string[]; op: TurnOp; key: string };
-// 会話の流れの 1 つ分。u: 自分の吹き出し（選んだ内容・入力した文。p は選んだ候補の印）、m: ガイドモードの切り替え、
+// 会話の流れの 1 つ分。u: 自分の吹き出し（選んだ内容・入力した文。p は選んだ候補の印、at は発言の時刻（ISO 8601））、m: ガイドモードの切り替え、
 // r: API の回答、c: ガイドモードの提案の案内
 type LogItem =
-  | { t: "u"; v: string; p?: string }
+  | { t: "u"; v: string; p?: string; at?: string }
   | { t: "m"; v: "sim" | "search" }
   | { t: "r"; v: TurnResponse }
   | { t: "c"; v: Suggestion };
@@ -58,7 +59,7 @@ const isHistoryAction = (action: { t?: unknown; v?: unknown } | undefined): acti
 const isLogItem = (item: unknown): item is LogItem => {
   if (!isRecord(item)) return false;
   const { t, v } = item;
-  if (t === "u") return typeof v === "string" && (item.p === undefined || typeof item.p === "string");
+  if (t === "u") return typeof v === "string" && (item.p === undefined || typeof item.p === "string") && (item.at === undefined || parseSentAt(item.at) !== undefined);
   if (t === "m") return v === "sim" || v === "search";
   if (t === "r") return isRecord(v) && isRecord(v.reply) && typeof v.reply.headline === "string" && isRecord(v.state);
   if (t === "c") return isRecord(v) && typeof v.text === "string" && Array.isArray(v.lines) && isRecord(v.op) && typeof v.key === "string";
@@ -211,6 +212,8 @@ function replayLog(log: LogItem[]) {
   try {
     for (const item of log) {
       if (item.t === "u") {
+        // 保存した時刻で出す（古い履歴は、時刻なし）
+        setReplaySentAt(item.at ?? null);
         addUserChoice(item.v);
         if (item.p) markPickedCandidate(item.p);
       } else if (item.t === "m") setMode(item.v, { resume: false });

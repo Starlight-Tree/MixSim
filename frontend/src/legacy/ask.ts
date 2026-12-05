@@ -14,7 +14,7 @@ import {
 } from "./plan.ts";
 import type { Found } from "./plan.ts";
 import { dismissPending } from "./propose.ts";
-import { addChatMessage, revealChat, askButtons, setChatRepeat } from "./simulate.ts";
+import { addChatMessage, getLastSentAt, revealChat, askButtons, setChatRepeat } from "./simulate.ts";
 import { createElement, required } from "./dom.ts";
 import { askTurn, startGuide } from "./chat-api.ts";
 import { startOpOf } from "./guide-input.ts";
@@ -76,8 +76,9 @@ function suggestSimulation(text: string, found: Found) {
   const lines = carriedLinesOf(text, found);
   const suggestion: Suggestion = { text, lines, op: startOpOf(found), key: JSON.stringify(found) };
   // 自分の吹き出しと案内は、API の回答ではないので、ここで履歴に残す
+  const at = getLastSentAt();
   recordLog([
-    { t: "u", v: text },
+    { t: "u", v: text, ...(at ? { at } : {}) },
     { t: "c", v: suggestion },
   ]);
   showSuggestion(suggestion);

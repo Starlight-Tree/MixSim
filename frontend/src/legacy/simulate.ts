@@ -14,6 +14,7 @@ import type { ReportCondition } from "./report.ts";
 import { cloneOf, createElement, find, required } from "./dom.ts";
 import type { Cell } from "./types.ts";
 import { dismissPending } from "./propose.ts";
+import { formatSentAt } from "./sent-at.ts";
 import { SEARCH_TITLE, sendSearch, setLastSearchMixes, setDeclinedSuggestion } from "./ask.ts";
 import { chatRestoring, recordAction, recordLog, leaveHistory, renderHistory } from "./history.ts";
 import { askTurn, chooseAction, resetTurnState, sendGuideText } from "./chat-api.ts";
@@ -55,9 +56,29 @@ function setChatRepeat(value: (() => void) | null) {
 let chatBusy = false;
 let chatSession = 0;
 
+// 自分の発言の時刻（ISO 8601）。最後の発言の分と、履歴の作り直しで使う保存した値
+let lastSentAt: string | null = null;
+let replaySentAt: string | null = null;
+const getLastSentAt = () => lastSentAt;
+const setReplaySentAt = (iso: string | null) => {
+  replaySentAt = iso;
+};
+
+// 自分の発言の前に、毎回、時刻を薄く出す（DocuNavi と同じ。保存した時刻がない古い履歴には出さない）
+function addSentAt() {
+  const at = chatRestoring ? replaySentAt : new Date().toISOString();
+  lastSentAt = at;
+  const label = at ? formatSentAt(at, new Date()) : null;
+  if (!at || !label) return;
+  const time = createElement("time", "chat-time", label);
+  time.dateTime = at;
+  find("#chat-log").append(time);
+}
+
 function addChatMessage(from: "bot" | "user", ...content: Cell[]) {
   const message = createElement("div", `chat-msg chat-msg--${from}`);
   message.append(createElement("span", "visually-hidden", from === "bot" ? "MixSim: " : "あなた: "), ...content);
+  if (from === "user") addSentAt();
   find("#chat-log").append(message);
   if (from === "user") updatePlaceholder();
   return message;
@@ -380,6 +401,7 @@ function startNewChat({ stay = false }: { stay?: boolean } = {}) {
   entryFocus = false;
   renderMode();
   find("#chat-log").replaceChildren();
+  lastSentAt = replaySentAt = null;
   find("#chat-panel-slot").replaceChildren();
   find<HTMLTextAreaElement>("#chat-input").value = "";
   resizeChatInput();
@@ -463,4 +485,6 @@ export {
   showFieldEntry,
   addUserChoice,
   startGuideChat,
+  getLastSentAt,
+  setReplaySentAt,
 };

@@ -6,7 +6,7 @@
 
 import { createElement, find } from "./dom.ts";
 import { createIcon, createSvg, statusLine } from "./script.ts";
-import { createNote, createReportSection, createReportTable, createStrengthChart, createSummary } from "./report.ts";
+import { createConductivityChart, createNote, createReportSection, createReportTable, createStrengthChart, createSummary } from "./report.ts";
 import { chooseAction, downloadReportPdf } from "./chat-api.ts";
 import { numericOpOf } from "./guide-input.ts";
 import { alignClassOf, listOf } from "./turn-util.ts";
@@ -101,6 +101,12 @@ function strengthOf(block: TurnBlock) {
   });
 }
 
+function conductivityOf(block: TurnBlock) {
+  const chart = block.conductivity;
+  if (!chart) return null;
+  return createConductivityChart({ name: block.label ?? "", points: chart.points, xTitle: chart.x_title, yTitle: chart.y_title, limit: chart.limit });
+}
+
 // 知らない部品は出さない（API が足した部品で画面が止まらないように）
 function guideBlockOf(block: TurnBlock): Node | null {
   switch (block.type) {
@@ -118,6 +124,8 @@ function guideBlockOf(block: TurnBlock): Node | null {
       return createReportSection(block.title ?? "", ...blocksOf(block.children));
     case "strength_curve":
       return strengthOf(block);
+    case "conductivity_chart":
+      return conductivityOf(block);
     default:
       return null;
   }
@@ -425,6 +433,12 @@ function showReport(data: TurnResponse) {
     if (item instanceof HTMLElement) item.style.gridArea = name;
     return item;
   };
+  // 物性の表と、その下の断熱性の図は、1 つの場所に縦に並べる
+  const stack = (...items: (Node | null)[]) => {
+    const holder = createElement("div", "report-sheet__stack");
+    holder.append(...items.flatMap((item) => item ?? []));
+    return holder;
+  };
   const sheet = createElement("article", "report-sheet");
   sheet.setAttribute("aria-label", reply.headline);
   const head = createElement("header", "report-sheet__head");
@@ -435,7 +449,7 @@ function showReport(data: TurnResponse) {
       area("weigh", node("weigh")),
       area("recipe", node("recipe")),
       area("donut", compositionOf(block("composition"))),
-      area("props", node("properties")),
+      area("props", stack(node("properties"), node("conductivity"))),
       area("strength", node("strength")),
     ].flatMap((item) => item ?? []),
   );

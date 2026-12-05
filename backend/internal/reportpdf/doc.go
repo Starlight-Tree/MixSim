@@ -8,16 +8,17 @@ import "time"
 
 // Doc は、レポートの中身。画面の紙（frontend の showReport）と同じ並び。
 type Doc struct {
-	Title    string
-	Created  time.Time
-	Info     []Pair  // 配合・練る量・作る量・作成日・目標
-	Weigh    Section // 使う材料と量
-	Recipe   Section // この配合（1 m³）
-	Donut    Donut   // 質量の内訳（1 m³）
-	Props    Section // 物性と目標
-	Strength Strength
-	Note     string // 下端の注記（値は架空）
-	Brand    string // 下端のアプリ名
+	Title        string
+	Created      time.Time
+	Info         []Pair  // 配合・練る量・作る量・作成日・目標
+	Weigh        Section // 使う材料と量
+	Recipe       Section // この配合（1 m³）
+	Donut        Donut   // 質量の内訳（1 m³）
+	Props        Section // 物性と目標
+	Conductivity Scatter // 断熱性の図（比重と熱伝導率）。Points が空のときは出さない
+	Strength     Strength
+	Note         string // 下端の注記（値は架空）
+	Brand        string // 下端のアプリ名
 }
 
 // Pair は、項目と値。
@@ -79,4 +80,22 @@ type Strength struct {
 	Band  float64
 	Limit *float64
 	Note  string
+}
+
+// Dot は、熱伝導率の図の 1 点（横が絶乾比重、縦が熱伝導率）。Selected は、選んだ配合。
+type Dot struct {
+	Name     string
+	X, Y     float64
+	XT, YT   string
+	Selected bool
+}
+
+// Scatter は、熱伝導率の図。Limit は目標（以下）で、なければ nil。
+type Scatter struct {
+	Title  string
+	XTitle string
+	YTitle string
+	Points []Dot
+	Limit  *float64
+	Note   string
 }

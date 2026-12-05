@@ -746,6 +746,199 @@ func (p *pen) strength(s Strength, x, y, w float64) float64 {
 	return y - top
 }
 
+// rangeStep は、幅 gap を 4〜5 区間に分ける、きりのよい間隔（1・2・2.5・5 の 10 のべき乗倍）。
+func rangeStep(gap float64) float64 {
+	raw := gap / 5
+	mag := math.Pow(10, math.Floor(math.Log10(raw)))
+	for _, n := range []float64{1, 2, 2.5, 5, 10} {
+		if n*mag >= raw-1e-12 {
+			return n * mag
+		}
+	}
+	return 10 * mag
+}
+
+// niceRange は、lo〜hi を含む、きりのよい目盛りの範囲と間隔（上下に少し余白を足す。下は 0 を下回らない）。
+func niceRange(lo, hi float64) (low, high, step float64) {
+	gap := hi - lo
+	if gap <= 0 {
+		gap = math.Abs(hi) * 0.2
+		if gap == 0 {
+			gap = 1
+		}
+		lo -= gap / 2
+		hi += gap / 2
+	}
+	lo = math.Max(0, lo-gap*0.12)
+	hi += gap * 0.12
+	step = rangeStep(hi - lo)
+	return math.Floor(lo/step+1e-9) * step, math.Ceil(hi/step-1e-9) * step, step
+}
+
+// extent は、文字や点が占める範囲。ラベルが重ならないようにするための印。
+type extent struct{ x0, y0, x1, y1 float64 }
+
+func (a extent) overlaps(b extent) bool {
+	return a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1
+}
+
+// scatter は、熱伝導率の図（配合ごとの点と、目標の線）と、凡例・注。選んだ配合は大きく濃い点で、名前を太字にする。
+func (p *pen) scatter(s Scatter, x, y, w float64) float64 {
+	top := y
+	y += p.heading(s.Title, x, y)
+	if len(s.Points) == 0 {
+		return y - top + p.note(s.Note, x, y, w)
+	}
+	loX, hiX := s.Points[0].X, s.Points[0].X
+	loY, hiY := s.Points[0].Y, s.Points[0].Y
+	for _, d := range s.Points {
+		loX, hiX = math.Min(loX, d.X), math.Max(hiX, d.X)
+		loY, hiY = math.Min(loY, d.Y), math.Max(hiY, d.Y)
+	}
+	if s.Limit != nil {
+		loY, hiY = math.Min(loY, *s.Limit), math.Max(hiY, *s.Limit)
+	}
+	xMin, xMax, xStep := niceRange(loX, hiX)
+	yMin, yMax, yStep := niceRange(loY, hiY)
+
+	chartH := 48.0 * p.k
+	left, right, upTop, bottom := 11.5*p.k, 3.0*p.k, 4.6*p.k, 8.0*p.k
+	px, py := x+left, y+upTop
+	pw, ph := w-left-right, chartH-upTop-bottom
+	sx := func(v float64) float64 { return px + pw*(v-xMin)/(xMax-xMin) }
+	sy := func(v float64) float64 { return py + ph*(1-(v-yMin)/(yMax-yMin)) }
+
+	p.font(false, 6.5)
+	p.text(s.YTitle, x, y+mm(p.size)*0.95, colMuted, "left")
+	for i := 0; yMin+float64(i)*yStep <= yMax+yStep/2; i++ {
+		v := yMin + float64(i)*yStep
+		p.rule(px, sy(v), px+pw, sy(v), colGrid, 0.15)
+		p.text(plainNumber(v), px-1.4*p.k, sy(v)+mm(p.size)*0.33, colMuted, "right")
+	}
+	p.rule(px, py, px, py+ph, colAxis, 0.25)
+	p.rule(px, py+ph, px+pw, py+ph, colAxis, 0.25)
+	for i := 0; xMin+float64(i)*xStep <= xMax+xStep/2; i++ {
+		v := xMin + float64(i)*xStep
+		p.rule(sx(v), py+ph, sx(v), py+ph+0.9*p.k, colAxis, 0.25)
+		p.text(plainNumber(v), sx(v), py+ph+mm(p.size)*1.55+0.6, colMuted, "center")
+	}
+	p.text(s.XTitle, px+pw/2, y+chartH-0.4*p.k, colMuted, "center")
+
+	// 目標の線（以下）
+	if s.Limit != nil {
+		p.pdf.SetCustomLineType([]float64{1.2, 0.9}, 0)
+		p.rule(px, sy(*s.Limit), px+pw, sy(*s.Limit), colGoal, 0.35)
+		p.pdf.SetLineType("solid")
+		p.font(false, 6.5)
+		p.text("目標 "+plainNumber(*s.Limit)+" 以下", px+pw-0.6*p.k, sy(*s.Limit)-0.9*p.k, colGoal, "right")
+	}
+
+	// 点。ラベルは、点と先に置いたラベルに重ならない位置（右・左・上・下の順）に置く
+	radius := func(d Dot) float64 {
+		if d.Selected {
+			return 1.7 * p.k
+		}
+		return 1.1 * p.k
+	}
+	taken := []extent{}
+	if s.Limit != nil {
+		taken = append(taken, extent{px, sy(*s.Limit) - 3.2*p.k, px + pw, sy(*s.Limit)})
+	}
+	for _, d := range s.Points {
+		r := radius(d)
+		taken = append(taken, extent{sx(d.X) - r, sy(d.Y) - r, sx(d.X) + r, sy(d.Y) + r})
+	}
+	order := make([]int, 0, len(s.Points))
+	for i, d := range s.Points {
+		if d.Selected {
+			order = append(order, i)
+		}
+	}
+	for i, d := range s.Points {
+		if !d.Selected {
+			order = append(order, i)
+		}
+	}
+	for _, i := range order {
+		d := s.Points[i]
+		cx, cy, r := sx(d.X), sy(d.Y), radius(d)
+		p.font(d.Selected, 6.8)
+		tw, th := p.width(d.Name), mm(p.size)*1.15
+		gap := 0.9 * p.k
+		type spot struct {
+			box   extent
+			align string
+			at    float64
+		}
+		dx, dy := r+gap, r+gap
+		around := func(x0, y0 float64, align string, at float64) spot {
+			return spot{extent{x0, y0, x0 + tw, y0 + th}, align, at}
+		}
+		spots := []spot{
+			around(cx+dx, cy-th/2, "left", cx+dx),
+			around(cx-dx-tw, cy-th/2, "right", cx-dx),
+			around(cx-tw/2, cy-dy-th, "center", cx),
+			around(cx-tw/2, cy+dy, "center", cx),
+			around(cx+dx*0.7, cy-dy*0.7-th, "left", cx+dx*0.7),
+			around(cx-dx*0.7-tw, cy-dy*0.7-th, "right", cx-dx*0.7),
+			around(cx+dx*0.7, cy+dy*0.7, "left", cx+dx*0.7),
+			around(cx-dx*0.7-tw, cy+dy*0.7, "right", cx-dx*0.7),
+		}
+		chosen, fewest := spots[0], len(taken)+1
+		for _, sp := range spots {
+			if sp.box.x0 < px || sp.box.x1 > px+pw+right || sp.box.y0 < py-1 || sp.box.y1 > py+ph {
+				continue
+			}
+			hits := 0
+			for _, t := range taken {
+				if sp.box.overlaps(t) {
+					hits++
+				}
+			}
+			if hits < fewest {
+				chosen, fewest = sp, hits
+			}
+			if hits == 0 {
+				break
+			}
+		}
+		taken = append(taken, chosen.box)
+		p.text(d.Name, chosen.at, chosen.box.y0+th/2+mm(p.size)*0.33, colText, chosen.align)
+	}
+	for _, d := range s.Points {
+		if !d.Selected {
+			p.dot(sx(d.X), sy(d.Y), radius(d), &colAxis, &colWhite, 0.3)
+		}
+	}
+	for _, d := range s.Points {
+		if d.Selected {
+			p.dot(sx(d.X), sy(d.Y), radius(d), &colLine, &colWhite, 0.4)
+		}
+	}
+	y += chartH + 1.5*p.k
+
+	// 凡例
+	p.font(false, 6.8)
+	lx := x
+	key := func(label string, draw func(x, cy float64)) {
+		draw(lx, y+1.6*p.k)
+		p.text(label, lx+4.6*p.k, p.baseline(y, 3.2*p.k), colBody, "left")
+		lx += 4.6*p.k + p.width(label) + 3.5*p.k
+	}
+	key("登録の配合", func(x, cy float64) { p.dot(x+1.5*p.k, cy, 1.1*p.k, &colAxis, &colWhite, 0.3) })
+	key("この配合", func(x, cy float64) { p.dot(x+1.5*p.k, cy, 1.7*p.k, &colLine, &colWhite, 0.4) })
+	if s.Limit != nil {
+		key("目標", func(x, cy float64) {
+			p.pdf.SetCustomLineType([]float64{0.9, 0.7}, 0)
+			p.rule(x, cy, x+3.4*p.k, cy, colGoal, 0.35)
+			p.pdf.SetLineType("solid")
+		})
+	}
+	y += 4.2 * p.k
+	y += p.note(s.Note, x, y, w)
+	return y - top
+}
+
 /* ---------- 紙 1 枚 ---------- */
 
 // draw は、縮尺 scale で 1 枚に描く。下端の位置（mm）と、収める限界を返す。
@@ -808,8 +1001,11 @@ func draw(doc Doc, scale float64) (out []byte, bottom, limit float64, err error)
 	right := p.donut(doc.Donut, x+half+gutter, y, half)
 	y += math.Max(left, right) + 4.5*p.k
 
-	// 2 列: 物性 | 強度の伸び方
+	// 2 列: 物性（と断熱性の図）| 強度の伸び方
 	left = p.section(doc.Props, x, y, half)
+	if len(doc.Conductivity.Points) > 0 {
+		left += 3.5*p.k + p.scatter(doc.Conductivity, x, y+left+3.5*p.k, half)
+	}
 	right = p.strength(doc.Strength, x+half+gutter, y, half)
 	y += math.Max(left, right)
 	bottom = y

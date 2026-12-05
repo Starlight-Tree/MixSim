@@ -5,6 +5,7 @@ package main
 // 数値のマスは、丸める前の値（v）と表示の文字（t）の両方を返す。グラフは値だけを返し、描画は画面。
 
 import (
+	"cmp"
 	"math"
 	"regexp"
 	"slices"
@@ -38,6 +39,23 @@ type chatStrengthDay struct {
 	Curve float64 `json:"curve"`
 	Lower float64 `json:"lower"`
 	Upper float64 `json:"upper"`
+}
+
+// chatConductivityChart は、熱伝導率の図の値（横が絶乾比重、縦が熱伝導率。登録の配合を点で並べ、選んだ配合に印を付ける）。
+type chatConductivityChart struct {
+	Points []chatConductivityPoint `json:"points"` // 絶乾比重の小さい順
+	XTitle string                  `json:"x_title"`
+	YTitle string                  `json:"y_title"`
+	Limit  *float64                `json:"limit"` // 目標の熱伝導率（以下）。なければ null
+}
+
+type chatConductivityPoint struct {
+	Name     string  `json:"name"`
+	X        float64 `json:"x"`  // 絶乾比重
+	Y        float64 `json:"y"`  // 熱伝導率
+	XT       string  `json:"xt"` // 表示の文字
+	YT       string  `json:"yt"`
+	Selected bool    `json:"selected"` // 選んだ配合
 }
 
 var metricNames = map[string]string{metricStrength: "圧縮強度", metricConductivity: "熱伝導率", metricGravity: "絶乾比重", metricAirDry: "気乾比重", metricCost: "材料費"}
@@ -316,6 +334,53 @@ func (r *guideRun) recipeSection(plan *guidePlan) chatBlock {
 	blocks := r.d.recipeBlocks(plan.asChatPlan())
 	blocks[0].Title = ""
 	return section("recipe", "この配合（1 m³）", blocks...)
+}
+
+// conductivitySection は、断熱性の図（比重と熱伝導率）。断熱性のある登録の配合を点で並べ、選んだ配合を強調する。
+// 選んだ配合の値がないか、点が 2 つに満たないときは出さない（ok が false）。
+func (r *guideRun) conductivitySection(plan *guidePlan, t guideTargets) (block chatBlock, ok bool) {
+	d := r.d
+	pointOf := func(p *guidePlan, selected bool) (chatConductivityPoint, bool) {
+		if p.gravity == nil || p.conductivity == nil {
+			return chatConductivityPoint{}, false
+		}
+		return chatConductivityPoint{
+			Name: p.label, X: *p.gravity, Y: *p.conductivity,
+			XT: metricText(metricGravity, p.gravity), YT: metricText(metricConductivity, p.conductivity), Selected: selected,
+		}, true
+	}
+	var points []chatConductivityPoint
+	found := false
+	for _, p := range d.guideAllPlans(r.cond(), nil) {
+		selected := !plan.interpolated && p.mix == plan.mix
+		if p.interpolated || (!isInsulating(p) && !selected) {
+			continue
+		}
+		if point, has := pointOf(p, selected); has {
+			points = append(points, point)
+			found = found || selected
+		}
+	}
+	if plan.interpolated {
+		if point, has := pointOf(plan, true); has {
+			points = append(points, point)
+			found = true
+		}
+	}
+	if !found || len(points) < 2 {
+		return chatBlock{}, false
+	}
+	slices.SortStableFunc(points, func(a, b chatConductivityPoint) int { return cmp.Compare(a.X, b.X) })
+	chart := &chatConductivityChart{
+		Points: points,
+		XTitle: metricNames[metricGravity] + "（−）",
+		YTitle: d.metricHeading(metricConductivity) + "（" + conductivityUnit + "）",
+		Limit:  t.conductivity,
+	}
+	return section("conductivity", "断熱性（比重と熱伝導率）",
+		chatBlock{Type: "conductivity_chart", ID: "conductivity_chart", Label: "配合ごとの絶乾比重と熱伝導率。選んだ配合は " + plan.label + " です。", Conductivity: chart},
+		chatBlock{Type: "note", ID: "conductivity_note", Text: "熱伝導率は絶乾の値です。大きい点が、この配合です。"},
+	), true
 }
 
 func (r *guideRun) strengthSection(plan *guidePlan, t guideTargets) chatBlock {
@@ -655,9 +720,14 @@ func (r *guideRun) showReport() chatTurn {
 		r.recipeSection(plan),
 		r.compositionBlock(plan),
 		r.propertyBlock(plan, t),
-		r.strengthSection(plan, t),
-		{Type: "note", ID: "report_note", Text: "このレポートの値はすべて架空です（実測値・規格値・製品値ではありません）。"},
 	}
+	if conductivity, ok := r.conductivitySection(plan, t); ok {
+		reply.Blocks = append(reply.Blocks, conductivity)
+	}
+	reply.Blocks = append(reply.Blocks,
+		r.strengthSection(plan, t),
+		chatBlock{Type: "note", ID: "report_note", Text: "このレポートの値はすべて架空です（実測値・規格値・製品値ではありません）。"},
+	)
 	reply.Actions = r.resultFollowUps()
 	// OK のあと、シートの前に出す一言（会話の返事として）
 	r.notice("選んだ内容を A4 1 枚のレポートにまとめました。紙の右上の「↓」を押すと、PDF で保存できます。")

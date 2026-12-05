@@ -2692,6 +2692,8 @@ button.chat-option:hover { background: var(--tag-bg); }
   grid-template-areas: "weigh weigh" "recipe recipe" "donut strength" "props props";
 }
 .report-sheet__grid > * { min-width: 0; }
+/* 物性の表と、その下の断熱性の図 */
+.report-sheet__stack { display: grid; gap: 14px; align-content: start; }
 @container (min-width: 640px) {
   .report-sheet__grid { column-gap: 16px; grid-template-areas: "weigh weigh" "recipe donut" "props strength"; }
 }

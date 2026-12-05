@@ -193,6 +193,9 @@ func TestReportDocOf(t *testing.T) {
 	if len(doc.Props.Table.Rows) == 0 || doc.Props.Title == "" {
 		t.Errorf("物性: %+v", doc.Props)
 	}
+	if len(doc.Conductivity.Points) < 3 || doc.Conductivity.Title == "" || doc.Conductivity.XTitle == "" || doc.Conductivity.Note == "" {
+		t.Errorf("断熱性の図: %+v", doc.Conductivity)
+	}
 	if len(doc.Strength.Known) != 2 || len(doc.Strength.Days) != 28 || doc.Strength.Band != guideStrengthBand || doc.Strength.Note == "" {
 		t.Errorf("強度: %+v", doc.Strength)
 	}

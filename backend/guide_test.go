@@ -539,7 +539,7 @@ func TestGuideReport(t *testing.T) {
 	for _, b := range turn.reply.Blocks {
 		ids = append(ids, b.ID)
 	}
-	if !slices.Equal(ids, []string{"report_info", "weigh", "recipe", "composition", "properties", "strength", "report_note"}) {
+	if !slices.Equal(ids, []string{"report_info", "weigh", "recipe", "composition", "properties", "conductivity", "strength", "report_note"}) {
 		t.Fatalf("レポートの並び: %v", ids)
 	}
 	// 紙の上の情報欄: 配合・練る量・作る量・作成日・目標
@@ -553,6 +553,27 @@ func TestGuideReport(t *testing.T) {
 	if !slices.Equal(terms, []string{"配合", "練る量", "作る量", "作成日", "目標"}) {
 		t.Errorf("情報欄の項目: %v", terms)
 	}
+	// 断熱性の図: 登録の配合の点と、選んだ配合（P:C=4.8:1。2 配合の間）の印、目標の線
+	conductivity := turn.reply.Blocks[5].Children[0]
+	if conductivity.Type != "conductivity_chart" || conductivity.Conductivity == nil {
+		t.Fatalf("断熱性の図: %+v", conductivity)
+	}
+	chart := conductivity.Conductivity
+	selected := 0
+	for i, p := range chart.Points {
+		if p.Selected {
+			selected++
+			if p.Name != "P:C=4.8:1" {
+				t.Errorf("選んだ配合の点: %+v", p)
+			}
+		}
+		if p.XT == "" || p.YT == "" || (i > 0 && p.X < chart.Points[i-1].X) {
+			t.Errorf("点の文字と並び（絶乾比重の小さい順）: %+v", chart.Points)
+		}
+	}
+	if selected != 1 || len(chart.Points) < 3 || chart.Limit != nil || chart.XTitle != "絶乾比重（−）" || !strings.HasPrefix(chart.YTitle, "熱伝導率 ") {
+		t.Errorf("断熱性の図の値: 選んだ点 %d・%+v", selected, chart)
+	}
 	weigh := turn.reply.Blocks[1].Children[0]
 	last := weigh.Columns[len(weigh.Columns)-1]
 	if last.Key != "yen" || weigh.Rows[len(weigh.Rows)-1][0].T != "合計" {
@@ -565,8 +586,8 @@ func TestGuideReport(t *testing.T) {
 	if math.Abs(share-100) > 1e-9 {
 		t.Errorf("質量の内訳の割合の合計: %v", share)
 	}
-	if len(turn.reply.Premise) == 0 || !strings.Contains(turn.reply.Blocks[6].Text, "架空") {
-		t.Errorf("前提条件と注記: %v %q", turn.reply.Premise, turn.reply.Blocks[6].Text)
+	if len(turn.reply.Premise) == 0 || !strings.Contains(turn.reply.Blocks[7].Text, "架空") {
+		t.Errorf("前提条件と注記: %v %q", turn.reply.Premise, turn.reply.Blocks[7].Text)
 	}
 
 	// 結果を出す前は、いまの質問に戻る。操作は、ほかの項目を持たない

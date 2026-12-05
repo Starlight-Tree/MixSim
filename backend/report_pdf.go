@@ -167,6 +167,21 @@ func reportDocOf(reply chatReply, created time.Time) (reportpdf.Doc, error) {
 	props := find(reply.Blocks, "section", "properties")
 	doc.Props = reportpdf.Section{Title: sectionTitle(props), Table: table(find(children(props), "table", "properties"))}
 
+	// 断熱性の図は、点が足りないときは出ない（結果の配合に値がないとき）
+	if conductivity := findOptional(reply.Blocks, "section", "conductivity"); conductivity != nil {
+		doc.Conductivity = reportpdf.Scatter{Title: sectionTitle(conductivity)}
+		if note := findOptional(children(conductivity), "note", "conductivity_note"); note != nil {
+			doc.Conductivity.Note = note.Text
+		}
+		if chart := findOptional(children(conductivity), "conductivity_chart", "conductivity_chart"); chart != nil && chart.Conductivity != nil {
+			c := chart.Conductivity
+			doc.Conductivity.XTitle, doc.Conductivity.YTitle, doc.Conductivity.Limit = c.XTitle, c.YTitle, c.Limit
+			for _, p := range c.Points {
+				doc.Conductivity.Points = append(doc.Conductivity.Points, reportpdf.Dot{Name: p.Name, X: p.X, Y: p.Y, XT: p.XT, YT: p.YT, Selected: p.Selected})
+			}
+		}
+	}
+
 	strength := find(reply.Blocks, "section", "strength")
 	doc.Strength = reportpdf.Strength{Title: sectionTitle(strength)}
 	if note := findOptional(children(strength), "note", "strength_note"); note != nil {

@@ -26,7 +26,7 @@ describe("全部の回答の描画", () => {
     );
     // 録った回答が使う部品は、画面が扱う全種類
     expect(new Set(responses.flatMap((response) => blockTypes(response.reply.blocks)))).toEqual(
-      new Set(["table", "facts", "notes", "summary", "paragraph", "note", "section", "strength_curve"]),
+      new Set(["table", "facts", "notes", "summary", "paragraph", "note", "section", "strength_curve", "conductivity_chart"]),
     );
     expect(new Set(responses.flatMap((response) => (response.reply.actions ?? []).map((action) => action.group ?? "none")))).toEqual(
       new Set(["choice", "follow", "none"]),
@@ -102,12 +102,19 @@ describe("全部の回答の描画", () => {
     const curve = report.reply.blocks!.find((block) => block.id === "strength")!.children!.find((block) => block.type === "strength_curve")!.strength!;
     const labels = [...document.querySelectorAll("#chat-log svg text.point-label")].map(textOf);
     curve.known.forEach((point) => expect(labels).toContain(point.t));
+    // 断熱性の図の点の名前と軸の題も、返ってきた文字
+    const chart = report.reply.blocks!.find((block) => block.id === "conductivity")!.children!.find((block) => block.type === "conductivity_chart")!.conductivity!;
+    const texts = [...document.querySelectorAll("#chat-log svg text")].map(textOf);
+    chart.points.forEach((point) => expect(texts).toContain(point.name));
+    expect(texts).toContain(chart.x_title);
+    expect(texts).toContain(chart.y_title);
+    expect(chart.points.filter((point) => point.selected)).toHaveLength(1);
   });
 });
 
 // サーバーからの文字に混ぜる、HTML と見える文字列
 const POISON = "<img src=x onerror=alert(1)><b>x</b><script>alert(2)</script>";
-const POISONED_KEYS = new Set(["headline", "detail", "question", "divider", "placeholder", "hint", "label", "sub", "title", "text", "t", "term", "name", "heading", "unit", "front", "premise", "notices"]);
+const POISONED_KEYS = new Set(["headline", "detail", "question", "divider", "placeholder", "hint", "label", "sub", "title", "text", "t", "term", "name", "heading", "unit", "front", "premise", "notices", "x_title", "y_title", "xt", "yt"]);
 
 // 表示される文字（キー: POISONED_KEYS）に、POISON を足す。op・kind・state・id・key などの、API が決めた符号は変えない
 function poison(value: unknown, key = ""): unknown {

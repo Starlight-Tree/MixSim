@@ -379,11 +379,12 @@ const boxesOverlap = (a: Box, b: Box) => a.left < b.right && b.left < a.right &&
 const boxCoversDot = (box: Box, { cx, cy, r }: { cx: number; cy: number; r: number }) => cx + r > box.left && cx - r < box.right && cy + r > box.top && cy - r < box.bottom;
 
 // 点の名前は、ほかの名前・点・目盛りに重ならない最初の候補に置く（選んだ配合は上を先に試す）
-type Mark = { point: PositionPoint; chosen: boolean; cx: number; cy: number; r: number; text: string };
+type LabelMark = { chosen: boolean; cx: number; cy: number; r: number; text: string };
+type Mark = LabelMark & { point: PositionPoint };
 type LabelPlace = { attributes: { x: number; y: number; "text-anchor": Anchor }; box: Box };
-function placePointLabels(marks: Mark[], taken: Box[], plotBottom: number) {
+function placePointLabels<M extends LabelMark>(marks: M[], taken: Box[], plotBottom: number) {
   const placed = [...taken];
-  const labels = new Map<Mark, LabelPlace["attributes"]>();
+  const labels = new Map<M, LabelPlace["attributes"]>();
   [...marks]
     .sort((a, b) => Number(a.chosen) - Number(b.chosen) || a.cx - b.cx)
     .forEach((mark) => {
@@ -411,6 +412,101 @@ function placePointLabels(marks: Mark[], taken: Box[], plotBottom: number) {
       labels.set(mark, chosenPlace.attributes);
     });
   return labels;
+}
+
+/* ---------- 断熱性（比重と熱伝導率） ---------- */
+
+// グラフの値。API（Go）の conductivity_chart と同じ形。points は絶乾比重の小さい順、limit は目標の熱伝導率（以下。なければ null）
+type ConductivityChartData = {
+  name: string;
+  points: { name: string; x: number; y: number; xt: string; yt: string; selected: boolean }[];
+  xTitle: string;
+  yTitle: string;
+  limit: number | null;
+};
+
+// 幅 gap を 4〜5 区間に分ける、きりのよい間隔（1・2・2.5・5 の 10 のべき乗倍）。PDF（backend/internal/reportpdf の rangeStep）と同じ
+function rangeStep(gap: number) {
+  const raw = gap / 5;
+  const magnitude = 10 ** Math.floor(Math.log10(raw));
+  return (([1, 2, 2.5, 5, 10].find((n) => n * magnitude >= raw - 1e-12) ?? 10) * magnitude);
+}
+
+// low〜high を含む目盛り（上下に少し余白を足す。下は 0 を下回らない）。PDF の niceRange と同じ
+function rangeScale(low: number, high: number): Scale {
+  let gap = high - low;
+  let first = low;
+  let last = high;
+  if (gap <= 0) {
+    gap = Math.abs(high) * 0.2 || 1;
+    first -= gap / 2;
+    last += gap / 2;
+  }
+  first = Math.max(0, first - gap * 0.12);
+  last += gap * 0.12;
+  const step = rangeStep(last - first);
+  const from = Math.floor(first / step + 1e-9);
+  const to = Math.ceil(last / step - 1e-9);
+  let digits = 0;
+  while (digits < 6 && Math.abs(step * 10 ** digits - Math.round(step * 10 ** digits)) > 1e-9) digits += 1;
+  return {
+    min: from * step,
+    max: to * step,
+    ticks: Array.from({ length: to - from + 1 }, (_, index) => (from + index) * step),
+    format: formatFixed(digits),
+  };
+}
+
+// 点（登録の配合）・選んだ配合の印・目標の線・読み取り・凡例（見出しと注記は、呼ぶ側）
+function createConductivityChart({ name, points, xTitle, yTitle, limit }: ConductivityChartData) {
+  const xs = points.map((point) => point.x);
+  const ys = [...points.map((point) => point.y), ...(limit === null ? [] : [limit])];
+  const xScale = rangeScale(Math.min(...xs), Math.max(...xs));
+  const yScale = rangeScale(Math.min(...ys), Math.max(...ys));
+  const { svg, x, y } = createPlot(`${name}左右の矢印キーで点を順に読みます。`, xScale, yScale, xTitle, yTitle);
+
+  const taken: Box[] = [];
+  if (limit !== null) {
+    const text = `目標 ${limit} 以下`;
+    svg.append(
+      createSvg("line", { class: "report-goal", x1: x(xScale.min), x2: x(xScale.max), y1: y(limit), y2: y(limit) }),
+      createSvg("text", { class: "point-label", x: x(xScale.max), y: y(limit) - 6, "text-anchor": "end" }, text),
+    );
+    taken.push(textBoxOf(x(xScale.max), y(limit) - 6, text, "end"));
+  }
+  const marks = points.map((point) => ({
+    point,
+    chosen: point.selected,
+    cx: x(point.x),
+    cy: y(point.y),
+    r: point.selected ? 8 : 6,
+    text: point.name,
+  }));
+  const labels = placePointLabels(marks, taken, y(yScale.min));
+  // 選んだ配合は最後（上）に描く
+  [...marks].sort((a, b) => Number(a.chosen) - Number(b.chosen)).forEach((mark) => {
+    const { chosen, cx, cy, r, text } = mark;
+    svg.append(
+      createSvg("circle", { class: chosen ? "report-dot is-selected" : "report-dot", cx, cy, r }),
+      createSvg("text", { class: chosen ? "point-label" : "", ...labels.get(mark) }, text),
+    );
+  });
+
+  const tips = points.map((point) => ({
+    cx: x(point.x),
+    cy: y(point.y),
+    lines: [point.name, `絶乾比重 ${point.xt}`, `熱伝導率 ${point.yt} ${CONDUCTIVITY_UNIT}`],
+  }));
+  const parts = document.createDocumentFragment();
+  parts.append(
+    withChartTip(svg, tips),
+    createKeys([
+      { mark: "selected", text: "この配合" },
+      { mark: "filled", text: "登録の配合" },
+      ...(limit !== null ? [{ mark: "goal", text: "目標" }] : []),
+    ]),
+  );
+  return parts;
 }
 
 const CHOSEN_NOTE = "選んだ配合";
@@ -594,7 +690,7 @@ function createPositionSection(mix: ReportMix, condition: ReportCondition, targe
 
 /* ---------- 前の結果との差 ---------- */
 
-export type { ReportCondition, ReportKey, ReportTarget, ReportValues, StrengthChartData, PositionData };
+export type { ReportCondition, ReportKey, ReportTarget, ReportValues, StrengthChartData, ConductivityChartData, PositionData };
 export {
   REPORT,
   formatFixed,
@@ -610,6 +706,7 @@ export {
   createStrengthSection,
   createPositionSection,
   createStrengthChart,
+  createConductivityChart,
   createPositionPlot,
   isReportKey,
 };

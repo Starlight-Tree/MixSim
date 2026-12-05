@@ -15,6 +15,13 @@ type TurnStrengthCurve = {
   band: number;
   limit: number | null;
 };
+// 熱伝導率の図の値（横が絶乾比重、縦が熱伝導率。登録の配合の点と、選んだ配合の印）
+type TurnConductivityChart = {
+  points: { name: string; x: number; y: number; xt: string; yt: string; selected: boolean }[];
+  x_title: string;
+  y_title: string;
+  limit: number | null;
+};
 type TurnBlock = {
   type: string;
   id?: string;
@@ -27,6 +34,7 @@ type TurnBlock = {
   children?: TurnBlock[] | null;
   verdict?: { ok: boolean; text: string } | null;
   strength?: TurnStrengthCurve | null;
+  conductivity?: TurnConductivityChart | null;
 };
 
 // group は choice（選択肢）・follow（回答のあとのボタン）。search の回答は空
@@ -63,6 +71,6 @@ type TurnResponse = {
 };
 
 export type {
-  TurnOp, TurnInput, TurnColumn, TurnCell, TurnItem, TurnStrengthCurve, TurnBlock, TurnAction, TurnReply,
+  TurnOp, TurnInput, TurnColumn, TurnCell, TurnItem, TurnStrengthCurve, TurnConductivityChart, TurnBlock, TurnAction, TurnReply,
   TurnStep, TurnTrail, TurnResponse,
 };

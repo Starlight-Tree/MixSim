@@ -10,7 +10,7 @@ import (
 
 // 録った実際のレポート（P:C=4.8:1・1 m³）と同じ値の見本
 func sampleDoc() Doc {
-	limit := 2.0
+	limit, conductivityLimit := 2.0, 0.2
 	days := make([]Day, 0, 28)
 	for age := 1; age <= 28; age++ {
 		a := float64(age)
@@ -68,6 +68,15 @@ func sampleDoc() Doc {
 					{{"絶乾比重 (−)", ""}, {"0.510", ""}, {"—", ""}, {"", ""}},
 				},
 			},
+		},
+		Conductivity: Scatter{
+			Title: "断熱性（比重と熱伝導率）", XTitle: "絶乾比重（−）", YTitle: "熱伝導率 23℃（W/(m·K)）", Limit: &conductivityLimit,
+			Points: []Dot{
+				{"B:C=4.5:1", 0.409, 0.085, "0.409", "0.085", false}, {"P:C=6:1", 0.430, 0.090, "0.430", "0.090", false},
+				{"P:C=4.8:1", 0.510, 0.106, "0.510", "0.106", true}, {"P:C=4.5:1", 0.530, 0.110, "0.530", "0.110", false},
+				{"P:C=3:1", 0.750, 0.150, "0.750", "0.150", false},
+			},
+			Note: "熱伝導率は絶乾の値です。大きい点が、この配合です。",
 		},
 		Strength: Strength{
 			Title: "強度の伸び方（水中）", Label: "提案の配合（P:C=4.8:1）",

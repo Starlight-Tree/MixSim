@@ -1,0 +1,839 @@
+package reportpdf
+
+import (
+	_ "embed"
+	"errors"
+	"fmt"
+	"math"
+	"strconv"
+	"strings"
+
+	"github.com/signintech/gopdf"
+)
+
+//go:embed fonts/BIZUDPGothic-Regular.ttf
+var fontRegular []byte
+
+//go:embed fonts/BIZUDPGothic-Bold.ttf
+var fontBold []byte
+
+// 紙（A4 縦）の寸法と枠。単位は mm。枠は余白の内側に引き、枠の内側にも余白を取る
+const (
+	pageW   = 210.0
+	pageH   = 297.0
+	margin  = 12.0
+	padding = 6.0
+	gutter  = 4.0 // 2 列の間
+)
+
+const (
+	familyRegular = "regular"
+	familyBold    = "bold"
+)
+
+type rgb struct{ r, g, b uint8 }
+
+var (
+	colText       = rgb{0x1f, 0x23, 0x28}
+	colBody       = rgb{0x4a, 0x51, 0x5b}
+	colMuted      = rgb{0x5c, 0x64, 0x70}
+	colRule       = rgb{0xb4, 0xba, 0xc4}
+	colRuleStrong = rgb{0x4a, 0x51, 0x5b}
+	colHead       = rgb{0xee, 0xf0, 0xf3}
+	colWhite      = rgb{0xff, 0xff, 0xff}
+	colBlack      = rgb{0x0f, 0x12, 0x16}
+	colOK         = rgb{0x01, 0x6a, 0x71}
+	colNG         = rgb{0xb4, 0x23, 0x18}
+	colGrid       = rgb{0xe1, 0xe4, 0xe9}
+	colAxis       = rgb{0x8a, 0x91, 0x9b}
+	colBand       = rgb{0xd9, 0xe7, 0xfa}
+	colLine       = rgb{0x25, 0x7d, 0xe0}
+	colGoal       = rgb{0xf4, 0x72, 0x30}
+	donutColors   = []rgb{{0x25, 0x7d, 0xe0}, {0xf4, 0x72, 0x30}, {0x00, 0xb8, 0x94}, {0x2c, 0x4f, 0xcf}, {0x8a, 0x91, 0x9b}}
+)
+
+// Render は、レポートを A4 1 枚の PDF にする。紙いっぱいに収まる最大の大きさ（1.2 倍から 0.05 刻みで下げる。下限は 0.7 倍）で描く。
+func Render(doc Doc) ([]byte, error) {
+	for scale := 1.2; ; scale -= 0.05 {
+		out, bottom, limit, err := draw(doc, scale)
+		if err != nil {
+			return nil, err
+		}
+		if bottom <= limit || scale < 0.72 {
+			return out, nil
+		}
+	}
+}
+
+type widthKey struct {
+	bold bool
+	size float64
+	r    rune
+}
+
+// pen は、gopdf を包んだ描画の道具。最初の失敗を覚えて、あとの描画を止める。
+type pen struct {
+	pdf    *gopdf.GoPdf
+	err    error
+	k      float64 // 縮尺（1 が基準）
+	bold   bool
+	size   float64 // いまの文字の大きさ（pt）
+	widths map[widthKey]float64
+}
+
+func (p *pen) fail(err error) {
+	if p.err == nil && err != nil {
+		p.err = err
+	}
+}
+
+// mm は、pt を mm にする。
+func mm(pt float64) float64 { return pt * 25.4 / 72 }
+
+func (p *pen) font(bold bool, pt float64) {
+	p.bold, p.size = bold, pt*p.k
+	family := familyRegular
+	if bold {
+		family = familyBold
+	}
+	p.fail(p.pdf.SetFont(family, "", p.size))
+}
+
+// width は、いまの文字の大きさでの文字列の幅（mm）。1 文字ずつ測って足す（字間の調整はしない）。
+func (p *pen) width(s string) float64 {
+	var sum float64
+	for _, r := range s {
+		key := widthKey{p.bold, p.size, r}
+		w, ok := p.widths[key]
+		if !ok {
+			var err error
+			w, err = p.pdf.MeasureTextWidth(string(r))
+			p.fail(err)
+			p.widths[key] = w
+		}
+		sum += w
+	}
+	return sum
+}
+
+// wrap は、幅 w（mm）に収まるように行に分ける。英数字の連なりは途中で切らず、日本語は 1 文字ごとに切れる。行頭に来てはいけない文字（閉じかっこ・句読点）は前の行に残す。
+func (p *pen) wrap(s string, w float64) []string {
+	if s == "" {
+		return []string{""}
+	}
+	var tokens []string
+	var word []rune
+	flush := func() {
+		if len(word) > 0 {
+			tokens = append(tokens, string(word))
+			word = word[:0]
+		}
+	}
+	for _, r := range s {
+		switch {
+		case r == ' ':
+			flush()
+			tokens = append(tokens, " ")
+		case r < 0x80 || strings.ContainsRune("²³·−±", r):
+			word = append(word, r)
+		default:
+			flush()
+			tokens = append(tokens, string(r))
+		}
+	}
+	flush()
+	var lines []string
+	var line string
+	var lineW float64
+	for _, token := range tokens {
+		tokenW := p.width(token)
+		if token == " " && line == "" {
+			continue
+		}
+		if lineW+tokenW > w && line != "" && token != " " && !noLineStart(token) {
+			lines = append(lines, strings.TrimRight(line, " "))
+			line, lineW = "", 0
+		}
+		line += token
+		lineW += tokenW
+	}
+	if line != "" {
+		lines = append(lines, strings.TrimRight(line, " "))
+	}
+	return lines
+}
+
+func noLineStart(token string) bool {
+	r := []rune(token)
+	return len(r) == 1 && strings.ContainsRune("、。，．）」』】〕％%:：;；!！?？ー", r[0])
+}
+
+func (p *pen) color(c rgb) { p.pdf.SetTextColor(c.r, c.g, c.b) }
+
+// text は、baseline の位置に文字を置く。align は left・right・center（x は、それぞれ左端・右端・中央）。
+func (p *pen) text(s string, x, baseline float64, c rgb, align string) {
+	if s == "" || p.err != nil {
+		return
+	}
+	switch align {
+	case "right":
+		x -= p.width(s)
+	case "center":
+		x -= p.width(s) / 2
+	}
+	p.color(c)
+	p.pdf.SetXY(x, baseline)
+	p.fail(p.pdf.Text(s))
+}
+
+func (p *pen) stroke(c rgb, lw float64) {
+	p.pdf.SetStrokeColor(c.r, c.g, c.b)
+	p.pdf.SetLineWidth(lw * p.k)
+}
+
+func (p *pen) fill(c rgb) { p.pdf.SetFillColor(c.r, c.g, c.b) }
+
+// box は、長方形。fill・line のどちらかが nil なら、その分は描かない。
+func (p *pen) box(x, y, w, h float64, fill, line *rgb, lw float64) {
+	if p.err != nil || (fill == nil && line == nil) {
+		return
+	}
+	style := ""
+	if fill != nil {
+		p.fill(*fill)
+		style += "F"
+	}
+	if line != nil {
+		p.stroke(*line, lw)
+		style += "D"
+	}
+	p.pdf.RectFromUpperLeftWithStyle(x, y, w, h, style)
+}
+
+func (p *pen) rule(x1, y1, x2, y2 float64, c rgb, lw float64) {
+	if p.err != nil {
+		return
+	}
+	p.stroke(c, lw)
+	p.pdf.Line(x1, y1, x2, y2)
+}
+
+func (p *pen) polygon(points []gopdf.Point, fill, line *rgb, lw float64) {
+	if p.err != nil || len(points) < 3 || (fill == nil && line == nil) {
+		return
+	}
+	style := ""
+	if fill != nil {
+		p.fill(*fill)
+		style += "F"
+	}
+	if line != nil {
+		p.stroke(*line, lw)
+		style += "D"
+	}
+	p.pdf.Polygon(points, style)
+}
+
+func (p *pen) polyline(points []gopdf.Point, c rgb, lw float64) {
+	for i := 1; i < len(points); i++ {
+		p.rule(points[i-1].X, points[i-1].Y, points[i].X, points[i].Y, c, lw)
+	}
+}
+
+// dot は、円（多角形で近似する）。
+func (p *pen) dot(cx, cy, r float64, fill, line *rgb, lw float64) {
+	points := make([]gopdf.Point, 0, 24)
+	for i := 0; i < 24; i++ {
+		a := 2 * math.Pi * float64(i) / 24
+		points = append(points, gopdf.Point{X: cx + r*math.Cos(a), Y: cy + r*math.Sin(a)})
+	}
+	p.polygon(points, fill, line, lw)
+}
+
+/* ---------- 表（罫線で囲んだマスの並び） ---------- */
+
+type gcell struct {
+	t, sub string
+	bold   bool
+	fill   *rgb
+	right  bool
+	span   int
+	mark   bool // ✓ ✕ は、文字でなく線で描く（フォントにない字を避ける）
+	color  rgb
+}
+
+const (
+	bodyPt = 8.5
+	subPt  = 6.8
+)
+
+func (p *pen) padX() float64 { return 1.8 * p.k }
+func (p *pen) padY() float64 { return 1.0 * p.k }
+
+// lineH は、いまの文字の大きさでの 1 行の高さ（mm）。
+func (p *pen) lineH() float64 { return mm(p.size) * 1.42 }
+
+// baseline は、高さ h の行（上端 top）の中央に文字を置くときの基準線。
+func (p *pen) baseline(top, h float64) float64 { return top + h/2 + mm(p.size)*0.33 }
+
+// grid は、マスの並びを (x, y) から描き、高さ（mm）を返す。widths は列の幅。
+func (p *pen) grid(x, y float64, widths []float64, rows [][]gcell) float64 {
+	top := y
+	for _, row := range rows {
+		// 行の高さ: 各マスの行数から
+		heights := make([]float64, len(row))
+		type laid struct{ lines, subs []string }
+		layouts := make([]laid, len(row))
+		col := 0
+		var rowH float64
+		for i, c := range row {
+			span := max(c.span, 1)
+			w := 0.0
+			for j := 0; j < span && col+j < len(widths); j++ {
+				w += widths[col+j]
+			}
+			inner := w - 2*p.padX()
+			p.font(c.bold, bodyPt)
+			lh := p.lineH()
+			var l laid
+			if c.mark {
+				l.lines = []string{""}
+			} else {
+				l.lines = p.wrap(c.t, inner)
+			}
+			h := float64(len(l.lines)) * lh
+			if c.sub != "" {
+				p.font(false, subPt)
+				l.subs = p.wrap(c.sub, inner)
+				h += float64(len(l.subs)) * p.lineH() * 0.95
+			}
+			layouts[i], heights[i] = l, h
+			rowH = math.Max(rowH, h)
+			col += span
+		}
+		rowH += 2 * p.padY()
+		col = 0
+		cx := x
+		for i, c := range row {
+			span := max(c.span, 1)
+			w := 0.0
+			for j := 0; j < span && col+j < len(widths); j++ {
+				w += widths[col+j]
+			}
+			fill := c.fill
+			if fill == nil {
+				fill = &colWhite
+			}
+			p.box(cx, y, w, rowH, fill, &colRule, 0.2)
+			l := layouts[i]
+			ty := y + (rowH-heights[i])/2
+			p.font(c.bold, bodyPt)
+			lh := p.lineH()
+			textColor := c.color
+			if textColor == (rgb{}) {
+				textColor = colText
+			}
+			for _, line := range l.lines {
+				at := cx + p.padX()
+				align := "left"
+				if c.right {
+					at, align = cx+w-p.padX(), "right"
+				}
+				if c.mark {
+					p.check(cx+p.padX(), y+rowH/2, c.t, textColor)
+				} else {
+					p.text(line, at, p.baseline(ty, lh), textColor, align)
+				}
+				ty += lh
+			}
+			if len(l.subs) > 0 {
+				p.font(false, subPt)
+				slh := p.lineH() * 0.95
+				for _, line := range l.subs {
+					at, align := cx+p.padX(), "left"
+					if c.right {
+						at, align = cx+w-p.padX(), "right"
+					}
+					p.text(line, at, p.baseline(ty, slh), colMuted, align)
+					ty += slh
+				}
+			}
+			cx += w
+			col += span
+		}
+		y += rowH
+	}
+	return y - top
+}
+
+// check は、判定の印（✓ と ✕）を線で描く。cx は左端、cy は中央。
+func (p *pen) check(x, cy float64, mark string, c rgb) {
+	s := 1.3 * p.k
+	switch mark {
+	case "✓":
+		p.polyline([]gopdf.Point{{X: x, Y: cy + 0.1*s}, {X: x + 0.9*s, Y: cy + 1.1*s}, {X: x + 2.6*s, Y: cy - 1.2*s}}, colOK, 0.45)
+	case "✕":
+		p.polyline([]gopdf.Point{{X: x, Y: cy - s}, {X: x + 2*s, Y: cy + s}}, colNG, 0.45)
+		p.polyline([]gopdf.Point{{X: x + 2*s, Y: cy - s}, {X: x, Y: cy + s}}, colNG, 0.45)
+	}
+}
+
+// columnWidths は、表の列の幅。文字の幅に合わせ、余りは名前の列（なければ最初の列）に足し、足りないときは名前の列から縮める。
+func (p *pen) columnWidths(t Table, total float64) []float64 {
+	n := len(t.Columns)
+	natural := make([]float64, n)
+	for i, c := range t.Columns {
+		p.font(true, bodyPt)
+		w := p.width(c.Label)
+		p.font(false, bodyPt)
+		for _, row := range t.Rows {
+			if i < len(row) {
+				w = math.Max(w, p.width(row[i].T))
+			}
+		}
+		natural[i] = w + 2*p.padX() + 0.6
+	}
+	return fitWidths(natural, flexible(t.Columns), total)
+}
+
+func flexible(columns []Column) []bool {
+	flex := make([]bool, len(columns))
+	found := false
+	for i, c := range columns {
+		if c.Align == "name" {
+			flex[i], found = true, true
+		}
+	}
+	if !found {
+		for i, c := range columns {
+			if c.Align != "num" {
+				flex[i], found = true, true
+				break
+			}
+		}
+	}
+	if !found && len(flex) > 0 {
+		flex[0] = true
+	}
+	return flex
+}
+
+// fitWidths は、自然な幅を、合計 total に合わせる。
+func fitWidths(natural []float64, flex []bool, total float64) []float64 {
+	out := append([]float64(nil), natural...)
+	var sum, flexSum float64
+	for i, w := range out {
+		sum += w
+		if flex[i] {
+			flexSum += w
+		}
+	}
+	switch {
+	case sum <= total:
+		extra := total - sum
+		for i := range out {
+			if flex[i] {
+				out[i] += extra * natural[i] / flexSum
+			}
+		}
+	default:
+		// 足りない分を、縮められる列（最低 16mm）から削る。それでも足りなければ、全体を縮める
+		need := sum - total
+		room := 0.0
+		for i, w := range out {
+			if flex[i] {
+				room += math.Max(0, w-16)
+			}
+		}
+		if room > 0 {
+			cut := math.Min(need, room)
+			for i, w := range out {
+				if flex[i] {
+					out[i] -= cut * math.Max(0, w-16) / room
+				}
+			}
+			need -= cut
+		}
+		if need > 1e-9 {
+			var s float64
+			for _, w := range out {
+				s += w
+			}
+			for i := range out {
+				out[i] *= total / s
+			}
+		}
+	}
+	return out
+}
+
+// tableGrid は、見出しの行と本体の行にする。最後の行の最初のマスが「合計」なら、その行は太字。
+func tableGrid(t Table) [][]gcell {
+	head := make([]gcell, len(t.Columns))
+	for i, c := range t.Columns {
+		head[i] = gcell{t: c.Label, bold: true, fill: &colHead, right: c.Align == "num"}
+	}
+	rows := [][]gcell{head}
+	for _, row := range t.Rows {
+		cells := make([]gcell, len(t.Columns))
+		total := len(row) > 0 && row[0].T == "合計"
+		for i := range t.Columns {
+			var c Cell
+			if i < len(row) {
+				c = row[i]
+			}
+			g := gcell{t: c.T, sub: c.Sub, right: t.Columns[i].Align == "num", bold: total}
+			if c.T == "✓" || c.T == "✕" {
+				g.mark = true
+			}
+			cells[i] = g
+		}
+		rows = append(rows, cells)
+	}
+	return rows
+}
+
+func factsGrid(facts []Pair) [][]gcell {
+	rows := make([][]gcell, 0, len(facts))
+	for _, f := range facts {
+		rows = append(rows, []gcell{{t: f.Term, fill: &colHead, color: colBody}, {t: f.Text}})
+	}
+	return rows
+}
+
+/* ---------- 部品 ---------- */
+
+// heading は、見出し（太字）。高さを返す。
+func (p *pen) heading(s string, x, y float64) float64 {
+	p.font(true, 9.5)
+	h := 5.0 * p.k
+	p.text(s, x, p.baseline(y, h), colText, "left")
+	return h
+}
+
+// note は、小さな注（折り返す）。高さを返す。
+func (p *pen) note(s string, x, y, w float64) float64 {
+	if s == "" {
+		return 0
+	}
+	p.font(false, subPt)
+	lh := p.lineH() * 1.05
+	lines := p.wrap(s, w)
+	for i, line := range lines {
+		p.text(line, x, p.baseline(y+float64(i)*lh, lh), colMuted, "left")
+	}
+	return float64(len(lines)) * lh
+}
+
+func (p *pen) section(s Section, x, y, w float64) float64 {
+	top := y
+	if s.Title != "" {
+		y += p.heading(s.Title, x, y)
+	}
+	if len(s.Facts) > 0 {
+		widths := p.factWidths(s.Facts, w)
+		y += p.grid(x, y, widths, factsGrid(s.Facts)) + 1.8*p.k
+	}
+	if len(s.Table.Columns) > 0 {
+		y += p.grid(x, y, p.columnWidths(s.Table, w), tableGrid(s.Table))
+	}
+	if s.Note != "" {
+		y += 1.6 * p.k
+		y += p.note(s.Note, x, y, w)
+	}
+	return y - top
+}
+
+func (p *pen) factWidths(facts []Pair, w float64) []float64 {
+	p.font(false, bodyPt)
+	var term, text float64
+	for _, f := range facts {
+		term = math.Max(term, p.width(f.Term))
+		text = math.Max(text, p.width(f.Text))
+	}
+	term += 2*p.padX() + 0.6
+	text += 2*p.padX() + 0.6
+	return fitWidths([]float64{term, text}, []bool{true, false}, w)
+}
+
+// donut は、質量の内訳（輪と凡例）。
+func (p *pen) donut(d Donut, x, y, w float64) float64 {
+	top := y
+	y += p.heading(d.Title, x, y) + 1.5*p.k
+	var sum float64
+	for _, s := range d.Slices {
+		sum += math.Max(s.Share, 0)
+	}
+	outer := 16.0 * p.k
+	inner := outer * 0.63
+	cx, cy := x+w/2, y+outer
+	if sum > 0 {
+		angle := -math.Pi / 2
+		for i, s := range d.Slices {
+			if s.Share < 0.2 {
+				continue
+			}
+			sweep := 2 * math.Pi * s.Share / sum
+			color := donutColors[i%len(donutColors)]
+			steps := max(2, int(math.Ceil(sweep/(math.Pi/90))))
+			points := make([]gopdf.Point, 0, 2*steps+2)
+			for j := 0; j <= steps; j++ {
+				a := angle + sweep*float64(j)/float64(steps)
+				points = append(points, gopdf.Point{X: cx + outer*math.Cos(a), Y: cy + outer*math.Sin(a)})
+			}
+			for j := steps; j >= 0; j-- {
+				a := angle + sweep*float64(j)/float64(steps)
+				points = append(points, gopdf.Point{X: cx + inner*math.Cos(a), Y: cy + inner*math.Sin(a)})
+			}
+			p.polygon(points, &color, &colWhite, 0.25)
+			angle += sweep
+		}
+	}
+	// 中央の文字（「合計 748 kg」を 2 行に）
+	if d.Total != "" {
+		head, tail, _ := strings.Cut(d.Total, " ")
+		p.font(false, 6.8)
+		p.text(head, cx, cy-mm(p.size)*0.2, colMuted, "center")
+		p.font(true, 8)
+		p.text(tail, cx, cy+mm(p.size)*1.05, colText, "center")
+	}
+	y += 2*outer + 3.5*p.k
+	// 凡例（色・名前・割合）
+	for i, s := range d.Slices {
+		color := donutColors[i%len(donutColors)]
+		p.font(false, bodyPt)
+		share := p.width(s.Text)
+		lines := p.wrap(s.Name, w-5-share-2)
+		lh := p.lineH()
+		rowH := float64(len(lines)) * lh
+		p.box(x, y+(lh-2.4*p.k)/2, 2.4*p.k, 2.4*p.k, &color, nil, 0)
+		for j, line := range lines {
+			p.text(line, x+4.6*p.k, p.baseline(y+float64(j)*lh, lh), colText, "left")
+		}
+		p.text(s.Text, x+w, p.baseline(y, lh), colBody, "right")
+		y += rowH + 0.6*p.k
+	}
+	return y - top
+}
+
+// niceStep は、最大値 max を 4 つほどに区切る、きりのよい間隔。
+func niceStep(max float64) float64 {
+	if max <= 0 {
+		return 1
+	}
+	raw := max / 4
+	mag := math.Pow(10, math.Floor(math.Log10(raw)))
+	n := raw / mag
+	switch {
+	case n <= 1:
+		return mag
+	case n <= 2:
+		return 2 * mag
+	case n <= 2.5:
+		return 2.5 * mag
+	case n <= 5:
+		return 5 * mag
+	}
+	return 10 * mag
+}
+
+func plainNumber(v float64) string {
+	return strconv.FormatFloat(math.Round(v*1e6)/1e6, 'f', -1, 64)
+}
+
+// strength は、強度の伸び方の図（帯・曲線・配合の点・目標）と、凡例・注。
+func (p *pen) strength(s Strength, x, y, w float64) float64 {
+	top := y
+	y += p.heading(s.Title, x, y)
+	if len(s.Days) == 0 || len(s.Known) == 0 {
+		return y - top + p.note(s.Note, x, y, w)
+	}
+	at := func(age int) (Day, bool) {
+		for _, d := range s.Days {
+			if d.Age == age {
+				return d, true
+			}
+		}
+		return Day{}, false
+	}
+	last, ok := at(28)
+	if !ok {
+		last = s.Days[len(s.Days)-1]
+	}
+	maxV := last.Upper
+	for _, k := range s.Known {
+		maxV = math.Max(maxV, k.V)
+	}
+	if s.Limit != nil {
+		maxV = math.Max(maxV, *s.Limit)
+	}
+	step := niceStep(maxV)
+	yMax := math.Ceil(maxV/step-1e-9) * step
+
+	// 目盛りの文字と軸の題の分の余白を取った、描く範囲
+	chartH := 48.0 * p.k
+	left, right, upTop, bottom := 9.5*p.k, 2.0*p.k, 4.6*p.k, 8.0*p.k
+	px, py := x+left, y+upTop
+	pw, ph := w-left-right, chartH-upTop-bottom
+	sx := func(age float64) float64 { return px + pw*age/28 }
+	sy := func(v float64) float64 { return py + ph*(1-v/yMax) }
+
+	p.font(false, 6.5)
+	p.text("圧縮強度（N/mm²）", x, y+mm(p.size)*0.95, colMuted, "left")
+	for v := 0.0; v <= yMax+step/2; v += step {
+		p.rule(px, sy(v), px+pw, sy(v), colGrid, 0.15)
+		p.text(plainNumber(v), px-1.4*p.k, sy(v)+mm(p.size)*0.33, colMuted, "right")
+	}
+	p.rule(px, py, px, py+ph, colAxis, 0.25)
+	p.rule(px, py+ph, px+pw, py+ph, colAxis, 0.25)
+	for _, t := range []int{1, 3, 7, 14, 21, 28} {
+		p.rule(sx(float64(t)), py+ph, sx(float64(t)), py+ph+0.9*p.k, colAxis, 0.25)
+		p.text(strconv.Itoa(t), sx(float64(t)), py+ph+mm(p.size)*1.55+0.6, colMuted, "center")
+	}
+	p.text("材齢（日）", px+pw/2, y+chartH-0.4*p.k, colMuted, "center")
+
+	// 帯（曲線の幅）と曲線。材齢 0 日は強度 0 から
+	var upper, lower, curve []gopdf.Point
+	upper = append(upper, gopdf.Point{X: sx(0), Y: sy(0)})
+	lower = append(lower, gopdf.Point{X: sx(0), Y: sy(0)})
+	curve = append(curve, gopdf.Point{X: sx(0), Y: sy(0)})
+	for _, d := range s.Days {
+		upper = append(upper, gopdf.Point{X: sx(float64(d.Age)), Y: sy(d.Upper)})
+		lower = append(lower, gopdf.Point{X: sx(float64(d.Age)), Y: sy(d.Lower)})
+		curve = append(curve, gopdf.Point{X: sx(float64(d.Age)), Y: sy(d.Curve)})
+	}
+	band := append([]gopdf.Point(nil), upper...)
+	for i := len(lower) - 1; i >= 0; i-- {
+		band = append(band, lower[i])
+	}
+	p.polygon(band, &colBand, nil, 0)
+	p.polyline(curve, colLine, 0.5)
+
+	if s.Limit != nil {
+		p.pdf.SetCustomLineType([]float64{1.2, 0.9}, 0)
+		p.rule(sx(0), sy(*s.Limit), sx(28), sy(*s.Limit), colGoal, 0.35)
+		p.pdf.SetLineType("solid")
+		p.font(false, 6.5)
+		p.text("目標 "+plainNumber(*s.Limit)+" 以上", sx(0)+1.2*p.k, sy(*s.Limit)-0.9*p.k, colGoal, "left")
+	}
+	for _, k := range s.Known {
+		p.dot(sx(float64(k.Age)), sy(k.V), 1.1*p.k, &colLine, &colWhite, 0.3)
+		p.font(true, 7)
+		p.text(k.Text, sx(float64(k.Age))-1.8*p.k, sy(k.V)-1.5*p.k, colText, "right")
+	}
+	y += chartH + 1.5*p.k
+
+	// 凡例
+	p.font(false, 6.8)
+	lx := x
+	key := func(label string, draw func(x, cy float64)) {
+		draw(lx, y+1.6*p.k)
+		p.text(label, lx+4.6*p.k, p.baseline(y, 3.2*p.k), colBody, "left")
+		lx += 4.6*p.k + p.width(label) + 3.5*p.k
+	}
+	key("配合の値", func(x, cy float64) { p.dot(x+1.5*p.k, cy, 1.1*p.k, &colLine, &colWhite, 0.3) })
+	key("曲線", func(x, cy float64) { p.rule(x, cy, x+3.4*p.k, cy, colLine, 0.5) })
+	key(fmt.Sprintf("曲線の ±%d%%", int(math.Round(s.Band*100))), func(x, cy float64) { p.box(x, cy-1.2*p.k, 3.4*p.k, 2.4*p.k, &colBand, nil, 0) })
+	if s.Limit != nil {
+		key("目標", func(x, cy float64) {
+			p.pdf.SetCustomLineType([]float64{0.9, 0.7}, 0)
+			p.rule(x, cy, x+3.4*p.k, cy, colGoal, 0.35)
+			p.pdf.SetLineType("solid")
+		})
+	}
+	y += 4.2 * p.k
+	y += p.note(s.Note, x, y, w)
+	return y - top
+}
+
+/* ---------- 紙 1 枚 ---------- */
+
+// draw は、縮尺 scale で 1 枚に描く。下端の位置（mm）と、収める限界を返す。
+func draw(doc Doc, scale float64) (out []byte, bottom, limit float64, err error) {
+	pdf := &gopdf.GoPdf{}
+	pdf.Start(gopdf.Config{Unit: gopdf.UnitMM, PageSize: *gopdf.PageSizeA4})
+	if err = pdf.AddTTFFontData(familyRegular, fontRegular); err != nil {
+		return nil, 0, 0, fmt.Errorf("フォントを読めません: %w", err)
+	}
+	if err = pdf.AddTTFFontData(familyBold, fontBold); err != nil {
+		return nil, 0, 0, fmt.Errorf("フォントを読めません: %w", err)
+	}
+	pdf.SetInfo(gopdf.PdfInfo{Title: doc.Title, Author: "MixSim", Creator: "MixSim", Producer: "MixSim", CreationDate: doc.Created})
+	pdf.AddPage()
+	p := &pen{pdf: pdf, k: scale, widths: map[widthKey]float64{}}
+
+	frameX, frameY, frameW, frameH := margin, margin, pageW-2*margin, pageH-2*margin
+	p.box(frameX, frameY, frameW, frameH, nil, &colRuleStrong, 0.3)
+	x := frameX + padding
+	w := frameW - 2*padding
+	y := frameY + padding
+	// 下端の行（注記とアプリ名）の高さ
+	footH := 6.0
+	limit = frameY + frameH - padding - footH - 2
+
+	// 題と、太い下線
+	p.font(true, 15)
+	titleH := 8.0 * p.k
+	p.text(doc.Title, x, p.baseline(y, titleH), colText, "left")
+	y += titleH + 1.0*p.k
+	p.rule(x, y, x+w, y, colBlack, 0.5)
+	y += 3.5 * p.k
+
+	// 情報欄: 項目名・値・項目名・値。最後が奇数なら横いっぱい
+	p.font(true, bodyPt)
+	var label float64
+	for _, it := range doc.Info {
+		label = math.Max(label, p.width(it.Term))
+	}
+	label += 2*p.padX() + 0.6
+	value := (w - 2*label) / 2
+	var rows [][]gcell
+	for i := 0; i < len(doc.Info); i += 2 {
+		row := []gcell{{t: doc.Info[i].Term, bold: true, fill: &colHead, color: colBody}}
+		if i+1 < len(doc.Info) {
+			row = append(row, gcell{t: doc.Info[i].Text}, gcell{t: doc.Info[i+1].Term, bold: true, fill: &colHead, color: colBody}, gcell{t: doc.Info[i+1].Text})
+		} else {
+			row = append(row, gcell{t: doc.Info[i].Text, span: 3})
+		}
+		rows = append(rows, row)
+	}
+	y += p.grid(x, y, []float64{label, value, label, value}, rows) + 4.5*p.k
+
+	// 使う材料と量（横いっぱい）
+	y += p.section(doc.Weigh, x, y, w) + 4.5*p.k
+
+	// 2 列: この配合 | 質量の内訳
+	half := (w - gutter) / 2
+	left := p.section(doc.Recipe, x, y, half)
+	right := p.donut(doc.Donut, x+half+gutter, y, half)
+	y += math.Max(left, right) + 4.5*p.k
+
+	// 2 列: 物性 | 強度の伸び方
+	left = p.section(doc.Props, x, y, half)
+	right = p.strength(doc.Strength, x+half+gutter, y, half)
+	y += math.Max(left, right)
+	bottom = y
+
+	// 下端の行: 値が架空である注記と、アプリ名
+	footY := frameY + frameH - padding - footH
+	p.rule(x, footY, x+w, footY, colRule, 0.2)
+	p.font(true, 8)
+	brand := p.width(doc.Brand)
+	p.text(doc.Brand, x+w, p.baseline(footY, footH), colMuted, "right")
+	p.font(false, 7)
+	for i, line := range p.wrap(doc.Note, w-brand-4) {
+		p.text(line, x, p.baseline(footY+float64(i)*3.4, footH), colMuted, "left")
+	}
+
+	if p.err != nil {
+		return nil, 0, 0, p.err
+	}
+	out, err = pdf.GetBytesPdfReturnErr()
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	if len(out) == 0 || !strings.HasPrefix(string(out[:5]), "%PDF-") {
+		return nil, 0, 0, errors.New("PDF を作れませんでした")
+	}
+	return out, bottom, limit, nil
+}

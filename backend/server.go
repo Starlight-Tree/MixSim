@@ -80,6 +80,8 @@ func newServerWithChat(s store, authn authenticator, allowed registrants, logf f
 	}
 	mux.HandleFunc("POST /api/chat/turn", srv.chatTurn)
 	mux.HandleFunc("/api/chat/turn", methodNotAllowed("POST"))
+	mux.HandleFunc("POST /api/chat/report-pdf", srv.chatReportPDF)
+	mux.HandleFunc("/api/chat/report-pdf", methodNotAllowed("POST"))
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "見つかりません")
 	})

@@ -68,3 +68,5 @@ A personal project published as a portfolio, built to explore: combining a Go RE
 ## License
 
 [MIT](LICENSE)
+
+The Japanese font embedded in the report PDF, BIZ UDPGothic, is under the [SIL Open Font License 1.1](backend/internal/reportpdf/fonts/OFL.txt).

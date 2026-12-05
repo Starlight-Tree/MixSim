@@ -1,6 +1,6 @@
 # REST API
 
-Go の API（`backend/`）。`POST /api/materials`（材料の登録。許可した人のログインが必要）と `POST /api/chat/turn`（チャット。使った回数の記録だけを書く）のほかは読み取りだけで、表にない方法は 405 です（`HEAD` は `GET` の経路で使えます）。画面は、Next.js のサーバーがこの API を呼びます（ブラウザーは直接呼びません）。
+Go の API（`backend/`）。`POST /api/materials`（材料の登録。許可した人のログインが必要）と `POST /api/chat/turn`（チャット。使った回数の記録だけを書く）、`POST /api/chat/report-pdf`（レポートの PDF。何も書かない）のほかは読み取りだけで、表にない方法は 405 です（`HEAD` は `GET` の経路で使えます）。画面は、Next.js のサーバーがこの API を呼びます（ブラウザーは直接呼びません）。
 
 ローカルの URL は `http://localhost:8600` です。応答は JSON です。公開中の API（Cloud Run）も、`GET` はログインなしで呼べます（[公開中の構成](development.md#公開中の構成)）。
 
@@ -16,6 +16,7 @@ Go の API（`backend/`）。`POST /api/materials`（材料の登録。許可し
 | `GET /api/test-results` | `{"test_results":[…]}`。供試体の測定結果。供試体と配合は `/api/mixes` の `batches[].specimens[]` でつなぐ |
 | `GET /api/insulation-products` | 保温材の種類と試験項目（`types`・`items`）、製品と値（`products[].values`） |
 | `POST /api/chat/turn` | チャットの 1 回の発話（またはボタンの操作）に、1 つの回答を返す（下の「チャット」） |
+| `POST /api/chat/report-pdf` | ガイドのレポートを、A4 1 枚の PDF にして返す（下の「レポートの PDF」） |
 
 ## 読み取りのキャッシュ
 
@@ -207,7 +208,7 @@ AI を呼ぶ自由入力だけを数えます。値は仮で、環境変数で�
     "prompt": { "placeholder": "熱伝導率の上限（例: 0.095）", "hint": "「0.095」のように…" },   // 選択肢のほかに自由に答える欄
     "actions": [ { "label": "高い断熱がほしい", "sub": "熱伝導率 0.1 W/(m·K) 以下・圧縮強度は 1.60 N/mm² まで",
                    "group": "choice", "op": { "type": "guide_apply", "conductivity_max": 0.1 } } ],
-    "divider": "ガイドモードを終了しました。…" },   // 区切りの文（レポートを出したとき・質問に答えて戻るとき）
+    "divider": "シミュレーションが完了しました。ガイドモードを終了します。" },   // 区切りの文（レポートを出したとき・質問に答えて戻るとき）
   "steps": [ { "title": "量を計算する", "count": 7, "lines": [ { "term": "回数", "text": "99.9 L ÷ 60 L → 2 回（切り上げ）" } ] } ],
   "trail": [ { "step": "insulation", "name": "断熱性", "text": "熱伝導率 0.1 以下", "op": { "type": "guide_redo", "step": "insulation" } } ],
   "state": { "mode": "guide", "done": false, "step": "strength", "design": { … }, "recent_mix_ids": [], "shown_keys": [], "candidates": [], "last_result": null } }
@@ -218,7 +219,7 @@ AI を呼ぶ自由入力だけを数えます。値は仮で、環境変数で�
 | `guide_question` | 選択肢で聞く。`question` が問い、`actions`（`group` が `choice`）が選択肢（`sub` は補足）、`detail` が問いの下の注記、`prompt` が自由に答える欄の案内。緩和案では、`blocks` の先頭（`summary`）が「条件を満たす配合はありません」の理由 |
 | `guide_candidates` | 候補の表。`headline` が結論、`premise` が前提条件、`blocks` が表（`candidates`。値のマスは `v` と `t`、いちばん良い値は `best`、配合の名前のマスの `sub` は種類と主材料）と注記。`question` が「どの配合の結果を見ますか？」、`group` が `choice` の `actions` が候補（`guide_pick`）、`follow` の `actions` が「もっと断熱」「もっと安く」「もっと強く」「ほかの候補を見る」「条件を直す」 |
 | `guide_result` | 結果。`headline` が練る量と回数、`detail` が目標に届かないときの文（と、聞かれたときの費用）、`premise` が前提条件、`blocks` が下の部品、`actions`（`follow`）が「作る量を変える」「ほかの候補を見る」「別の配合を考える」の 3 つ。`question` が「この配合でよいですか？」で、`group` が `choice` の `actions` が「OK」（`guide_report`）と「条件を変える」（`guide_fix`）。`state.done` が true になる（`divider` は付けません） |
-| `guide_report` | A4 1 枚のシミュレーションレポート（「OK」のあと）。`headline` が「シミュレーションレポート」、`detail` が「〈配合〉 を 〈量〉 練る」、`premise` が前提条件、`blocks` が下の部品、`actions`（`follow`）は結果と同じ。`notices` に一言、`divider` に「ガイドモードを終了しました。自由に聞いてください。」が付きます。印刷は画面の `window.print()`（API は PDF を作りません）。ほかの配合との比較と根拠は入れません |
+| `guide_report` | A4 1 枚のシミュレーションレポート（「OK」のあと）。`headline` が「シミュレーションレポート」、`detail` が「〈配合〉 を 〈量〉 練る」、`premise` が前提条件、`blocks` が下の部品、`actions`（`follow`）は結果と同じ。`notices` に一言、`divider` に「シミュレーションが完了しました。ガイドモードを終了します。」が付きます。PDF は、下の「レポートの PDF」。ほかの配合との比較と根拠は入れません |
 | `guide_notice` | 選択肢のない短い案内。新しい設計を始めるかの確認（`actions`: 「新しい会話で始める」`new_design`、「今の結果を直す」`guide_apply` か「このまま会話する」`guide_resume`）と、結果のあとのボタンの出し直し |
 
 `blocks` の部品（`type`）: `table`・`facts`・`notes`（チャットと同じ）と、ガイドの `summary`（`title` が太字の結論、`text` が続き）・`paragraph`・`note`（`text`）・`section`（`title` の見出しと `children`）・`strength_curve`。結果の `blocks` は、「使う材料と量」（`section`。量る水は、軽量骨材の吸水分を足した値。ミキサーの回数が 2 回以上なら、1 回の量の列が付く。材料名のマスの `sub` が、かさ容積・吸水分・表乾の注記）・「物性（水中養生・4週）」（`section`。表は 項目・結果・目標・判定で、目標があれば判定が ✓ か ✕）・（直したあとだけ）「変わる点」（`section`）・（2 配合の間の配合だけ）「根拠」（`section`）の順です。金額・1 m³ の配合・強度の伸び方は、レポートに出します。数値のマスは、丸める前の値（`v`）と表示の文字（`t`）の両方を返します。
@@ -250,6 +251,17 @@ AI を呼ぶ自由入力だけを数えます。値は仮で、環境変数で�
 - ガイドの途中・完了後に、自由入力（AI）やボタンで検索の 3 操作を送ると、`state` のガイドの進み（`mode`・`step`・`design` など）は変えずに答えます。回答には、ガイドの開始の案内（`start_guide`）は付かず、代わりに「ガイドの続き」（完了後は「直しの続き」）の `guide_resume` と、`divider`（「ガイドの続きです。」「直しの続きです。」）が付きます。画面は、答えを出したあと、`guide_resume` を送って、質問を出し直します。
 - AI に、ガイドの操作は足していません（AI は、`lookup_mixes`・`search_mixes`・`lookup_materials` などだけを選びます）。数値だけの入力（「0.095」「5 m³」など）は、画面が `guide_apply` の操作にして送ります（`prompt.hint` が、その書き方の案内です）。
 - 結果の直し（作る量・配合・割増・ミキサー・断熱性・強度）は、結果の `actions` と `trail` の操作です。直した結果には、前の結果との違い（変わる点の表）が付きます（配合・量が同じなら付きません）。
+
+### レポートの PDF
+
+`POST /api/chat/report-pdf`。本文は `/api/chat/turn` と同じ形（`v`・`input`・`state`）で、`input` は `{"type":"op","op":{"type":"guide_report"}}` だけを受けます（自由入力・ほかの操作は 400）。`state` は、レポートを出した回答（または結果の回答）のものです。
+
+- API が、その状態から、レポートの回答（`guide_report`）と同じ計算で部品を作り、A4 1 枚の PDF に描いて返します（`backend/report_pdf.go`・`backend/internal/reportpdf/`）。画面が持つ値は使いません。結果を出していない状態は 400 `invalid_request` です。
+- 成功は 200 で、`Content-Type: application/pdf`・`Content-Disposition: attachment; filename="mixsim-report.pdf"`・`Cache-Control: no-store`。失敗は、ほかの経路と同じ JSON（`{"detail","code"}`）です。
+- ログイン・AI・回数は使いません。DB は、チャットと同じ読み取り（覚えた結果）だけです。
+- 公開の URL なので、同時に作る数を 2 に絞り、いっぱいのときは 429 `too_fast`（`Retry-After` つき）を返します。画面は、作っている間はボタンを押せなくします。
+- 内容が 1 枚に収まらないときは、文字と余白を 1.2 倍から 0.7 倍の間で縮めて収めます。
+- 日本語のフォントは BIZ UDPGothic（Regular・Bold。SIL Open Font License 1.1。`backend/internal/reportpdf/fonts/`。ライセンスの全文は同じフォルダーの `OFL.txt`）を、実行ファイルに埋め込んでいます。PDF には、使った文字だけが入ります。
 
 ### エラー
 

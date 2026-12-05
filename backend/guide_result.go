@@ -652,8 +652,8 @@ func (r *guideRun) showReport() chatTurn {
 	}
 	reply.Actions = r.resultFollowUps()
 	// OK のあと、シートの前に出す一言（会話の返事として）
-	r.notice("シミュレーションレポートを作りました。紙の上の「PDF で保存」から、A4 1 枚の PDF にできます。")
-	reply.Divider = "ガイドモードを終了しました。自由に聞いてください。"
+	r.notice("シミュレーションレポートを作りました。紙の右上の「↓」で、A4 1 枚の PDF を保存できます。")
+	reply.Divider = "シミュレーションが完了しました。ガイドモードを終了します。"
 	return r.turn(reply, stepResult)
 }
 

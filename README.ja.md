@@ -68,3 +68,5 @@ docker compose up -d --build
 ## ライセンス
 
 [MIT](LICENSE)
+
+レポートの PDF に埋め込む日本語フォント BIZ UDPGothic は、[SIL Open Font License 1.1](backend/internal/reportpdf/fonts/OFL.txt) です。

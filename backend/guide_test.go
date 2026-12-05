@@ -528,11 +528,11 @@ func TestGuideReport(t *testing.T) {
 		t.Fatalf("レポート: %s %+v", turn.reply.Kind, state)
 	}
 	// レポートのあとに、ガイドモードの終わりの区切りが付く
-	if turn.reply.Divider != "ガイドモードを終了しました。自由に聞いてください。" {
+	if turn.reply.Divider != "シミュレーションが完了しました。ガイドモードを終了します。" {
 		t.Errorf("レポートの区切り: %q", turn.reply.Divider)
 	}
 	// シートの前に、会話の返事として一言が付く
-	if len(turn.reply.Notices) != 1 || !strings.Contains(turn.reply.Notices[0], "PDF で保存") {
+	if len(turn.reply.Notices) != 1 || !strings.Contains(turn.reply.Notices[0], "PDF を保存") {
 		t.Errorf("レポートの前の一言: %v", turn.reply.Notices)
 	}
 	var ids []string

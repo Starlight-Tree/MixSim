@@ -18,3 +18,5 @@ import "./plan.ts";
 import "./propose.ts";
 import "./ask.ts";
 import "./history.ts";
+// 会話の左端の目印（ほかの部品に依存しない。#chat-log だけを見る）
+import "./chat-rail.ts";

@@ -2155,6 +2155,59 @@ button.chat-option:hover { background: var(--tag-bg); }
   font-weight: 700;
 }
 
+/* 会話の左端の目印（自分の発言ごとに 1 本。押すと、その発言へ移動する。列の左に余白があるときだけ出る） */
+.chat-rail {
+  position: fixed;
+  top: 50%;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  max-height: 70vh;
+  overflow: hidden;
+  transform: translateY(-50%);
+}
+
+.chat-rail[hidden] { display: none; }
+
+.chat-rail__tick {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 32px;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.chat-rail__line {
+  width: 12px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--muted);
+  opacity: 0.55;
+  transition: width 0.15s ease, background-color 0.15s ease;
+}
+
+.chat-rail__tick:hover .chat-rail__line,
+.chat-rail__tick.is-active .chat-rail__line {
+  width: 20px;
+  background: var(--text);
+  opacity: 1;
+}
+
+.chat-rail__tick:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+  border-radius: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-rail__line { transition: none; }
+}
+
 /* 自分の発言の前の時刻（中央・小さく・薄く。発言に寄せる） */
 .chat-time {
   display: block;

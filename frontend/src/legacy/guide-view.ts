@@ -395,15 +395,22 @@ function infoOf(block: TurnBlock | undefined) {
   return [info];
 }
 
-// 紙の上の道具の行（紙の外）。保存のボタンは、アイコンだけ。押すと、このレポートの状態を API に送り、A3 横 1 枚の PDF を保存する
+// 紙の右上に重ねる道具（紙の外）。アイコンだけ: 全画面で表示／PDF で保存。名前は aria-label
 const DOWNLOAD_PATH = "M10 3.5v9M6.5 9.5 10 13l3.5-3.5M4 16.5h12";
-function createReportToolbar(state: Record<string, unknown>) {
-  const bar = createElement("div", "report-toolbar");
-  const button = createElement("button", "report-toolbar__save");
+const EXPAND_PATH = "M12 3.5h4.5V8M16.5 3.5l-5 5M8 16.5H3.5V12M3.5 16.5l5-5";
+const CLOSE_PATH = "M5 5l10 10M15 5 5 15";
+function createToolButton(label: string, path: string, className: string) {
+  const button = createElement("button", `report-toolbar__button ${className}`);
   button.type = "button";
-  button.title = "PDF で保存";
-  button.setAttribute("aria-label", "PDF で保存");
-  button.append(createIcon(18, DOWNLOAD_PATH));
+  button.title = label;
+  button.setAttribute("aria-label", label);
+  button.append(createIcon(18, path));
+  return button;
+}
+
+// 保存のボタン。押すと、このレポートの状態を API に送り、A3 横 1 枚の PDF を保存する
+function createSaveButton(state: Record<string, unknown>) {
+  const button = createToolButton("PDF で保存", DOWNLOAD_PATH, "report-toolbar__save");
   button.addEventListener("click", async () => {
     // 作っている間は、続けて押せない（API は同時に作れる数を絞っている）
     if (button.disabled) return;
@@ -416,8 +423,7 @@ function createReportToolbar(state: Record<string, unknown>) {
       button.removeAttribute("aria-busy");
     }
   });
-  bar.append(button);
-  return bar;
+  return button;
 }
 
 // 紙。会話に出すとき・レポートの一覧で開くとき・一覧の縮小表示で同じ
@@ -455,14 +461,55 @@ function createReportSheet(data: TurnResponse) {
   return sheet;
 }
 
-// 紙と、その上の道具の行（保存）を縦に並べる
 // 紙は、決まった幅（CSS の .report-sheet の width）で組み、入れ物の幅に合わせて拡縮する（狭い画面でも、A3 横の配置のまま）
 const SHEET_WIDTH = 1280;
+const SHEET_HEIGHT = (SHEET_WIDTH * 297) / 420; // CSS の aspect-ratio（A3 横）と同じ
 
+// 全画面の表示。画面いっぱいの dialog に、紙を同じ組みのまま、画面に収まる大きさで出す（背景・✕・Esc で閉じる）
+function openReportViewer(data: TurnResponse, opener: HTMLElement) {
+  const dialog = createElement("dialog", "report-viewer");
+  dialog.setAttribute("aria-label", "レポートの全画面表示");
+  const sheet = createReportSheet(data);
+  const close = createToolButton("閉じる", CLOSE_PATH, "report-toolbar__close");
+  // 開いたとき、紙の中の図ではなく、閉じるに合わせる
+  close.autofocus = true;
+  const bar = createElement("div", "report-toolbar");
+  bar.append(createSaveButton(data.state), close);
+  dialog.append(sheet, bar);
+  const fit = () => {
+    const scale = Math.min((window.innerWidth - 48) / SHEET_WIDTH, (window.innerHeight - 48) / SHEET_HEIGHT);
+    sheet.style.setProperty("zoom", String(Math.min(Math.max(scale, 0.3), 2)));
+  };
+  close.addEventListener("click", () => dialog.close());
+  // 紙の外（暗い背景）を押したら閉じる
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+  dialog.addEventListener("close", () => {
+    window.removeEventListener("resize", fit);
+    dialog.remove();
+    opener.focus({ preventScroll: true });
+  });
+  document.body.append(dialog);
+  fit();
+  window.addEventListener("resize", fit);
+  dialog.showModal();
+}
+
+// 紙と、その右上に重ねる道具（全画面・保存）。紙をクリックしても、全画面で見られる
 function createReportStage(data: TurnResponse) {
   const stage = createElement("div", "report-stage");
   const sheet = createReportSheet(data);
-  stage.append(createReportToolbar(data.state), sheet);
+  const expand = createToolButton("全画面で表示", EXPAND_PATH, "report-toolbar__expand");
+  const open = () => openReportViewer(data, expand);
+  expand.addEventListener("click", open);
+  sheet.addEventListener("click", () => {
+    // 文字を選んでいる最中のクリックでは、開かない
+    if (!window.getSelection()?.toString()) open();
+  });
+  const bar = createElement("div", "report-toolbar");
+  bar.append(expand, createSaveButton(data.state));
+  stage.append(bar, sheet);
   if (typeof ResizeObserver !== "undefined") {
     new ResizeObserver(() => {
       if (stage.clientWidth > 0) sheet.style.setProperty("zoom", String(stage.clientWidth / SHEET_WIDTH));

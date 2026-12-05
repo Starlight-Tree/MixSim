@@ -106,6 +106,50 @@ describe("レポート", () => {
     expect(document.querySelector("#print-root")).toBeNull();
   });
 
+  it("「全画面で表示」か紙のクリックで、画面に収まる紙を全画面に出し、✕・暗い背景で閉じる（閉じたら、押したボタンへ戻る）", async () => {
+    await play("report");
+    // jsdom には、dialog の開閉がない（本物のブラウザーは showModal・close・Esc を持つ）
+    const dialogs = HTMLDialogElement.prototype as { showModal: () => void; close: () => void };
+    dialogs.showModal = function (this: HTMLDialogElement) {
+      this.setAttribute("open", "");
+    };
+    dialogs.close = function (this: HTMLDialogElement) {
+      this.removeAttribute("open");
+      this.dispatchEvent(new Event("close"));
+    };
+    const viewer = () => document.querySelector<HTMLDialogElement>("dialog.report-viewer");
+    const expand = [...document.querySelectorAll<HTMLButtonElement>(".report-toolbar__expand")].pop()!;
+
+    // 道具は、紙の外・右上。左が「全画面で表示」、右が「PDF で保存」。文字はなく、名前は aria-label
+    expect(expand.closest(".report-sheet")).toBeNull();
+    expect(expand.getAttribute("aria-label")).toBe("全画面で表示");
+    expect(textOf(expand)).toBe("");
+    expect(expand.nextElementSibling).toBe(reportButton());
+    expect(viewer()).toBeNull();
+
+    // ボタン: 紙（同じ内容）を、画面に収まる大きさで出す。保存と、閉じるが付く
+    expand.click();
+    expect(viewer()?.hasAttribute("open")).toBe(true);
+    expect(textOf(viewer()!.querySelector(".report-sheet__title")!)).toBe("シミュレーションレポート");
+    const fitted = Math.min((window.innerWidth - 48) / 1280, (window.innerHeight - 48) / ((1280 * 297) / 420));
+    expect(Number(viewer()!.querySelector<HTMLElement>(".report-sheet")!.style.getPropertyValue("zoom"))).toBeCloseTo(fitted, 4);
+    expect(viewer()!.querySelector(".report-toolbar__save")).not.toBeNull();
+    // 紙の中を押しても、閉じない。✕ で閉じて、押したボタンに戻る
+    viewer()!.querySelector<HTMLElement>(".report-sheet__title")!.click();
+    expect(viewer()).not.toBeNull();
+    viewer()!.querySelector<HTMLButtonElement>(".report-toolbar__close")!.click();
+    expect(viewer()).toBeNull();
+    expect(document.activeElement).toBe(expand);
+
+    // 紙のクリック: 開く。暗い背景（dialog 自身）を押すと閉じる
+    [...document.querySelectorAll<HTMLElement>(".report-stage .report-sheet")].pop()!.click();
+    expect(viewer()).not.toBeNull();
+    viewer()!.click();
+    expect(viewer()).toBeNull();
+    // 全画面の中の紙は、会話の紙とは別（開くたびに作り、閉じたら残さない）
+    expect(document.querySelectorAll(".report-viewer")).toHaveLength(0);
+  });
+
   it("出したレポートは、その会話の「レポート」タブに残り、一覧から開いて、PDF を保存できる（API は呼ばない）。会話ごとに分かれる", async () => {
     const steps = scenario("report");
     const tabBar = () => document.querySelector("#tab-reports")!.parentElement!;

@@ -6,7 +6,7 @@
 
 材料の配合と物性を見るアプリです（Next.js・Go の REST API・PostgreSQL）。題材は断熱コンクリート（パーライトコンクリート）です。
 
-**[Live demo](https://mixsim.starlight-tree.workers.dev)**（画面は Cloudflare Workers、Go の API は Cloud Run、データは Prisma Postgres で動いています）
+**[Live demo](https://mixsim.starlight-tree.workers.dev)**（画面は Cloudflare Workers、Go の API は Cloud Run、データは Prisma Postgres で動いています）。ログインなしで試せます。自由入力のチャットだけ、Google でのログインが必要です。
 
 **値はすべて架空です（実測値・推奨の配合・規格値・製品値ではありません）。設計や施工には使わないでください。**
 

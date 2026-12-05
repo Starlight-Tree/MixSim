@@ -6,7 +6,7 @@ English | [日本語](README.ja.md)
 
 A web app (UI in Japanese) for browsing material mixes and their properties, built with Next.js, a Go REST API, and PostgreSQL. The sample subject is insulating concrete (perlite concrete).
 
-**[Live demo](https://mixsim.starlight-tree.workers.dev)** (the screen runs on Cloudflare Workers, the Go API on Cloud Run, and the data is in Prisma Postgres)
+**[Live demo](https://mixsim.starlight-tree.workers.dev)** (the screen runs on Cloudflare Workers, the Go API on Cloud Run, and the data is in Prisma Postgres). You can try everything without signing in; only the free-text chat needs Google sign-in.
 
 **All values are fictional (not test results, recommended mix designs, standard values, or product data). Do not use them for design or construction.**
 

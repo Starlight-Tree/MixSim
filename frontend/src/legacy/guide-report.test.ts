@@ -129,7 +129,7 @@ describe("レポート", () => {
     const thumb = rows[0]!.querySelector(".report-list__thumb")!;
     expect(thumb.querySelector(".report-sheet")).not.toBeNull();
     expect(thumb.hasAttribute("inert")).toBe(true);
-    expect(textOf(document.querySelector(".report-list__caption")!)).toBe("保存したレポート: 1 件");
+    expect(textOf(document.querySelector(".report-list__caption")!)).toBe(`シミュレーション: ${textOf(rows[0]!.querySelector(".report-list__title")!)}`);
 
     // 開くと紙（会話に出した紙と同じ）。「↓」は、残した状態を API に送る
     (rows[0]!.querySelector(".report-list__open") as HTMLElement).click();

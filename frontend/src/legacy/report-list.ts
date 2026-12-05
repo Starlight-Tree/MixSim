@@ -27,6 +27,9 @@ function refreshReportTab() {
 
 const titleOf = (saved: SavedReport) => saved.data.reply.detail || saved.data.reply.headline;
 
+// 一覧の見出し: 何のレポートかが分かるよう、いちばん新しいレポートの題を出す（複数なら「ほか N 件」）
+const captionOf = (reports: SavedReport[]) => `シミュレーション: ${titleOf(reports[0]!)}${reports.length > 1 ? ` ほか ${reports.length - 1} 件` : ""}`;
+
 // 数と単位の間などで折り返さない
 const wrapSafe = (text: string) => text.replace(/(\d) (?=m|N|L)|(\S) (?=以[上下])/g, "$1$2 ");
 
@@ -133,7 +136,7 @@ function renderReports() {
   }
   const list = createElement("ul", "report-list__items");
   list.append(...reports.map(createRow));
-  root.replaceChildren(createElement("p", "report-list__caption", `保存したレポート: ${reports.length} 件`), list);
+  root.replaceChildren(createElement("p", "report-list__caption", captionOf(reports)), list);
 }
 
 // 回答のレポートを保存したとき（chat-api.ts）

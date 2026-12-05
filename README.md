@@ -6,20 +6,40 @@ English | [日本語](README.ja.md)
 
 A web app (UI in Japanese) for browsing material mixes and their properties, built with Next.js, a Go REST API, and PostgreSQL. The sample subject is insulating concrete (perlite concrete).
 
+**[Live demo](https://mixsim.starlight-tree.workers.dev)** (the screen runs on Cloudflare Workers, the Go API on Cloud Run, and the data is in Prisma Postgres)
+
 **All values are fictional (not test results, recommended mix designs, standard values, or product data). Do not use them for design or construction.**
 
-| Guide mode | Mix master |
+| Guide mode | Simulation report |
 |---|---|
-| <a href="docs/images/guide.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/guide-dark.png"><img alt="A guide mode result: how much of the selected mix to make, with a table of material quantities and packages" src="docs/images/guide.png"></picture></a> | <a href="docs/images/mixes.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/mixes-dark.png"><img alt="The mix master: mixes grouped by type, with the quantity of each material per cubic meter" src="docs/images/mixes.png"></picture></a> |
+| <a href="docs/images/guide.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/guide-dark.png"><img alt="A guide mode result: how much of the selected mix to make, with a table of material quantities and packages" src="docs/images/guide.png"></picture></a> | <a href="docs/images/report.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/report-dark.png"><img alt="The simulation report shown as an A4 sheet: the mix, the quantity to make and the materials with the purchase cost" src="docs/images/report.png"></picture></a> |
+
+| Mix master | Property data |
+|---|---|
+| <a href="docs/images/mixes.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/mixes-dark.png"><img alt="The mix master: mixes grouped by type, with the quantity of each material per cubic meter" src="docs/images/mixes.png"></picture></a> | <a href="docs/images/properties.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/properties-dark.png"><img alt="Property data: specific gravity against compressive strength of each mix, with a fitted line" src="docs/images/properties.png"></picture></a> |
 
 ## Features
 
 - **Chat:** ask about materials and mixes in plain language (Google sign-in required). The AI (Gemini) only turns the question into a fixed operation; the API (Go) computes every number and table. Daily limits apply.
-- **Guide mode:** pick the performance you need to get candidate mixes and material amounts (concrete only). The Go API does the calculation, with no AI and no sign-in.
+- **Guide mode:** pick the performance you need to get candidate mixes and material amounts (concrete only). It ends with an A4 simulation report (cost, mix per m³, strength curve) that you can save as a PDF. The Go API does the calculation, with no AI and no sign-in.
 - **Mix and material masters:** lists and details.
 - **Property data:** compare concrete and thermal insulation in tables and charts.
 
 ## Architecture
+
+### Local
+
+```mermaid
+flowchart LR
+    B[Browser] --> F["Next.js server<br/>:3600"]
+    F -->|reads over REST| A["Go API<br/>:8600"]
+    A --> D[("PostgreSQL 17<br/>no published port")]
+    M["migrate / seed<br/>(one-off containers)"] -->|tables and sample data| D
+```
+
+Docker Compose runs the database, the API and the screen (see Quick start).
+
+### Production (Cloudflare Workers and Cloud Run)
 
 ```mermaid
 flowchart LR
@@ -34,7 +54,7 @@ flowchart LR
 
 The Next.js server reads the data from the API each time the page is opened. The API's only write is material registration, where an allowed user calls the API directly with a JWT (the UI has no form for it).
 
-The diagram shows where the public deployment runs; locally the app runs with Docker Compose (PostgreSQL 17). The public deployment supports Google sign-in, but no user is allowed to register materials there yet.
+The public deployment supports Google sign-in, but no user is allowed to register materials there yet.
 
 ## Quick start
 
@@ -48,6 +68,8 @@ docker compose up -d --build
 ```
 
 Open <http://localhost:3600/> (API health: <http://localhost:8600/health>). The database is for development only and has no published port. After the first time, `docker compose up -d` is enough.
+
+Tests run in the dev container (`.devcontainer/`): `scripts/verify.sh` (see [docs/development.md](docs/development.md)).
 
 ## Documentation
 

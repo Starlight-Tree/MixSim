@@ -6,20 +6,40 @@
 
 材料の配合と物性を見るアプリです（Next.js・Go の REST API・PostgreSQL）。題材は断熱コンクリート（パーライトコンクリート）です。
 
+**[Live demo](https://mixsim.starlight-tree.workers.dev)**（画面は Cloudflare Workers、Go の API は Cloud Run、データは Prisma Postgres で動いています）
+
 **値はすべて架空です（実測値・推奨の配合・規格値・製品値ではありません）。設計や施工には使わないでください。**
 
-| ガイドモード | 配合マスタ |
+| ガイドモード | シミュレーションレポート |
 |---|---|
-| <a href="docs/images/guide.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/guide-dark.png"><img alt="ガイドモードの結果。選んだ配合を練る量と、使う材料の量と荷姿の表" src="docs/images/guide.png"></picture></a> | <a href="docs/images/mixes.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/mixes-dark.png"><img alt="配合マスタの画面。種類ごとの配合と、1 m³ あたりの材料の量の一覧" src="docs/images/mixes.png"></picture></a> |
+| <a href="docs/images/guide.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/guide-dark.png"><img alt="ガイドモードの結果。選んだ配合を練る量と、使う材料の量と荷姿の表" src="docs/images/guide.png"></picture></a> | <a href="docs/images/report.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/report-dark.png"><img alt="A4 の紙の形で出るシミュレーションレポート。配合・練る量・使う材料と買う金額" src="docs/images/report.png"></picture></a> |
+
+| 配合マスタ | 物性データ |
+|---|---|
+| <a href="docs/images/mixes.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/mixes-dark.png"><img alt="配合マスタの画面。種類ごとの配合と、1 m³ あたりの材料の量の一覧" src="docs/images/mixes.png"></picture></a> | <a href="docs/images/properties.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/properties-dark.png"><img alt="物性データの相関グラフ。配合ごとの比重と圧縮強度の関係と、近似直線" src="docs/images/properties.png"></picture></a> |
 
 ## 特徴
 
 - **チャット:** 材料や配合について、文章で質問できます（Google ログインが必要）。AI（Gemini）は質問を決まった操作に直すだけで、数値と表は API（Go）が計算します。1 日の回数に上限があります。
-- **ガイドモード:** 性能を選ぶと、配合の候補と材料の量が出ます（コンクリートのみ）。計算は API（Go）で、AI もログインも使いません。
+- **ガイドモード:** 性能を選ぶと、配合の候補と材料の量が出ます（コンクリートのみ）。最後に、A4 1 枚のシミュレーションレポート（金額・1 m³ の配合・強度の曲線）を作り、PDF で保存できます。計算は API（Go）で、AI もログインも使いません。
 - **配合マスタ・材料マスタ:** 一覧と詳細を表示します。
 - **物性データ:** コンクリートと保温材を表とグラフで比べます。
 
 ## アーキテクチャ
+
+### ローカル
+
+```mermaid
+flowchart LR
+    B[ブラウザー] --> F["Next.js<br/>サーバー<br/>:3600"]
+    F -->|REST API で読み取り| A["Go の API<br/>:8600"]
+    A --> D[("PostgreSQL 17<br/>ポート非公開")]
+    M["migrate / seed<br/>（単発のコンテナ）"] -->|表の作成とサンプルデータ| D
+```
+
+Docker Compose が、データベース・API・画面を動かします（手順は「クイックスタート」）。
+
+### 本番（Cloudflare Workers と Cloud Run）
 
 ```mermaid
 flowchart LR
@@ -34,7 +54,7 @@ flowchart LR
 
 画面は、開くたびに Next.js のサーバーが API からデータを読んで作ります。API の書き込みは材料の登録だけで、許可した人が JWT を付けて API を直接呼びます（画面に入力欄はありません）。
 
-図の実行場所は公開中の版のもので、手元では Docker Compose（PostgreSQL 17）で動かします。公開中の版は Google でログインできますが、登録を許可する人を設定していないので、材料は登録できません。
+公開中の版は Google でログインできますが、登録を許可する人を設定していないので、材料は登録できません。
 
 ## クイックスタート
 
@@ -48,6 +68,8 @@ docker compose up -d --build
 ```
 
 <http://localhost:3600/> を開きます（API は <http://localhost:8600/health>）。データベースは開発専用で、ポートは公開しません。2 回目からは `docker compose up -d` だけです。
+
+テストは開発コンテナ（`.devcontainer/`）で `scripts/verify.sh` を流します（[docs/development.md](docs/development.md) 参照）。
 
 ## ドキュメント
 

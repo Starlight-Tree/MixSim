@@ -8,10 +8,10 @@
 import { createElement } from "./dom.ts";
 
 const MIN_MESSAGES = 3;
-// 線を置くために、列の左に要る余白（px）。これより狭いと出さない
-const MIN_ROOM = 56;
-// 線の置き場: 列の左端から、この距離だけ左
-const GAP = 40;
+// 線を置くために、画面の左端から会話の列まで要る余白（px）。これより狭いと出さない
+const MIN_ROOM = 72;
+// 線の置き場: 会話の画面（main）の左端から、この距離だけ右（列には寄せない。Perplexity と同じ）
+const EDGE = 16;
 
 const userMessagesOf = (log: Element) =>
   [...log.children].filter((child): child is HTMLElement => child instanceof HTMLElement && child.classList.contains("chat-msg--user"));
@@ -37,11 +37,12 @@ function initChatRail(log: HTMLElement) {
   // 出すか、どこに置くか
   const place = () => {
     const rect = log.getBoundingClientRect();
-    // 画面の大きさが取れる（rect.width > 0）のに、列の左が狭いときだけ、出さない
-    const cramped = rect.width > 0 && rect.left < MIN_ROOM;
+    const areaLeft = (log.closest("main") ?? document.body).getBoundingClientRect().left;
+    // 画面の大きさが取れる（rect.width > 0）のに、左端から列までが狭いときだけ、出さない
+    const cramped = rect.width > 0 && rect.left - areaLeft < MIN_ROOM;
     const shown = messages.length >= MIN_MESSAGES && log.closest("[hidden]") === null && !cramped;
     rail.hidden = !shown;
-    if (shown) rail.style.left = `${Math.max(8, Math.round(rect.left - GAP))}px`;
+    if (shown) rail.style.left = `${Math.round(areaLeft + EDGE)}px`;
   };
 
   // いま見えている位置: 画面の上から 35% の線を越えた、最後の発言

@@ -2659,9 +2659,9 @@ button.chat-option:hover { background: var(--tag-bg); }
 .report-list__open:focus-visible { outline: none; }
 .report-list__open:focus-visible::after { outline: 2px solid var(--primary); outline-offset: -2px; }
 .report-list__summary { margin: 0; color: var(--text-body); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
-/* 紙の縮小表示: 紙（幅 1200px の 3 列の配置）を、幅 220px に縮めて写す */
+/* 紙の縮小表示: 紙（幅 1280px）を、幅 220px に縮めて写す */
 .report-list__thumb { position: relative; width: 220px; height: 156px; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: #ffffff; pointer-events: none; }
-.report-list__thumb .report-sheet { position: absolute; top: 0; left: 0; width: 1200px; border-radius: 0; box-shadow: none; transform: scale(0.1833); transform-origin: 0 0; }
+.report-list__thumb .report-sheet { position: absolute; top: 0; left: 0; border-radius: 0; box-shadow: none; transform: scale(0.1719); transform-origin: 0 0; }
 .report-list__back:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 @media (max-width: 560px) {
   .report-list__item { grid-template-columns: minmax(0, 1fr); }
@@ -2684,18 +2684,18 @@ button.chat-option:hover { background: var(--tag-bg); }
   --score-bar: #016a71; --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --axis-zero: #8a919b; --danger: #b42318;
   /* 表と情報欄の罫線・見出しの背景（日本の帳票の形: 罫線で囲み、項目名のマスは薄い背景） */
   --rule: #b4bac4; --rule-strong: #4a515b; --head-bg: #eef0f3;
-  display: grid; width: min(100%, 420mm); aspect-ratio: 420 / 297; padding: 6mm; border-radius: 2px;
+  display: grid; width: 1280px; aspect-ratio: 420 / 297; padding: 6mm; border-radius: 2px;
   background: #ffffff; color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3), 0 12px 32px rgba(0, 0, 0, 0.28);
   font-size: 13px; font-variant-numeric: tabular-nums;
 }
 /* 道具の行と紙を縦に並べる入れ物。台のカードは置かない（紙の端と二重の枠に見えるため） */
-/* 紙は A3 横なので、会話の列（約 740px）より広く出す（列の中央から左右へはみ出す。画面が狭いときは、列の幅のまま） */
+/* 紙は A3 横（幅 1280px で組む。JS が、入れ物の幅に合わせて拡縮する）。会話の列（約 740px）より広く出す（列の中央から左右へはみ出す。画面が狭いときは、列の幅のまま） */
 .report-stage {
   --report-w: min(1280px, max(100%, calc(100vw - 280px)));
   display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; row-gap: 12px; width: var(--report-w); margin-inline: calc(50% - var(--report-w) / 2); padding: 4px 0 8px;
 }
 /* 紙の上の道具の行（紙の外。右端を紙の右端にそろえる） */
-.report-toolbar { display: flex; justify-content: flex-end; width: min(100%, 420mm); }
+.report-toolbar { display: flex; justify-content: flex-end; width: 100%; }
 .report-toolbar__save {
   display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; border: 1px solid var(--border); border-radius: 8px;
   background: var(--surface); color: var(--text); cursor: pointer;
@@ -2714,42 +2714,28 @@ button.chat-option:hover { background: var(--tag-bg); }
   border-top: 1px solid var(--rule); color: var(--muted); font-size: 11px;
 }
 .report-sheet__brand { flex: none; font-weight: 600; letter-spacing: 0.04em; }
-/* 情報欄: 項目名のマス（薄い背景）と値のマスを罫線で囲む。最後が奇数番めなら、横いっぱい */
+/* 情報欄: 項目名のマス（薄い背景）と値のマスを 3 組ずつ、罫線で囲む。最後の行が足りないときは、最後の値を横いっぱい */
 .report-info {
-  display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); gap: 1px; margin: 0;
+  display: grid; grid-template-columns: repeat(3, max-content minmax(0, 1fr)); gap: 1px; margin: 0;
   border: 1px solid var(--rule); background: var(--rule); font-size: 12.5px;
 }
-.report-info dt, .report-info dd { margin: 0; padding: 5px 9px; background: #ffffff; }
+.report-info dt, .report-info dd { margin: 0; padding: 4px 9px; background: #ffffff; }
 .report-info dt { background: var(--head-bg); color: var(--text-body); font-weight: 600; white-space: nowrap; }
 .report-info dd { color: var(--text); }
 .report-info__wide { grid-column: span 3; }
 /* 表: 罫線で囲み、見出しのマスは薄い背景。数値は桁をそろえ、途中で改行しない */
 .report-sheet .ranking { width: 100%; border-collapse: collapse; border: 1px solid var(--rule); }
-.report-sheet .ranking :is(th, td) { height: auto; padding: 5px 9px; border: 1px solid var(--rule); }
+.report-sheet .ranking :is(th, td) { height: auto; padding: 3px 9px; border: 1px solid var(--rule); }
 .report-sheet .ranking thead th { background: var(--head-bg); color: var(--text); font-weight: 600; }
 .report-sheet .ranking td.num { white-space: nowrap; }
 .report-sheet .ranking tbody th { white-space: normal; }
-/* 配置: 紙の中身の幅が 640px 未満は、表を横いっぱいにして、質量の内訳と強度の図を並べる。640px 以上は 2 列。960px 以上は 3 列（PDF と同じ。
-   左: 使う材料と量・物性／中: この配合・質量の内訳／右: 断熱性と強度の図）。3 列の入れ物（__col）は、狭いときは消える */
-.report-sheet__grid {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start;
-  grid-template-areas: "weigh weigh" "recipe recipe" "donut strength" "props props" "cond cond";
-}
-.report-sheet__grid > *, .report-sheet__col > * { min-width: 0; }
-.report-sheet__col { display: contents; }
-@container (min-width: 640px) {
-  .report-sheet__grid { column-gap: 16px; grid-template-areas: "weigh weigh" "recipe donut" "props strength" "cond strength"; }
-}
-@container (min-width: 960px) {
-  .report-sheet__grid { grid-template-columns: minmax(0, 44fr) minmax(0, 28fr) minmax(0, 28fr); grid-template-areas: none; column-gap: 24px; }
-  .report-sheet__col { display: grid; gap: 18px; align-content: start; }
-  .report-sheet__col > * { grid-area: auto !important; }
-  .report-info { grid-template-columns: repeat(3, max-content minmax(0, 1fr)); }
-  .report-sheet .ranking :is(th, td) { padding-inline: 6px; }
-}
+/* 配置: 3 列（PDF と同じ。左: 使う材料と量・物性／中: この配合・質量の内訳／右: 断熱性と強度の図）。紙の幅は決まっているので、狭い画面でも同じ配置 */
+.report-sheet__grid { display: grid; grid-template-columns: minmax(0, 44fr) minmax(0, 28fr) minmax(0, 28fr); column-gap: 24px; align-items: start; }
+.report-sheet__col { display: grid; gap: 14px; align-content: start; min-width: 0; }
+.report-sheet__col > * { min-width: 0; }
 .report-sheet .report-section { margin: 0; }
-.donut-wrap { display: grid; justify-items: center; gap: 10px; }
-.donut { width: 100%; max-width: 150px; height: auto; }
+.donut-wrap { display: grid; justify-items: center; gap: 6px; }
+.donut { width: 100%; max-width: 124px; height: auto; }
 .donut__total { fill: var(--text); font-size: 9px; font-weight: 600; }
 .donut-legend { display: grid; gap: 4px; width: 100%; margin: 0; padding: 0; list-style: none; font-size: 12.5px; }
 .donut-legend li { display: flex; align-items: center; gap: 6px; }

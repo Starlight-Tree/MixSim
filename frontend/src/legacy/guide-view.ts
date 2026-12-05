@@ -429,12 +429,7 @@ function createReportSheet(data: TurnResponse) {
     const found = block(id);
     return found ? guideBlockOf(found) : null;
   };
-  // 紙の配置（grid-template-areas は CSS。紙の幅で、1 列・2 列・広いときは 3 列（左: 結果／中: 配合／右: 図）。PDF の配置と同じ）
-  const area = (name: string, item: Node | null) => {
-    if (item instanceof HTMLElement) item.style.gridArea = name;
-    return item;
-  };
-  // 3 列のときの 1 列。狭い幅では、列の入れ物は消えて（display: contents）、部品が直接 areas に並ぶ
+  // 紙の配置は 3 列（左: 結果／中: 配合／右: 図。PDF の配置と同じ）。1 列ぶんの入れ物
   const column = (...items: (Node | null)[]) => {
     const holder = createElement("div", "report-sheet__col");
     holder.append(...items.flatMap((item) => item ?? []));
@@ -446,9 +441,9 @@ function createReportSheet(data: TurnResponse) {
   head.append(createElement("h2", "report-sheet__title", reply.headline));
   const body = createElement("div", "report-sheet__grid");
   body.append(
-    column(area("weigh", node("weigh")), area("props", node("properties"))),
-    column(area("recipe", node("recipe")), area("donut", compositionOf(block("composition")))),
-    column(area("cond", node("conductivity")), area("strength", node("strength"))),
+    column(node("weigh"), node("properties")),
+    column(node("recipe"), compositionOf(block("composition"))),
+    column(node("conductivity"), node("strength")),
   );
   // 紙の下端: 値が架空である注記と、アプリ名
   const foot = createElement("footer", "report-sheet__foot");
@@ -461,9 +456,18 @@ function createReportSheet(data: TurnResponse) {
 }
 
 // 紙と、その上の道具の行（保存）を縦に並べる
+// 紙は、決まった幅（CSS の .report-sheet の width）で組み、入れ物の幅に合わせて拡縮する（狭い画面でも、A3 横の配置のまま）
+const SHEET_WIDTH = 1280;
+
 function createReportStage(data: TurnResponse) {
   const stage = createElement("div", "report-stage");
-  stage.append(createReportToolbar(data.state), createReportSheet(data));
+  const sheet = createReportSheet(data);
+  stage.append(createReportToolbar(data.state), sheet);
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => {
+      if (stage.clientWidth > 0) sheet.style.setProperty("zoom", String(stage.clientWidth / SHEET_WIDTH));
+    }).observe(stage);
+  }
   return stage;
 }
 

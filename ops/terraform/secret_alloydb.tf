@@ -54,7 +54,9 @@ resource "google_secret_manager_secret" "alloydb_app_password" {
   depends_on = [google_project_service.enabled]
 }
 
-# 画面のログイン（Better Auth・Google）。better-auth-secret の値は利用者が入れる。
+# 画面のログインが Identity Platform になる前の Secret（Better Auth・Google）。画面（mixsim-web）は、もう読まない（読む権限も外した）。
+# better-auth-secret は、使われていない。google-client-id・google-client-secret は、Identity Platform の Google の設定に入れる値の元（ops/identity-platform/）。
+# 使われなくなった入れ物の削除は、承認を得てから別に行う（prevent_destroy を外すところから）。
 # google-client-id・google-client-secret は、作成済みの入れ物を取り込む（imports.tf）。
 resource "google_secret_manager_secret" "better_auth_secret" {
   secret_id = "better-auth-secret"
@@ -115,36 +117,6 @@ resource "google_secret_manager_secret_iam_member" "database_url_alloydb_api" {
   secret_id = google_secret_manager_secret.database_url_alloydb.secret_id
   role      = "roles/secretmanager.secretAccessor"
   member    = google_service_account.api.member
-
-  lifecycle {
-    prevent_destroy = true
-  }
-}
-
-resource "google_secret_manager_secret_iam_member" "better_auth_secret_web" {
-  secret_id = google_secret_manager_secret.better_auth_secret.secret_id
-  role      = "roles/secretmanager.secretAccessor"
-  member    = google_service_account.web.member
-
-  lifecycle {
-    prevent_destroy = true
-  }
-}
-
-resource "google_secret_manager_secret_iam_member" "google_client_id_web" {
-  secret_id = google_secret_manager_secret.google_client_id.secret_id
-  role      = "roles/secretmanager.secretAccessor"
-  member    = google_service_account.web.member
-
-  lifecycle {
-    prevent_destroy = true
-  }
-}
-
-resource "google_secret_manager_secret_iam_member" "google_client_secret_web" {
-  secret_id = google_secret_manager_secret.google_client_secret.secret_id
-  role      = "roles/secretmanager.secretAccessor"
-  member    = google_service_account.web.member
 
   lifecycle {
     prevent_destroy = true

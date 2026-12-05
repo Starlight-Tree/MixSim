@@ -1,10 +1,10 @@
-# 画面（Next.js ＋ Better Auth）。GCP 集約後の公開の入口。DB へは、AlloyDB Auth Proxy のサイドカー経由（127.0.0.1:5432）で繋ぐ。
+# 画面（Next.js ＋ Identity Platform のログイン）。GCP 集約後の公開の入口。DB へは、AlloyDB Auth Proxy のサイドカー経由（127.0.0.1:5432）で繋ぐ。
 # 今の画面（Cloudflare Worker mixsim）は、切り替えまで変えない。
 #
 # 作るのは、イメージのタグ（変数 web_image_tag）を渡したときだけ。先に要るもの（順は ops/alloydb/README.md）:
 # - イメージ: mixsim/web:<タグ> を build して push しておく。
-# - Secret の版: database-url-alloydb（ops/alloydb/bootstrap.sh）と、better-auth-secret・google-client-id・google-client-secret（利用者）。
-#   版が無いと、Cloud Run の作成が失敗する。
+# - Secret の版: database-url-alloydb（ops/alloydb/bootstrap.sh）。版が無いと、Cloud Run の作成が失敗する。
+# - ログインの設定: identity_platform.tf（Identity Platform の設定・API キー・セッション Cookie を作る権限）。
 #
 # 設定（環境変数・Secret の参照・台数・CPU とメモリ・時間切れ・サイドカー）は、ここで変える。
 # 配備は、イメージだけ gcloud run deploy mixsim-web --container=web --image=… で替える。
@@ -63,8 +63,13 @@ resource "google_cloud_run_v2_service" "web" {
         value = "0.0.0.0"
       }
       env {
-        name  = "BETTER_AUTH_URL"
-        value = local.web_run_origin
+        name  = "IDENTITY_PLATFORM_PROJECT_ID"
+        value = local.project_id
+      }
+      # Web 用の API キー（秘密ではない。使える API とリファラーは、identity_platform.tf で絞ってある）
+      env {
+        name  = "IDENTITY_PLATFORM_API_KEY"
+        value = google_apikeys_key.web.key_string
       }
       env {
         name  = "API_BASE_URL"
@@ -75,33 +80,6 @@ resource "google_cloud_run_v2_service" "web" {
         value_source {
           secret_key_ref {
             secret  = google_secret_manager_secret.database_url_alloydb.secret_id
-            version = "latest"
-          }
-        }
-      }
-      env {
-        name = "BETTER_AUTH_SECRET"
-        value_source {
-          secret_key_ref {
-            secret  = google_secret_manager_secret.better_auth_secret.secret_id
-            version = "latest"
-          }
-        }
-      }
-      env {
-        name = "GOOGLE_CLIENT_ID"
-        value_source {
-          secret_key_ref {
-            secret  = google_secret_manager_secret.google_client_id.secret_id
-            version = "latest"
-          }
-        }
-      }
-      env {
-        name = "GOOGLE_CLIENT_SECRET"
-        value_source {
-          secret_key_ref {
-            secret  = google_secret_manager_secret.google_client_secret.secret_id
             version = "latest"
           }
         }
@@ -158,9 +136,7 @@ resource "google_cloud_run_v2_service" "web" {
     google_project_service.gcp,
     google_project_iam_member.web,
     google_secret_manager_secret_iam_member.database_url_alloydb_web,
-    google_secret_manager_secret_iam_member.better_auth_secret_web,
-    google_secret_manager_secret_iam_member.google_client_id_web,
-    google_secret_manager_secret_iam_member.google_client_secret_web,
+    google_project_iam_member.web_session_cookie,
   ]
 }
 

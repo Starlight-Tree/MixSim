@@ -53,17 +53,18 @@ resource "google_cloud_run_v2_service" "api_v2" {
         startup_cpu_boost = true
       }
 
+      # ログインの確認（Identity Platform のセッション Cookie の JWT）。値の意味は backend/internal/auth/config.go
       env {
         name  = "AUTH_ISSUER"
-        value = local.web_run_origin
+        value = "https://session.firebase.google.com/${local.project_id}"
       }
       env {
-        name  = "AUTH_JWKS_URL"
-        value = "${local.web_run_origin}/api/auth/jwks"
+        name  = "AUTH_KEYS_URL"
+        value = local.session_cookie_keys_url
       }
       env {
         name  = "AUTH_AUDIENCE"
-        value = "mixsim"
+        value = local.project_id
       }
       env {
         name  = "DB_MAX_CONNS"

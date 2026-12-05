@@ -36,6 +36,7 @@ resource "google_cloud_run_v2_service" "api" {
         startup_cpu_boost = true
       }
 
+      # 旧 API（Better Auth の JWKS を使う旧イメージ）の値。新しいコードは AUTH_KEYS_URL・AUTH_AUDIENCE を読む（cloud_run_api_v2.tf）。削除待ち
       env {
         name  = "AUTH_ISSUER"
         value = local.web_origin

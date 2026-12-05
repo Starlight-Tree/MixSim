@@ -9,6 +9,9 @@ locals {
   # web と API v2 が互いの URL を env に持つので、サービスの属性ではなく、ここで組み立てる（循環を避ける）。
   web_run_origin    = "https://mixsim-web-${local.project_number}.${local.region}.run.app"
   api_v2_run_origin = "https://mixsim-api-v2-${local.project_number}.${local.region}.run.app"
+
+  # Identity Platform のセッション Cookie の署名の公開鍵（kid → X.509 証明書）を配る、Google の URL。API v2 が検証に使う（backend/internal/auth）。
+  session_cookie_keys_url = "https://www.googleapis.com/identitytoolkit/v3/relyingparty/publicKeys"
 }
 
 # 下の 3 つは、リポジトリに書かない（terraform.tfvars か環境変数 TF_VAR_… で渡す。例は terraform.tfvars.example）。

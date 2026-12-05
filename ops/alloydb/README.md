@@ -83,13 +83,8 @@ ops/alloydb/bootstrap.sh     # mixsim_app・mixsim_migrator のパスワード�
 
 ### 4. ログインの値
 
-- `better-auth-secret`: 版が無いので、入れる（値は表示されない）。
-  ```sh
-  openssl rand -base64 32 | gcloud secrets versions add better-auth-secret --data-file=-
-  ```
-- `google-client-id`・`google-client-secret`: 版は作成済み。
-- Google の OAuth クライアントに、承認済みのリダイレクト URI を足す（Console の操作）:
-  `https://mixsim-web-927523822591.asia-northeast1.run.app/api/auth/callback/google`
+ログインは Identity Platform です（2026-12-06 に Better Auth から替えた。[adr-0002](../../docs/adr-0002-identity-platform.md)）。設定は [ops/identity-platform/README.md](../identity-platform/README.md) の手順で行う。
+`better-auth-secret` は、もう使わない（版を入れない）。`google-client-id`・`google-client-secret` は、その手順のスクリプトが読む。
 
 ### 5. イメージを push する
 
@@ -116,7 +111,7 @@ api_v2_image_tag = "<api のタグ>"
 ```
 
 `terraform plan` が `4 to add`（Cloud Run 2・公開の呼び出し権限 2）になることを確かめてから、承認を得て apply する。
-Secret の版（`database-url-alloydb`・`better-auth-secret`・`google-client-id`・`google-client-secret`・`gemini-api-key`）が無いと、作成が失敗する。
+Secret の版（`database-url-alloydb`・`gemini-api-key`）が無いと、作成が失敗する。
 
 ### 7. 確かめる
 

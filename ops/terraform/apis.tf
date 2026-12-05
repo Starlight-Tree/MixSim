@@ -36,6 +36,10 @@ locals {
     "iamcredentials.googleapis.com",
     # Workload Identity Federation のトークン交換
     "sts.googleapis.com",
+    # 画面のログイン（Identity Platform）。Google のログインの設定・ID トークンの発行・セッション Cookie の作成
+    "identitytoolkit.googleapis.com",
+    # ログインの Web 用の API キーの作成と制限
+    "apikeys.googleapis.com",
   ])
 }
 

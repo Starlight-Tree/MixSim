@@ -532,7 +532,7 @@ func TestGuideReport(t *testing.T) {
 		t.Errorf("レポートの区切り: %q", turn.reply.Divider)
 	}
 	// シートの前に、会話の返事として一言が付く
-	if len(turn.reply.Notices) != 1 || !strings.Contains(turn.reply.Notices[0], "印刷アイコン") {
+	if len(turn.reply.Notices) != 1 || !strings.Contains(turn.reply.Notices[0], "PDF で保存") {
 		t.Errorf("レポートの前の一言: %v", turn.reply.Notices)
 	}
 	var ids []string

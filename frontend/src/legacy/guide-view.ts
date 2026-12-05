@@ -357,7 +357,6 @@ function printReport(sheet: HTMLElement) {
   const root = createElement("div", "print-root");
   root.id = "print-root";
   const copy = sheet.cloneNode(true) as HTMLElement;
-  copy.querySelector(".report-sheet__print")?.remove();
   root.append(copy);
   document.body.append(root);
   document.body.dataset.printing = "report";
@@ -382,16 +381,17 @@ function infoOf(block: TurnBlock | undefined) {
   return [info];
 }
 
-// 印刷のボタンは、プリンターのアイコンだけ（名前は、ツールチップと読み上げ用）
-const PRINTER_PATH = "M5.5 7V3.5h9V7M5.5 14.5h-2a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h13a1 1 0 0 1 1 1v5.5a1 1 0 0 1-1 1h-2M5.5 11.5h9v5h-9z";
-function createPrintButton(onClick: () => void) {
-  const button = createElement("button", "app-icon-btn report-sheet__print");
+// 紙の上の道具の行（紙の外）。「PDF で保存」は、印刷の画面を開く（保存先を PDF にする）
+const DOWNLOAD_PATH = "M10 3.5v9M6.5 9.5 10 13l3.5-3.5M4 16.5h12";
+function createReportToolbar(onSave: () => void) {
+  const bar = createElement("div", "report-toolbar");
+  const button = createElement("button", "report-toolbar__save");
   button.type = "button";
-  button.title = "印刷／PDF で保存";
-  button.setAttribute("aria-label", "印刷／PDF で保存");
-  button.append(createIcon(18, PRINTER_PATH));
-  button.addEventListener("click", onClick);
-  return button;
+  button.title = "印刷の画面が開きます。保存先を「PDF に保存」にしてください";
+  button.append(createIcon(16, DOWNLOAD_PATH), "PDF で保存");
+  button.addEventListener("click", onSave);
+  bar.append(button);
+  return bar;
 }
 
 function showReport(data: TurnResponse) {
@@ -410,7 +410,7 @@ function showReport(data: TurnResponse) {
   const sheet = createElement("article", "report-sheet");
   sheet.setAttribute("aria-label", reply.headline);
   const head = createElement("header", "report-sheet__head");
-  head.append(createElement("h2", "report-sheet__title", reply.headline), createPrintButton(() => printReport(sheet)));
+  head.append(createElement("h2", "report-sheet__title", reply.headline));
   const body = createElement("div", "report-sheet__grid");
   body.append(
     ...[
@@ -430,7 +430,7 @@ function showReport(data: TurnResponse) {
   sheet.append(frame);
   // 画面では、台の上に紙を置いた形にする（印刷は、紙の複製だけを出す）
   const stage = createElement("div", "report-stage");
-  stage.append(sheet);
+  stage.append(createReportToolbar(() => printReport(sheet)), sheet);
   const message = addChatMessage("bot", stage);
   showChoices(data, message);
   // 前に出した一言（notices）から見せる

@@ -24,7 +24,7 @@ describe("レポート", () => {
     // シートの前に、会話の返事として一言が出る（シートとは別の吹き出し）
     const lead = lastBot().previousElementSibling!;
     expect(lead.classList.contains("chat-msg--bot")).toBe(true);
-    expect(textOf(lead)).toContain("シミュレーションレポートを作りました。右上の印刷アイコンから、A4 1 枚で印刷または PDF 保存ができます。");
+    expect(textOf(lead)).toContain("シミュレーションレポートを作りました。紙の上の「PDF で保存」から、A4 1 枚の PDF にできます。");
     expect(lead.querySelector(".report-sheet")).toBeNull();
     // レポートのあとに、ガイドモードの終わりの区切り
     expect(dividers().pop()).toBe("ガイドモードを終了しました。自由に聞いてください。");
@@ -55,22 +55,23 @@ describe("レポート", () => {
     expect(sheet.querySelectorAll("script").length).toBe(0);
   });
 
-  it("印刷は、複製を印刷用の領域に置いて window.print を呼び、終わったら片付ける", async () => {
+  it("「PDF で保存」は、複製を印刷用の領域に置いて window.print を呼び（保存先を PDF にする）、終わったら片付ける", async () => {
     const steps = scenario("report");
     await play("report");
     expect(steps.length).toBeGreaterThan(0);
     const print = vi.fn();
     vi.stubGlobal("print", print);
-    const button = [...document.querySelectorAll<HTMLButtonElement>(".report-sheet__print")].pop()!;
-    expect(button.getAttribute("aria-label")).toBe("印刷／PDF で保存");
-    expect(button.title).toBe("印刷／PDF で保存");
+    // 「PDF で保存」は、紙の外（紙の上の道具の行）。紙の複製には入らない
+    const button = [...document.querySelectorAll<HTMLButtonElement>(".report-toolbar__save")].pop()!;
+    expect(button.closest(".report-sheet")).toBeNull();
+    expect(button.closest(".report-stage")).not.toBeNull();
+    expect(textOf(button)).toBe("PDF で保存");
     expect(button.querySelector("svg")).not.toBeNull();
-    expect(textOf(button)).toBe("");
     button.click();
     expect(print).toHaveBeenCalledTimes(1);
     const root = document.querySelector("#print-root")!;
     expect(root.querySelector(".report-sheet")).not.toBeNull();
-    expect(root.querySelector(".report-sheet__print")).toBeNull();
+    expect(root.querySelector(".report-toolbar")).toBeNull();
     expect(document.body.dataset.printing).toBe("report");
     window.dispatchEvent(new Event("afterprint"));
     expect(document.querySelector("#print-root")).toBeNull();

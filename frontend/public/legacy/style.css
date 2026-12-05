@@ -2621,7 +2621,15 @@ button.chat-option:hover { background: var(--tag-bg); }
   font-size: 13px; font-variant-numeric: tabular-nums;
 }
 /* 紙を置く台（画面だけ。印刷は紙の複製だけを出す） */
-.report-stage { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; padding: 20px 16px; border-radius: 10px; background: var(--surface-muted); }
+.report-stage { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; row-gap: 12px; padding: 14px 16px 20px; border-radius: 10px; background: var(--surface-muted); }
+/* 紙の上の道具の行（紙の外。右端を紙の右端にそろえる） */
+.report-toolbar { display: flex; justify-content: flex-end; width: min(100%, 210mm); }
+.report-toolbar__save {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface); color: var(--text); font-size: 13px; cursor: pointer;
+}
+.report-toolbar__save:hover { border-color: var(--primary); background: var(--tag-bg); }
+.report-toolbar__save:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 /* 紙の周囲の枠（余白の内側に細い線。下端の行を、紙の下に寄せる） */
 .report-sheet__frame {
   display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 7mm 8mm; border: 1px solid var(--rule-strong);
@@ -2629,7 +2637,6 @@ button.chat-option:hover { background: var(--tag-bg); }
 }
 .report-sheet__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 8px; border-bottom: 2px solid var(--text-strong); }
 .report-sheet__title { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.3; }
-.report-sheet__print { flex: none; }
 .report-sheet__foot {
   display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: auto; padding-top: 8px;
   border-top: 1px solid var(--rule); color: var(--muted); font-size: 11px;

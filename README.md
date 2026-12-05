@@ -6,7 +6,7 @@ English | [日本語](README.ja.md)
 
 A web app (UI in Japanese) for browsing material mixes and their properties, built with Next.js, a Go REST API, and PostgreSQL. The sample subject is insulating concrete (perlite concrete).
 
-**[Live demo](https://mixsim.starlight-tree.workers.dev)** (the screen runs on Cloudflare Workers, the Go API on Cloud Run, and the data is in Prisma Postgres). You can try everything without signing in; only the free-text chat needs Google sign-in.
+**[Live demo](https://mixsim-web-927523822591.asia-northeast1.run.app)** (the screen and the Go API run on Cloud Run, and the data is in AlloyDB Express on Google Cloud; the first request after a quiet period can take a few seconds). You can try everything without signing in; only the free-text chat needs Google sign-in.
 
 **All values are fictional (not test results, recommended mix designs, standard values, or product data). Do not use them for design or construction.**
 
@@ -54,18 +54,26 @@ flowchart LR
 
 Docker Compose runs the database, the API and the screen (see Quick start).
 
-### Production (Cloudflare Workers and Cloud Run)
+### Production (Google Cloud: Cloud Run and AlloyDB Express)
 
 ```mermaid
 flowchart LR
-    B[Browser] --> W["Next.js server<br/>Cloudflare Workers"]
-    W -->|reads over REST| A["Go API<br/>Cloud Run"]
-    A -->|reads and material registration| D[("PostgreSQL<br/>Prisma Postgres")]
-    T["api migrate / api seed<br/>GitHub Actions (manual)"] -->|tables and sample data| D
+    B[Browser] --> W
+    subgraph CW["Cloud Run: web"]
+        W["Next.js server<br/>with Better Auth"] --> PW["AlloyDB Auth Proxy<br/>(sidecar)"]
+    end
+    subgraph CA["Cloud Run: api"]
+        A["Go API"] --> PA["AlloyDB Auth Proxy<br/>(sidecar)"]
+    end
+    W -->|reads over REST| A
     W -->|sign-in| G[Google]
-    W -->|"auth tables<br/>via Hyperdrive"| D
     A -.->|"fetches<br/>JWT keys"| W
+    PW -->|auth tables| D[("AlloyDB Express<br/>PostgreSQL 18")]
+    PA -->|reads and material registration| D
+    T["api bootstrap / migrate / seed<br/>GitHub Actions (manual)<br/>via Workload Identity Federation"] -->|"roles, tables and<br/>sample data"| D
 ```
+
+Each Cloud Run service reaches the database as plain PostgreSQL on `127.0.0.1` through its own AlloyDB Auth Proxy sidecar, which authorizes with IAM and connects over mTLS to the public DNS name (no VPC, no private endpoint). GitHub Actions signs in to Google Cloud with OIDC (no key files), and the infrastructure is described in Terraform (`ops/terraform/`). AlloyDB Express is in preview and has no backups, so the database holds only the fictional sample data.
 
 The Next.js server reads the data from the API each time the page is opened. The API's only write is material registration, where an allowed user calls the API directly with a JWT (the UI has no form for it).
 

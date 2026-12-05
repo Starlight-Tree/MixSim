@@ -6,7 +6,7 @@
 
 材料の配合と物性を見るアプリです（Next.js・Go の REST API・PostgreSQL）。題材は断熱コンクリート（パーライトコンクリート）です。
 
-**[Live demo](https://mixsim.starlight-tree.workers.dev)**（画面は Cloudflare Workers、Go の API は Cloud Run、データは Prisma Postgres で動いています）。ログインなしで試せます。自由入力のチャットだけ、Google でのログインが必要です。
+**[Live demo](https://mixsim-web-927523822591.asia-northeast1.run.app)**（画面と Go の API は Cloud Run、データは Google Cloud の AlloyDB Express で動いています。しばらく使われていないあとの最初のアクセスは、数秒かかることがあります）。ログインなしで試せます。自由入力のチャットだけ、Google でのログインが必要です。
 
 **値はすべて架空です（実測値・推奨の配合・規格値・製品値ではありません）。設計や施工には使わないでください。**
 
@@ -54,18 +54,26 @@ flowchart LR
 
 Docker Compose が、データベース・API・画面を動かします（手順は「クイックスタート」）。
 
-### 本番（Cloudflare Workers と Cloud Run）
+### 本番（Google Cloud: Cloud Run と AlloyDB Express）
 
 ```mermaid
 flowchart LR
-    B[ブラウザー] --> W["Next.js<br/>サーバー<br/>Cloudflare Workers"]
-    W -->|REST API で読み取り| A["Go の API<br/>Cloud Run"]
-    A -->|読み取りと材料の登録| D[("PostgreSQL<br/>Prisma Postgres")]
-    T["api migrate / api seed<br/>GitHub Actions（手動）"] -->|表の作成とサンプルデータ| D
+    B[ブラウザー] --> W
+    subgraph CW["Cloud Run: 画面"]
+        W["Next.js サーバー<br/>（Better Auth つき）"] --> PW["AlloyDB Auth Proxy<br/>（サイドカー）"]
+    end
+    subgraph CA["Cloud Run: API"]
+        A["Go の API"] --> PA["AlloyDB Auth Proxy<br/>（サイドカー）"]
+    end
+    W -->|REST API で読み取り| A
     W -->|ログイン| G[Google]
-    W -->|"ログインの表<br/>Hyperdrive 経由"| D
     A -.->|"JWT の検証の<br/>鍵を取得"| W
+    PW -->|ログインの表| D[("AlloyDB Express<br/>PostgreSQL 18")]
+    PA -->|読み取りと材料の登録| D
+    T["api bootstrap / migrate / seed<br/>GitHub Actions（手動）<br/>Workload Identity Federation 経由"] -->|"ロール・表・<br/>サンプルデータ"| D
 ```
+
+Cloud Run の 2 つのサービスは、それぞれ AlloyDB Auth Proxy をサイドカーに持ち、`127.0.0.1` の普通の PostgreSQL として DB に繋ぎます。プロキシは IAM で認可し、公開 DNS 名へ mTLS で繋ぎます（VPC もプライベートのエンドポイントも使いません）。GitHub Actions は OIDC で Google Cloud に入り（鍵のファイルは置きません）、インフラは Terraform（`ops/terraform/`）で定義しています。AlloyDB Express はプレビュー版でバックアップがないので、DB に入れるのは架空のサンプルデータだけです。
 
 画面は、開くたびに Next.js のサーバーが API からデータを読んで作ります。API の書き込みは材料の登録だけで、許可した人が JWT を付けて API を直接呼びます（画面に入力欄はありません）。
 

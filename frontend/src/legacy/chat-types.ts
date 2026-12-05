@@ -58,6 +58,8 @@ type TurnResponse = {
   trail?: TurnTrail[] | null;
   state: Record<string, unknown>;
   quota?: { used: number; limit: number } | null;
+  // 送ってから回答が来るまでの時間（ミリ秒）。画面で測って足す（API の回答には含まれない）
+  ms?: number;
 };
 
 export type {

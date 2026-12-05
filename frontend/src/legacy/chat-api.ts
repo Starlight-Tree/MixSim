@@ -106,7 +106,7 @@ const QUOTA_NOTICE_LEFT = 5;
 function showSearchReply(data: TurnResponse) {
   const { reply } = data;
   const steps = listOf(data.steps);
-  if (steps.length) showSteps(steps);
+  if (steps.length) showSteps(steps, data.ms);
 
   const report = createElement("div", "report search-answer");
   report.append(createSummary(reply.headline, reply.detail ?? ""));
@@ -215,7 +215,9 @@ async function askTurn(input: TurnInput, options: AskOptions = {}) {
   // 自分の吹き出しの時刻（呼ぶ前に出している。回答を待つ間に変わらないよう、先に取る）
   const sentAt = getLastSentAt();
   const finish = showWaiting();
+  const startedAt = performance.now();
   const result = await postTurn(input);
+  const elapsed = Math.round(performance.now() - startedAt);
   if (!finish()) return false;
   if ("failure" in result) {
     showFailure(result.failure);
@@ -225,9 +227,11 @@ async function askTurn(input: TurnInput, options: AskOptions = {}) {
   const items: LogItem[] = [];
   if (options.user !== undefined) items.push({ t: "u", v: options.user, ...(sentAt ? { at: sentAt } : {}), ...(options.pick ? { p: options.pick } : {}) });
   if (options.mode) items.push({ t: "m", v: options.mode });
-  items.push({ t: "r", v: result.data });
+  // 時間は、履歴にも残す（開き直しても「完了 2.3 秒」が同じに出る）
+  const data: TurnResponse = { ...result.data, ms: elapsed };
+  items.push({ t: "r", v: data });
   recordLog(items);
-  renderResponse(result.data);
+  renderResponse(data);
   return true;
 }
 

@@ -65,7 +65,9 @@ describe("レポート", () => {
     const button = [...document.querySelectorAll<HTMLButtonElement>(".report-toolbar__save")].pop()!;
     expect(button.closest(".report-sheet")).toBeNull();
     expect(button.closest(".report-stage")).not.toBeNull();
-    expect(textOf(button)).toBe("PDF で保存");
+    // アイコンだけ（文字なし）。名前は aria-label
+    expect(textOf(button)).toBe("");
+    expect(button.getAttribute("aria-label")).toBe("PDF で保存");
     expect(button.querySelector("svg")).not.toBeNull();
     button.click();
     expect(print).toHaveBeenCalledTimes(1);

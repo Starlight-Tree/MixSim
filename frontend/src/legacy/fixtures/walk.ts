@@ -32,7 +32,10 @@ function expectShown(step: Step) {
   if (steps.length) {
     const runs = [...document.querySelectorAll<HTMLElement>("#chat-log details.chat-run")];
     const run = runs[runs.length - 1]!;
-    expect(textOf(run.querySelector("summary")!)).toBe(`処理 ${steps.length} 件が完了`);
+    // 「完了 0.1 秒 · 3 件の処理」。時間は、画面で測った値（古い履歴の回答にはない）
+    expect(textOf(run.querySelector(".chat-run__label")!)).toBe("完了");
+    expect(textOf(run.querySelector(".chat-run__count")!)).toBe(`${steps.length} 件の処理`);
+    expect(textOf(run.querySelector(".chat-run__time")!)).toMatch(/^\d+(\.\d)? 秒$/);
     expect([...run.querySelectorAll(".chat-step-title")].map(textOf)).toEqual(steps.map((item) => item.title));
     steps.forEach((item, index) => {
       const code = run.querySelectorAll("li")[index]!.querySelector("pre.chat-code--calc");
@@ -104,7 +107,8 @@ function expectShown(step: Step) {
   if (reply.divider) expect(dividers().pop()).toBe(reply.divider);
   if (kind.startsWith("guide_")) {
     expect(trailTexts()).toEqual((response.trail ?? []).map((item) => item.text));
-    expect(trail().hidden).toBe(!(response.trail ?? []).length);
+    // 決めた内容の帯は、レポートを出したら隠れる
+    expect(trail().hidden).toBe(kind === "guide_report" || !(response.trail ?? []).length);
   }
 }
 

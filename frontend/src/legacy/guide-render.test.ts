@@ -44,6 +44,32 @@ describe("全部の回答の描画", () => {
     expect([...document.querySelectorAll("#chat-trail button")].map(textOf)).toEqual(["コンクリート", "熱伝導率 0.1 以下", "圧縮強度 0.5 以上"]);
   });
 
+  it("処理の見出しは「完了 時間」。時間は 10 秒未満が小数 1 桁、以上が整数、1 分以上は分と秒。測っていない（古い履歴）ときは時間を出さない", async () => {
+    await mountPage(scriptedApi([]).fetchImpl);
+    const renderResponse = await renderer();
+    const base = structuredClone(SCENARIOS.highInsulation!.steps.find((step) => (step.response.steps ?? []).length > 0)!.response);
+    const heads = [2300, 13_000, 65_000, 120_000, 0, undefined].map((ms) => {
+      document.querySelector("#chat-log")!.replaceChildren();
+      renderResponse({ ...structuredClone(base), ...(ms === undefined ? {} : { ms }) });
+      const run = document.querySelector("#chat-log details.chat-run")!;
+      return run.querySelector(".chat-run__time") ? textOf(run.querySelector(".chat-run__time")!) : null;
+    });
+    expect(heads).toEqual(["2.3 秒", "13 秒", "1 分 5 秒", "2 分", "0.1 秒", null]);
+  });
+
+  it("決めた内容の帯は、レポートを出したら隠れ、そのあとの通常の回答でも戻らない", async () => {
+    await mountPage(scriptedApi([]).fetchImpl);
+    const renderResponse = await renderer();
+    renderResponse(structuredClone(SCENARIOS.highInsulation!.steps[3]!.response));
+    const trail = document.querySelector<HTMLElement>("#chat-trail")!;
+    expect(trail.hidden).toBe(false);
+    renderResponse(structuredClone(SCENARIOS.report!.steps.at(-1)!.response));
+    expect(trail.hidden).toBe(true);
+    const search = Object.values(SCENARIOS).flatMap((scenario) => scenario.steps).find((step) => step.response.reply.kind === "search_result")!;
+    renderResponse({ ...structuredClone(search.response), trail: structuredClone(SCENARIOS.highInsulation!.steps[3]!.response.trail) });
+    expect(trail.hidden).toBe(true);
+  });
+
   it("画面の骨組みが動く間に出た回答の数値の文字は、返ってきた t をそのまま使う（画面は計算しない）", async () => {
     await mountPage(scriptedApi([]).fetchImpl);
     const renderResponse = await renderer();

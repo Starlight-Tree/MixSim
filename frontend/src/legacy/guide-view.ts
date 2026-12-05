@@ -23,6 +23,8 @@ let lastGuide: TurnResponse | null = null;
 let currentActions: TurnAction[] = [];
 // 決めた内容の帯と、履歴の題
 let trailItems: TurnTrail[] = [];
+// レポートまで出したら、決めた内容の帯は隠す（ガイドは終わり。直したいときは、レポートの前の結果のボタン・新しい会話）
+let reportShown = false;
 let guideTitle: string | null = null;
 let guideField: string | null = null;
 
@@ -30,6 +32,7 @@ function resetGuideView() {
   lastGuide = null;
   currentActions = [];
   trailItems = [];
+  reportShown = false;
   guideTitle = null;
   guideField = null;
   renderGuideTrail();
@@ -166,21 +169,40 @@ function candidatesOf(block: TurnBlock, pickKeys: Map<string, string>) {
 
 /* ---------- 処理 ---------- */
 
-// 実際に行った処理（API が数えた件数と、計算の式）。開いて読む
-function showSteps(steps: TurnStep[]) {
+const CHECK_PATH = "M5 10.5 8.5 14 15 6.5";
+
+// かかった時間: 10 秒未満は小数 1 桁（「2.3 秒」）、それ以上は整数（「13 秒」「1 分 5 秒」）
+function formatElapsed(ms: number) {
+  const seconds = ms / 1000;
+  if (seconds < 10) return `${(Math.max(seconds, 0.1)).toFixed(1)} 秒`;
+  const whole = Math.round(seconds);
+  return whole < 60 ? `${whole} 秒` : `${Math.floor(whole / 60)} 分${whole % 60 ? ` ${whole % 60} 秒` : ""}`;
+}
+
+// 実際に行った処理（API が数えた件数と、計算の式）。見出しは「完了 2.3 秒」。開くと、左の縦線に沿って 1 件ずつ読める
+// elapsed: 送ってから回答が来るまで（画面で測った。古い履歴にはない）
+function showSteps(steps: TurnStep[], elapsed?: number) {
   const run = createElement("details", "chat-run");
-  run.append(createElement("summary", "", `処理 ${steps.length} 件が完了`));
+  const head = createElement("summary");
+  const done = createElement("span", "chat-run__done");
+  done.append(createIcon(12, CHECK_PATH));
+  head.append(done, createElement("span", "chat-run__label", "完了"));
+  if (typeof elapsed === "number" && Number.isFinite(elapsed) && elapsed >= 0) head.append(createElement("span", "chat-run__time", formatElapsed(elapsed)));
+  head.append(createElement("span", "chat-run__count", `${steps.length} 件の処理`));
+  run.append(head);
   const list = createElement("ol", "chat-steps");
   steps.forEach(({ title, count, lines }) => {
     const item = createElement("li");
-    item.append(createElement("span", "chat-step-title", title));
+    const mark = createElement("span", "chat-step-mark");
+    mark.append(createIcon(10, CHECK_PATH));
+    item.append(mark, createElement("span", "chat-step-title", title));
     if (listOf(lines).length) {
       // 式は「名前<タブ>式」
       const block = createElement("pre", "chat-code chat-code--calc");
       block.append(createElement("code", "", `${listOf(lines).map(({ term, text }) => `${term}\t${text}`).join("\n")}\n`));
       item.append(block);
     } else {
-      item.append(createElement("span", "chat-step-result", `✓ ${count} 件`));
+      item.append(createElement("span", "chat-step-result", `${count} 件`));
     }
     list.append(item);
   });
@@ -387,8 +409,10 @@ function createReportToolbar(onSave: () => void) {
   const bar = createElement("div", "report-toolbar");
   const button = createElement("button", "report-toolbar__save");
   button.type = "button";
-  button.title = "印刷の画面が開きます。保存先を「PDF に保存」にしてください";
-  button.append(createIcon(16, DOWNLOAD_PATH), "PDF で保存");
+  // 文字は出さない（アイコンだけ。読み上げとマウスオーバーの説明は、ここで付ける）
+  button.title = "PDF で保存（印刷の画面が開きます。保存先を「PDF に保存」にしてください）";
+  button.setAttribute("aria-label", "PDF で保存");
+  button.append(createIcon(18, DOWNLOAD_PATH));
   button.addEventListener("click", onSave);
   bar.append(button);
   return bar;
@@ -452,7 +476,7 @@ function showNotice(data: TurnResponse) {
 
 function renderGuideTrail() {
   const trail = find<HTMLElement>("#chat-trail");
-  trail.hidden = (chatMode !== "sim" && !designDone) || !trailItems.length;
+  trail.hidden = reportShown || (chatMode !== "sim" && !designDone) || !trailItems.length;
   trail.replaceChildren(
     ...trailItems.map(({ name, text, op }) => {
       const item = createElement("li");
@@ -481,8 +505,9 @@ function showGuideReply(data: TurnResponse) {
   const { reply } = data;
   listOf(reply.notices).forEach((text) => addChatMessage("bot", createElement("p", "", text)));
   const steps = listOf(data.steps);
-  if (steps.length) showSteps(steps);
+  if (steps.length) showSteps(steps, data.ms);
   lastGuide = data;
+  reportShown = reply.kind === "guide_report";
   currentActions = listOf(reply.actions);
   // ガイドの回答が来たら、ガイドモード（完了していなければ）
   if (!designDone && data.state.done !== true) enterGuideMode();

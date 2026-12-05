@@ -1906,7 +1906,7 @@ button.chat-option:hover { background: var(--tag-bg); }
   background: var(--primary-dark);
 }
 
-/* 処理の表示 */
+/* 処理の表示: 「✓ 完了 2.3 秒 · 3 件の処理 ›」。開くと、左の縦線に沿って 1 件ずつ */
 .chat-run {
   min-width: 0;
 }
@@ -1914,7 +1914,8 @@ button.chat-option:hover { background: var(--tag-bg); }
 .chat-run summary {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
+  width: fit-content;
   color: var(--muted);
   font-size: 13px;
   cursor: pointer;
@@ -1924,11 +1925,37 @@ button.chat-option:hover { background: var(--tag-bg); }
 .chat-run summary::-webkit-details-marker { display: none; }
 
 .chat-run summary::after {
-  content: "▸";
+  content: "›";
+  margin-left: -1px;
+  font-size: 16px;
+  line-height: 1;
+  transition: transform 0.15s;
 }
 
 .chat-run[open] summary::after {
-  content: "▾";
+  transform: rotate(90deg);
+}
+
+.chat-run summary:hover { color: var(--text-body); }
+.chat-run summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; border-radius: 4px; }
+
+.chat-run__done {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--score-bar) 16%, transparent);
+  color: var(--score-bar);
+}
+
+.chat-run__label { color: var(--text); font-weight: 500; }
+.chat-run__time { font-variant-numeric: tabular-nums; }
+.chat-run__time::before, .chat-run__count::before { content: "·"; margin-right: 7px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-run summary::after { transition: none; }
 }
 
 .chat-spinner {
@@ -1950,22 +1977,50 @@ button.chat-option:hover { background: var(--tag-bg); }
 
 .chat-steps {
   display: grid;
-  gap: 12px;
-  margin: 12px 0 0;
+  gap: 14px;
+  margin: 12px 0 0 9px;
   padding: 0;
   list-style: none;
 }
 
+/* 左に、丸いしるしと、次の件へ続く縦線 */
 .chat-steps li {
+  position: relative;
   display: grid;
   gap: 4px;
   min-width: 0;
+  padding-left: 26px;
   scroll-margin: 72px 0 150px;
+}
+
+.chat-steps li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 21px;
+  bottom: -13px;
+  left: 8px;
+  width: 1px;
+  background: var(--border);
+}
+
+.chat-step-mark {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted);
 }
 
 .chat-step-title {
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .chat-code {
@@ -1988,7 +2043,7 @@ button.chat-option:hover { background: var(--tag-bg); }
   font-size: 12.5px;
 }
 
-.chat-table tbody tr:last-child { font-weight: 700; }
+.chat-table tbody tr:last-child { font-weight: 600; }
 
 /* 続けて聞くリンク */
 .chat-follow-ups {
@@ -2031,7 +2086,7 @@ button.chat-option:hover { background: var(--tag-bg); }
   margin: 0;
   color: var(--text);
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .report-summary { color: var(--text-body); }
@@ -2040,6 +2095,7 @@ button.chat-option:hover { background: var(--tag-bg); }
   display: block;
   color: var(--text);
   font-size: 16.5px;
+  font-weight: 600;
 }
 
 .chat-msg .report > .report-summary { margin-bottom: -12px; }
@@ -2066,7 +2122,7 @@ button.chat-option:hover { background: var(--tag-bg); }
   margin: 0;
   color: var(--text);
   font-size: 18px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .report-premise-line {
@@ -2084,7 +2140,7 @@ button.chat-option:hover { background: var(--tag-bg); }
 .weigh-table td.num {
   color: var(--text);
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .report--mix { gap: 20px; }
@@ -2174,8 +2230,8 @@ button.chat-option:hover { background: var(--tag-bg); }
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  width: 32px;
-  height: 16px;
+  width: 24px;
+  height: 12px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -2183,17 +2239,17 @@ button.chat-option:hover { background: var(--tag-bg); }
 }
 
 .chat-rail__line {
-  width: 14px;
-  height: 3px;
+  width: 10px;
+  height: 2px;
   border-radius: 999px;
   background: var(--muted);
   opacity: 0.55;
-  transition: width 0.15s ease, background-color 0.15s ease;
+  transition: background-color 0.15s ease, opacity 0.15s ease;
 }
 
+/* いまの位置は、長さを変えず、色の濃さだけで示す */
 .chat-rail__tick:hover .chat-rail__line,
 .chat-rail__tick.is-active .chat-rail__line {
-  width: 22px;
   background: var(--text);
   opacity: 1;
 }
@@ -2323,7 +2379,7 @@ button.chat-option:hover { background: var(--tag-bg); }
 
 .candidate-name {
   color: var(--text);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .candidate-info {
@@ -2339,7 +2395,7 @@ button.chat-option:hover { background: var(--tag-bg); }
 
 .candidate-value.is-best {
   color: var(--text);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 /* 下に固定する入力欄 */
@@ -2620,13 +2676,13 @@ button.chat-option:hover { background: var(--tag-bg); }
   background: #ffffff; color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3), 0 12px 32px rgba(0, 0, 0, 0.28);
   font-size: 13px; font-variant-numeric: tabular-nums;
 }
-/* 紙を置く台（画面だけ。印刷は紙の複製だけを出す） */
-.report-stage { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; row-gap: 12px; padding: 14px 16px 20px; border-radius: 10px; background: var(--surface-muted); }
+/* 道具の行と紙を縦に並べる入れ物（画面だけ。印刷は紙の複製だけを出す）。台のカードは置かない（紙の端と二重の枠に見えるため） */
+.report-stage { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; row-gap: 12px; padding: 4px 0 8px; }
 /* 紙の上の道具の行（紙の外。右端を紙の右端にそろえる） */
 .report-toolbar { display: flex; justify-content: flex-end; width: min(100%, 210mm); }
 .report-toolbar__save {
-  display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border: 1px solid var(--border); border-radius: 6px;
-  background: var(--surface); color: var(--text); font-size: 13px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface); color: var(--text); cursor: pointer;
 }
 .report-toolbar__save:hover { border-color: var(--primary); background: var(--tag-bg); }
 .report-toolbar__save:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
@@ -2636,12 +2692,12 @@ button.chat-option:hover { background: var(--tag-bg); }
   container-type: inline-size;
 }
 .report-sheet__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 8px; border-bottom: 2px solid var(--text-strong); }
-.report-sheet__title { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.3; }
+.report-sheet__title { margin: 0; font-size: 20px; font-weight: 600; line-height: 1.3; }
 .report-sheet__foot {
   display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: auto; padding-top: 8px;
   border-top: 1px solid var(--rule); color: var(--muted); font-size: 11px;
 }
-.report-sheet__brand { flex: none; font-weight: 700; letter-spacing: 0.04em; }
+.report-sheet__brand { flex: none; font-weight: 600; letter-spacing: 0.04em; }
 /* 情報欄: 項目名のマス（薄い背景）と値のマスを罫線で囲む。最後が奇数番めなら、横いっぱい */
 .report-info {
   display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); gap: 1px; margin: 0;

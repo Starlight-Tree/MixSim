@@ -7,7 +7,7 @@
 import { createElement, find } from "./dom.ts";
 import { createIcon, createSvg, statusLine } from "./script.ts";
 import { createNote, createReportSection, createReportTable, createStrengthChart, createSummary } from "./report.ts";
-import { chooseAction } from "./chat-api.ts";
+import { chooseAction, downloadReportPdf } from "./chat-api.ts";
 import { numericOpOf } from "./guide-input.ts";
 import { alignClassOf, listOf } from "./turn-util.ts";
 import {
@@ -375,23 +375,6 @@ function compositionOf(block: TurnBlock | undefined) {
   return createReportSection("質量の内訳（1 m³）", wrap);
 }
 
-// 印刷: 複製を印刷用の領域に置いて印刷する（チャットの枠のスクロールに切られないように）。終わったら片付ける
-function printReport(sheet: HTMLElement) {
-  const root = createElement("div", "print-root");
-  root.id = "print-root";
-  const copy = sheet.cloneNode(true) as HTMLElement;
-  root.append(copy);
-  document.body.append(root);
-  document.body.dataset.printing = "report";
-  const done = () => {
-    root.remove();
-    delete document.body.dataset.printing;
-    window.removeEventListener("afterprint", done);
-  };
-  window.addEventListener("afterprint", done);
-  window.print();
-}
-
 // 紙の上の情報欄（配合・練る量・作る量・作成日・目標）。項目名のマスは薄い背景。項目が奇数なら、最後の値は横いっぱい
 function infoOf(block: TurnBlock | undefined) {
   const items = listOf(block?.items);
@@ -404,17 +387,27 @@ function infoOf(block: TurnBlock | undefined) {
   return [info];
 }
 
-// 紙の上の道具の行（紙の外）。「PDF で保存」は、印刷の画面を開く（保存先を PDF にする）
+// 紙の上の道具の行（紙の外）。保存のボタンは、アイコンだけ。押すと、このレポートの状態を API に送り、A4 1 枚の PDF を保存する
 const DOWNLOAD_PATH = "M10 3.5v9M6.5 9.5 10 13l3.5-3.5M4 16.5h12";
-function createReportToolbar(onSave: () => void) {
+function createReportToolbar(state: Record<string, unknown>) {
   const bar = createElement("div", "report-toolbar");
   const button = createElement("button", "report-toolbar__save");
   button.type = "button";
-  // 文字は出さない（アイコンだけ。読み上げとマウスオーバーの説明は、ここで付ける）
-  button.title = "PDF で保存（印刷の画面が開きます。保存先を「PDF に保存」にしてください）";
+  button.title = "PDF で保存";
   button.setAttribute("aria-label", "PDF で保存");
   button.append(createIcon(18, DOWNLOAD_PATH));
-  button.addEventListener("click", onSave);
+  button.addEventListener("click", async () => {
+    // 作っている間は、続けて押せない（API は同時に作れる数を絞っている）
+    if (button.disabled) return;
+    button.disabled = true;
+    button.setAttribute("aria-busy", "true");
+    try {
+      await downloadReportPdf(state);
+    } finally {
+      button.disabled = false;
+      button.removeAttribute("aria-busy");
+    }
+  });
   bar.append(button);
   return bar;
 }
@@ -453,9 +446,9 @@ function showReport(data: TurnResponse) {
   const frame = createElement("div", "report-sheet__frame");
   frame.append(head, ...(infoOf(block("report_info")) ?? []), body, foot);
   sheet.append(frame);
-  // 画面では、台の上に紙を置いた形にする（印刷は、紙の複製だけを出す）
+  // 道具の行（保存）と紙を縦に並べる
   const stage = createElement("div", "report-stage");
-  stage.append(createReportToolbar(() => printReport(sheet)), sheet);
+  stage.append(createReportToolbar(data.state), sheet);
   const message = addChatMessage("bot", stage);
   showChoices(data, message);
   // 前に出した一言（notices）から見せる

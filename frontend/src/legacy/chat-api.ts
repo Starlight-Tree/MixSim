@@ -62,6 +62,48 @@ async function postTurn(input: TurnInput): Promise<{ data: TurnResponse } | { fa
   return { failure: { status: response.status, code, ...(Number.isFinite(retry) && retry > 0 ? { retryAfter: retry } : {}) } };
 }
 
+/* ---------- レポートの PDF ---------- */
+
+// 失敗の文（API の JSON は読まず、状態だけで決める）
+const textOfPdfFailure = (status: number) =>
+  status === 429 ? "PDF を作る人が重なっています。少し待ってから、もう一度押してください。" : "PDF を作れませんでした。もう一度押してください。";
+
+// そのレポートを出した回答の状態（state）を API に送り、PDF を受け取って保存する。state は、ボタンのあるレポートのもの（あとで会話が進んでも、このレポートの PDF になる）
+async function downloadReportPdf(state: Record<string, unknown>): Promise<boolean> {
+  let blob: Blob | null = null;
+  let status = 0;
+  try {
+    const response = await fetch("/api/chat/report-pdf", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ v: 1, input: { type: "op", op: { type: "guide_report" } }, state }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    status = response.status;
+    if (response.ok && (response.headers.get("content-type") ?? "").startsWith("application/pdf")) blob = await response.blob();
+  } catch {
+    // 通信の失敗は、status 0 のまま
+  }
+  if (!blob) {
+    const text = textOfPdfFailure(status);
+    revealChat(addChatMessage("bot", createElement("p", "", text)));
+    statusLine.textContent = text;
+    return false;
+  }
+  const now = new Date();
+  const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`;
+  const url = URL.createObjectURL(blob);
+  const link = createElement("a");
+  link.href = url;
+  link.download = `mixsim-report-${stamp}.pdf`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  statusLine.textContent = "PDF を保存しました。";
+  return true;
+}
+
 /* ---------- 出す（通常の会話） ---------- */
 
 // 通常の会話の部品。表・項目と値・名前ごとの説明。ガイドの部品は、guide-view.ts
@@ -281,4 +323,5 @@ export {
   chooseAction,
   startGuide,
   sendGuideText,
+  downloadReportPdf,
 };

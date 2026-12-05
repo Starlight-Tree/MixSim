@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-// 結果のあとの「この配合でよいですか？」と、OK で出る A4 のレポートの描画と印刷（API は録った回答。画面の骨組みは本物の jsdom）
+// 結果のあとの「この配合でよいですか？」と、OK で出る A4 のレポートの描画と PDF の保存（API は録った回答。画面の骨組みは本物の jsdom）
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { choose, lastBot, textOf } from "./fixtures/test-page.ts";
+import { choose, lastBot, settle, textOf } from "./fixtures/test-page.ts";
 import { dividers, panelOptions, play, scenario } from "./fixtures/walk.ts";
 
 afterEach(() => {
@@ -24,10 +24,10 @@ describe("レポート", () => {
     // シートの前に、会話の返事として一言が出る（シートとは別の吹き出し）
     const lead = lastBot().previousElementSibling!;
     expect(lead.classList.contains("chat-msg--bot")).toBe(true);
-    expect(textOf(lead)).toContain("シミュレーションレポートを作りました。紙の上の「PDF で保存」から、A4 1 枚の PDF にできます。");
+    expect(textOf(lead)).toContain("シミュレーションレポートを作りました。紙の右上の「↓」で、A4 1 枚の PDF を保存できます。");
     expect(lead.querySelector(".report-sheet")).toBeNull();
     // レポートのあとに、ガイドモードの終わりの区切り
-    expect(dividers().pop()).toBe("ガイドモードを終了しました。自由に聞いてください。");
+    expect(dividers().pop()).toBe("シミュレーションが完了しました。ガイドモードを終了します。");
     expect(textOf(sheet.querySelector(".report-sheet__title")!)).toBe("シミュレーションレポート");
     // 紙の上の情報欄（項目名のマスと値のマス）と、周囲の枠・下端の行
     const info = [...sheet.querySelectorAll(".report-info dt")].map((term) => [textOf(term), textOf(term.nextElementSibling!)]);
@@ -55,28 +55,77 @@ describe("レポート", () => {
     expect(sheet.querySelectorAll("script").length).toBe(0);
   });
 
-  it("「PDF で保存」は、複製を印刷用の領域に置いて window.print を呼び（保存先を PDF にする）、終わったら片付ける", async () => {
+  // レポートのボタン（紙の外の道具の行。アイコンだけ）と、API の PDF の応答を差し込んだ fetch
+  const reportButton = () => [...document.querySelectorAll<HTMLButtonElement>(".report-toolbar__save")].pop()!;
+  const withPdfApi = (respond: () => Response) => {
+    const scripted = globalThis.fetch;
+    const calls: { body: unknown }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url !== "/api/chat/report-pdf") return scripted(url, init);
+        calls.push({ body: JSON.parse(String(init?.body)) });
+        return respond();
+      }),
+    );
+    return calls;
+  };
+
+  it("「↓」は、そのレポートの状態を API に送って PDF を受け取り、ダウンロードする（印刷の画面は開かない）", async () => {
     const steps = scenario("report");
     await play("report");
-    expect(steps.length).toBeGreaterThan(0);
     const print = vi.fn();
     vi.stubGlobal("print", print);
-    // 「PDF で保存」は、紙の外（紙の上の道具の行）。紙の複製には入らない
-    const button = [...document.querySelectorAll<HTMLButtonElement>(".report-toolbar__save")].pop()!;
+    const calls = withPdfApi(() => new Response(new Blob(["%PDF-1.7 見本"]), { status: 200, headers: { "content-type": "application/pdf" } }));
+    URL.createObjectURL = vi.fn(() => "blob:report");
+    URL.revokeObjectURL = vi.fn();
+    const saved: { href: string; download: string }[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      saved.push({ href: this.href, download: this.download });
+    });
+
+    // 「↓」は、紙の外（紙の上の道具の行）。紙の中には入らない。文字はなく、名前は aria-label
+    const button = reportButton();
     expect(button.closest(".report-sheet")).toBeNull();
     expect(button.closest(".report-stage")).not.toBeNull();
-    // アイコンだけ（文字なし）。名前は aria-label
     expect(textOf(button)).toBe("");
     expect(button.getAttribute("aria-label")).toBe("PDF で保存");
     expect(button.querySelector("svg")).not.toBeNull();
+
     button.click();
-    expect(print).toHaveBeenCalledTimes(1);
-    const root = document.querySelector("#print-root")!;
-    expect(root.querySelector(".report-sheet")).not.toBeNull();
-    expect(root.querySelector(".report-toolbar")).toBeNull();
-    expect(document.body.dataset.printing).toBe("report");
-    window.dispatchEvent(new Event("afterprint"));
+    expect(button.disabled).toBe(true);
+    await settle();
+    // このレポートを出した回答の状態を、guide_report の操作と一緒に送る（値は API が作る）
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.body).toEqual({ v: 1, input: { type: "op", op: { type: "guide_report" } }, state: steps.at(-1)!.response.state });
+    expect(saved).toHaveLength(1);
+    expect(saved[0]!.href).toBe("blob:report");
+    expect(saved[0]!.download).toMatch(/^mixsim-report-\d{8}\.pdf$/);
+    expect(button.disabled).toBe(false);
+    expect(print).not.toHaveBeenCalled();
     expect(document.querySelector("#print-root")).toBeNull();
-    expect(document.body.dataset.printing).toBeUndefined();
+  });
+
+  it("PDF を作れなかったときは、会話に短く知らせ、保存はしない（混み合っているときは、待つように）", async () => {
+    await play("report");
+    const saved = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    for (const [status, text] of [
+      [500, "PDF を作れませんでした。もう一度押してください。"],
+      [429, "PDF を作る人が重なっています。少し待ってから、もう一度押してください。"],
+    ] as const) {
+      withPdfApi(() => Response.json({ code: "x", detail: "y" }, { status }));
+      reportButton().click();
+      await settle();
+      expect(textOf(lastBot())).toBe(`MixSim: ${text}`);
+      expect(reportButton().disabled).toBe(false);
+    }
+    // 通信が切れたときも同じ
+    withPdfApi(() => {
+      throw new TypeError("network");
+    });
+    reportButton().click();
+    await settle();
+    expect(textOf(lastBot())).toContain("PDF を作れませんでした");
+    expect(saved).not.toHaveBeenCalled();
   });
 });

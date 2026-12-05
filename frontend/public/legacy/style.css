@@ -2629,7 +2629,7 @@ button.chat-option:hover { background: var(--tag-bg); }
   }
 }
 
-/* ===== A4 のレポート（結果のあとの「OK」で出る）。紙は、テーマに関わらず白。印刷は #print-root の複製 ===== */
+/* ===== A4 のレポート（結果のあとの「OK」で出る）。紙は、テーマに関わらず白。PDF は API（backend/internal/reportpdf）が作る ===== */
 .cell-sub { display: block; margin-top: 1px; color: var(--muted); font-size: 11.5px; font-weight: 400; line-height: 1.35; }
 
 .report-sheet {
@@ -2643,7 +2643,7 @@ button.chat-option:hover { background: var(--tag-bg); }
   background: #ffffff; color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3), 0 12px 32px rgba(0, 0, 0, 0.28);
   font-size: 13px; font-variant-numeric: tabular-nums;
 }
-/* 道具の行と紙を縦に並べる入れ物（画面だけ。印刷は紙の複製だけを出す）。台のカードは置かない（紙の端と二重の枠に見えるため） */
+/* 道具の行と紙を縦に並べる入れ物。台のカードは置かない（紙の端と二重の枠に見えるため） */
 .report-stage { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; row-gap: 12px; padding: 4px 0 8px; }
 /* 紙の上の道具の行（紙の外。右端を紙の右端にそろえる） */
 .report-toolbar { display: flex; justify-content: flex-end; width: min(100%, 210mm); }
@@ -2680,7 +2680,7 @@ button.chat-option:hover { background: var(--tag-bg); }
 .report-sheet .ranking thead th { background: var(--head-bg); color: var(--text); font-weight: 600; }
 .report-sheet .ranking td.num { white-space: nowrap; }
 .report-sheet .ranking tbody th { white-space: normal; }
-/* 配置: 紙の中身の幅が 640px 未満（画面のチャット）は、表を横いっぱいにして、図を 2 つ並べる。640px 以上（印刷）は 2 列 */
+/* 配置: 紙の中身の幅が 640px 未満（画面のチャット）は、表を横いっぱいにして、図を 2 つ並べる。640px 以上は 2 列 */
 .report-sheet__grid {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start;
   grid-template-areas: "weigh weigh" "recipe recipe" "donut strength" "props props";
@@ -2698,22 +2698,3 @@ button.chat-option:hover { background: var(--tag-bg); }
 .donut-legend__chip { flex: none; width: 10px; height: 10px; border-radius: 2px; }
 .donut-legend__name { flex: 1; min-width: 0; }
 .donut-legend__share { font-variant-numeric: tabular-nums; color: var(--text-body); }
-
-.print-root { display: none; }
-@page { size: A4; margin: 12mm; }
-@media print {
-  body[data-printing='report'] > *:not(#print-root) { display: none !important; }
-  body[data-printing='report'] { background: #ffffff; }
-  body[data-printing='report'] #print-root { display: block; }
-  #print-root .report-sheet { width: auto; max-width: none; aspect-ratio: auto; padding: 0; border-radius: 0; box-shadow: none; font-size: 9.5pt; }
-  /* 紙の枠は、ページの余白の内側いっぱいに（下端の行が、紙の下に来る） */
-  #print-root .report-sheet__frame { gap: 6px; min-height: 266mm; padding: 4mm 5mm; }
-  #print-root .report-sheet__grid { gap: 8px 12px; }
-  #print-root .report-sheet__title { font-size: 15pt; }
-  /* 1 枚に収めるため、表の行を詰める（画面の表は行が高い） */
-  #print-root .report-sheet .ranking :is(th, td) { height: auto; padding: 2px 5px; line-height: 1.4; }
-  #print-root .report-sheet .ranking td.num { font-size: 10.5pt; }
-  #print-root .report-sheet .cell-sub { margin-top: 0; font-size: 8pt; }
-  #print-root .report-info dt, #print-root .report-info dd { padding: 2px 6px; }
-  #print-root .report-sheet__frame > *, #print-root .report-sheet__grid > * { break-inside: avoid; }
-}

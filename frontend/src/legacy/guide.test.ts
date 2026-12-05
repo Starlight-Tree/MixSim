@@ -76,7 +76,7 @@ describe("通しの道（分野 → 断熱性 → 強度 → 候補の表 → �
     expect(document.querySelector<HTMLElement>("#guide-toggle")?.hidden).toBe(true);
     expect(document.querySelector<HTMLTextAreaElement>("#chat-input")?.placeholder).toBe("続けて質問する…");
     expect(dividers()).toContain("設計が完了しました。このまま、結果について聞いたり直したりできます。");
-    expect(followUps()).toEqual(["作る量を変える", "ほかの候補を見る", "割増を変える", "ミキサーを変える", "別の配合を考える"]);
+    expect(followUps()).toEqual(["作る量を変える", "ほかの候補を見る", "別の配合を考える"]);
   });
 
   it("緩和案を通る（熱伝導率と強度は数値の入力。条件を満たす配合がないときは、ゆるめる条件を選ぶ。作る量は m³ の入力）", async () => {
@@ -129,24 +129,24 @@ describe("通しの道（分野 → 断熱性 → 強度 → 候補の表 → �
     expect([...changeTable.querySelectorAll("thead th")].map(textOf)).toEqual(["項目", "前の結果", "今の結果", "差"]);
     expect([...changeTable.querySelectorAll("tbody th")].map(textOf)).toEqual(["配合", "熱伝導率 23℃ (W/(m·K))", "圧縮強度 (N/mm²)", "練る量 (m³)", "使う分の費用 (円)", "買う金額 (円)"]);
 
-    // 割増・ミキサー（60 L だと、回数が増えて、1 回の量の列が付く）
-    await play("fix", { api, from: 8, to: 12 });
+    // 割増・ミキサー（「条件を変える」から直す。60 L だと、回数が増えて、1 回の量の列が付く）
+    await play("fix", { api, from: 8, to: 14 });
     expect([...lastBot().querySelectorAll("table.weigh-table thead th")].map(textOf)).toContain("1 回の量");
     // 決めた内容の帯から、強度を直す
     expect(trailTexts().slice(0, 4)).toEqual(["コンクリート", "熱伝導率 0.2 以下", "圧縮強度 2 以上", "P:C=4.8:1（断熱）"]);
     expect(trailTexts().at(-1)).toContain("20 m²");
-    await play("fix", { api, from: 12, to: 14 });
+    await play("fix", { api, from: 14, to: 16 });
     expect(api.calls.at(-2)?.input).toEqual({ type: "op", op: { type: "guide_redo", step: "strength" } });
     expect(api.calls.at(-1)?.input).toEqual({ type: "op", op: { type: "guide_apply", no_strength: true } });
     // 完了後の「別の配合を考える」は、新しい設計かを聞く。「このまま会話する」で結果のボタンに戻る
-    await play("fix", { api, from: 14, to: 16 });
-    expect(followUps()).toEqual(["作る量を変える", "ほかの候補を見る", "割増を変える", "ミキサーを変える", "別の配合を考える"]);
+    await play("fix", { api, from: 16, to: 18 });
+    expect(followUps()).toEqual(["作る量を変える", "ほかの候補を見る", "別の配合を考える"]);
 
     // もう一度聞いて、「新しい会話で始める」: 新しい会話（空の画面）で、分野の質問から。今の会話は履歴に残る
-    await play("fix", { api, from: 16, to: 17 });
+    await play("fix", { api, from: 18, to: 19 });
     expect([...document.querySelectorAll("#chat-log .chat-actions button")].map(textOf)).toEqual(["新しい会話で始める", "このまま会話する"]);
     const historyBefore = document.querySelectorAll("#side-history-list .side-history__item").length;
-    await play("fix", { api, from: 17 });
+    await play("fix", { api, from: 19 });
     expect(api.used()).toBe(steps.length);
     expect(api.calls.at(-1)?.input).toEqual({ type: "op", op: { type: "new_design" } });
     // 新しい会話の最初の呼びだけ、状態を付けない（古い設計を持ち越さない）
@@ -205,7 +205,7 @@ describe("検索の回答からの引き継ぎ・質問のあとの続き", () =
     await play("searchCarry", { api, from: 6 });
     expect(api.used()).toBe(steps.length);
     expect(dividers()).toContain("直しの続きです。");
-    expect(followUps()).toEqual(["作る量を変える", "ほかの候補を見る", "割増を変える", "ミキサーを変える", "別の配合を考える"]);
+    expect(followUps()).toEqual(["作る量を変える", "ほかの候補を見る", "別の配合を考える"]);
   });
 
   it("通常の会話で「作る相談」に読めた文は、案内を出し、「ガイドモードで進める」で、読み取った内容つきの start_guide を送る", async () => {

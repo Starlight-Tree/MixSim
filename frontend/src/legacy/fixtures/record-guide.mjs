@@ -134,9 +134,11 @@ const pickLabel = (action) => action.group === "choice" && action.op.type === "g
   await s.choose((a) => a.label.startsWith("30 m²"));
   await s.choose("作る量を変える");
   await s.type("20 m² を厚さ 50 mm");
-  await s.choose("割増を変える");
+  await s.choose("条件を変える");
+  await s.choose("割増");
   await s.choose("10%");
-  await s.choose("ミキサーを変える");
+  await s.choose("条件を変える");
+  await s.choose("ミキサー");
   await s.choose("60 L");
   await s.redo("strength");
   await s.choose("指定しない");

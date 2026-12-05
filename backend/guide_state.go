@@ -96,7 +96,7 @@ const (
 var redoSteps = []string{redoField, redoType, redoInsulation, redoStrength, redoPick, redoQuantity, redoSpare, redoMixer}
 
 var redoNames = map[string]string{
-	redoField: "分野", redoType: "種類の指定", redoInsulation: "断熱性", redoStrength: "圧縮強度", redoPick: "配合", redoQuantity: "作る量",
+	redoField: "分野", redoType: "種類の指定", redoInsulation: "断熱性", redoStrength: "圧縮強度", redoPick: "配合", redoQuantity: "作る量", redoSpare: "割増", redoMixer: "ミキサー",
 }
 
 /* ---------- 状態 ---------- */

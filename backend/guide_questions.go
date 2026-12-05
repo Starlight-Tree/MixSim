@@ -345,6 +345,12 @@ func (r *guideRun) askFix() chatTurn {
 			items = append(items, [2]string{step, "未入力"})
 		}
 	}
+	// 割増・ミキサーは、作る量を決めたあと（結果の段）から直せる
+	if quantityM3(r.design.Quantity) != nil {
+		items = append(items,
+			[2]string{redoSpare, numberText(r.design.SparePct) + "%"},
+			[2]string{redoMixer, numberText(r.design.MixerL) + " L"})
+	}
 	options := make([]chatAction, len(items))
 	for i, item := range items {
 		options[i] = choice(redoNames[item[0]], "今は "+item[1], chatOp{Type: opGuideRedo, Step: item[0]})
@@ -648,7 +654,7 @@ func (r *guideRun) resumeCandidates() chatTurn {
 	return r.turn(reply, stepCandidates)
 }
 
-// followUpsReply は、結果のあとのボタン（作る量を変える・ほかの候補を見る・割増・ミキサー・別の配合）。
+// followUpsReply は、結果のあとのボタン（作る量を変える・ほかの候補を見る・別の配合を考える）。
 func (r *guideRun) followUpsReply(kind, headline, step string) chatTurn {
 	reply := emptyReply(kind, headline)
 	reply.Actions = r.resultFollowUps()
@@ -660,8 +666,6 @@ func (r *guideRun) resultFollowUps() []chatAction {
 	return []chatAction{
 		follow("作る量を変える", redo(redoQuantity)),
 		follow("ほかの候補を見る", redo(redoPick)),
-		follow("割増を変える", redo(redoSpare)),
-		follow("ミキサーを変える", redo(redoMixer)),
 		follow("別の配合を考える", redo(redoField)),
 	}
 }

@@ -101,7 +101,15 @@ func TestGuideMinimalPath(t *testing.T) {
 	if turn.reply.Kind != kindGuideResult || turn.reply.Divider != "" || !hasSection(turn.reply.Blocks, "change") {
 		t.Errorf("直した結果: %+v", turn.reply.Kind)
 	}
-	turn, state = step(t, d, state, chatOp{Type: opGuideRedo, Step: redoMixer})
+	// 結果のあとのボタンは 3 つ。割増・ミキサーは「条件を変える」から直す
+	if hasAction(turn, "割増を変える") || hasAction(turn, "ミキサーを変える") || !hasAction(turn, "別の配合を考える") {
+		t.Errorf("結果のあとのボタン: %+v", turn.reply.Actions)
+	}
+	turn, state = step(t, d, state, chatOp{Type: opGuideFix})
+	if !hasAction(turn, "割増") || !hasAction(turn, "ミキサー") {
+		t.Errorf("条件を変える: %+v", turn.reply.Actions)
+	}
+	turn, state = step(t, d, state, actionNamed(t, turn, "ミキサー"))
 	turn, state = step(t, d, state, actionNamed(t, turn, "300 L"))
 	if turn.reply.Kind != kindGuideResult || state.Design.MixerL != 300 {
 		t.Errorf("ミキサー: %+v", state.Design)

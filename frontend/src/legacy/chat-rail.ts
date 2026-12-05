@@ -11,7 +11,7 @@ const MIN_MESSAGES = 3;
 // 線を置くために、画面の左端から会話の列まで要る余白（px）。これより狭いと出さない
 const MIN_ROOM = 72;
 // 線の置き場: 会話の画面（main）の左端から、この距離だけ右（列には寄せない。Perplexity と同じ）
-const EDGE = 16;
+const EDGE = 8;
 
 const userMessagesOf = (log: Element) =>
   [...log.children].filter((child): child is HTMLElement => child instanceof HTMLElement && child.classList.contains("chat-msg--user"));

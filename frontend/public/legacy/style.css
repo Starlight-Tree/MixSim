@@ -1911,6 +1911,11 @@ button.chat-option:hover { background: var(--tag-bg); }
   min-width: 0;
 }
 
+/* 閉じた「完了」の行と、その下の回答の間は、ほかの吹き出し同士（18px）より詰める */
+.chat > .chat-msg:has(> .chat-run:not([open])) {
+  margin-bottom: -8px;
+}
+
 .chat-run summary,
 .chat-run--plain {
   display: flex;
@@ -1919,6 +1924,7 @@ button.chat-option:hover { background: var(--tag-bg); }
   width: fit-content;
   color: var(--muted);
   font-size: 13px;
+  line-height: 1.4;
 }
 
 .chat-run summary {

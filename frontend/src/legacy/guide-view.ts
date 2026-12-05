@@ -338,7 +338,7 @@ function showResult(data: TurnResponse) {
   statusLine.textContent = "結果を表示しました。";
 }
 
-/* ---------- レポート（A4 1 枚） ---------- */
+/* ---------- レポート（A3 横 1 枚） ---------- */
 
 // ドーナツ図の色（紙は、テーマに関わらず白。色の変数は .report-sheet が決める）
 const DONUT_COLORS = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--primary)", "var(--axis-zero)"];
@@ -395,7 +395,7 @@ function infoOf(block: TurnBlock | undefined) {
   return [info];
 }
 
-// 紙の上の道具の行（紙の外）。保存のボタンは、アイコンだけ。押すと、このレポートの状態を API に送り、A4 1 枚の PDF を保存する
+// 紙の上の道具の行（紙の外）。保存のボタンは、アイコンだけ。押すと、このレポートの状態を API に送り、A3 横 1 枚の PDF を保存する
 const DOWNLOAD_PATH = "M10 3.5v9M6.5 9.5 10 13l3.5-3.5M4 16.5h12";
 function createReportToolbar(state: Record<string, unknown>) {
   const bar = createElement("div", "report-toolbar");
@@ -429,14 +429,14 @@ function createReportSheet(data: TurnResponse) {
     const found = block(id);
     return found ? guideBlockOf(found) : null;
   };
-  // 紙の配置（grid-template-areas は CSS。紙の幅で、表は横いっぱい・図は 2 つ並べる／印刷の幅では 2 列）
+  // 紙の配置（grid-template-areas は CSS。紙の幅で、1 列・2 列・広いときは 3 列（左: 結果／中: 配合／右: 図）。PDF の配置と同じ）
   const area = (name: string, item: Node | null) => {
     if (item instanceof HTMLElement) item.style.gridArea = name;
     return item;
   };
-  // 物性の表と、その下の断熱性の図は、1 つの場所に縦に並べる
-  const stack = (...items: (Node | null)[]) => {
-    const holder = createElement("div", "report-sheet__stack");
+  // 3 列のときの 1 列。狭い幅では、列の入れ物は消えて（display: contents）、部品が直接 areas に並ぶ
+  const column = (...items: (Node | null)[]) => {
+    const holder = createElement("div", "report-sheet__col");
     holder.append(...items.flatMap((item) => item ?? []));
     return holder;
   };
@@ -446,13 +446,9 @@ function createReportSheet(data: TurnResponse) {
   head.append(createElement("h2", "report-sheet__title", reply.headline));
   const body = createElement("div", "report-sheet__grid");
   body.append(
-    ...[
-      area("weigh", node("weigh")),
-      area("recipe", node("recipe")),
-      area("donut", compositionOf(block("composition"))),
-      area("props", stack(node("properties"), node("conductivity"))),
-      area("strength", node("strength")),
-    ].flatMap((item) => item ?? []),
+    column(area("weigh", node("weigh")), area("props", node("properties"))),
+    column(area("recipe", node("recipe")), area("donut", compositionOf(block("composition")))),
+    column(area("cond", node("conductivity")), area("strength", node("strength"))),
   );
   // 紙の下端: 値が架空である注記と、アプリ名
   const foot = createElement("footer", "report-sheet__foot");

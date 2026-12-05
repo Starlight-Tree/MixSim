@@ -188,7 +188,7 @@ const pickLabel = (action) => action.group === "choice" && action.op.type === "g
   s.save();
 }
 
-// 8. 結果のあと、「この配合でよいですか？」に OK → A4 のレポート
+// 8. 結果のあと、「この配合でよいですか？」に OK → A3 横のレポート
 {
   const s = scenario("report");
   await s.start();

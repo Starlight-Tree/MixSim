@@ -12,7 +12,7 @@ A web app (UI in Japanese) for browsing material mixes and their properties, bui
 
 | Guide mode | Simulation report |
 |---|---|
-| <a href="docs/images/guide.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/guide-dark.png"><img alt="A guide mode result: how much of the selected mix to make, with a table of material quantities and packages" src="docs/images/guide.png"></picture></a> | <a href="docs/images/report.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/report-dark.png"><img alt="The simulation report shown as an A4 sheet: the mix, the quantity to make and the materials with the purchase cost" src="docs/images/report.png"></picture></a> |
+| <a href="docs/images/guide.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/guide-dark.png"><img alt="A guide mode result: how much of the selected mix to make, with a table of material quantities and packages" src="docs/images/guide.png"></picture></a> | <a href="docs/images/report.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/report-dark.png"><img alt="The simulation report shown as an A3 landscape sheet: the mix, the quantity to make and the materials with the purchase cost" src="docs/images/report.png"></picture></a> |
 
 | Mix master | Property data |
 |---|---|
@@ -21,7 +21,7 @@ A web app (UI in Japanese) for browsing material mixes and their properties, bui
 ## Features
 
 - **Chat:** ask about materials and mixes in plain language (Google sign-in required). The AI (Gemini) only turns the question into a fixed operation; the API (Go) computes every number and table. Daily limits apply.
-- **Guide mode:** pick the performance you need to get candidate mixes and material amounts (concrete only). It ends with an A4 simulation report (cost, mix per m³, thermal conductivity and strength charts) that you can save as a PDF or reopen from the Report tab (kept in your browser only). The Go API does the calculation, with no AI and no sign-in.
+- **Guide mode:** pick the performance you need to get candidate mixes and material amounts (concrete only). It ends with an A3 landscape simulation report (cost, mix per m³, thermal conductivity and strength charts) that you can save as a PDF or reopen from the Report tab (kept in your browser only). The Go API does the calculation, with no AI and no sign-in.
 - **Mix and material masters:** lists and details.
 - **Property data:** compare concrete and thermal insulation in tables and charts.
 

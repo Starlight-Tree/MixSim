@@ -1,6 +1,6 @@
 package main
 
-// POST /api/chat/report-pdf。シミュレーションレポートを A4 1 枚の PDF にして返す（docs/api.md「レポートの PDF」）。
+// POST /api/chat/report-pdf。シミュレーションレポートを A3 横 1 枚の PDF にして返す（docs/api.md「レポートの PDF」）。
 //
 // 本文は /api/chat/turn と同じ形（v・input・state）。input は、レポートを出す操作（guide_report）だけを受ける。
 // 会話の状態から、ガイドのレポートと同じ計算（data.execute）で guide_report の回答を作り、その部品を PDF に描く。

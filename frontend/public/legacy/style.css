@@ -2640,7 +2640,7 @@ button.chat-option:hover { background: var(--tag-bg); }
 .report-list__caption { margin: 0 0 8px; color: var(--muted); font-size: 14px; }
 .report-list__items { display: grid; margin: 0; padding: 0; list-style: none; }
 .report-list__item {
-  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 140px; column-gap: 24px; align-items: start; padding: 20px 12px;
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 220px; column-gap: 24px; align-items: start; padding: 20px 12px;
   border-radius: 12px;
 }
 .report-list__item + .report-list__item { border-top: 1px solid var(--border-soft, var(--border)); }
@@ -2659,9 +2659,9 @@ button.chat-option:hover { background: var(--tag-bg); }
 .report-list__open:focus-visible { outline: none; }
 .report-list__open:focus-visible::after { outline: 2px solid var(--primary); outline-offset: -2px; }
 .report-list__summary { margin: 0; color: var(--text-body); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
-/* 紙の縮小表示: 会話に出す紙（210mm）と同じものを、幅 140px に縮めて写す */
-.report-list__thumb { position: relative; width: 140px; height: 198px; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: #ffffff; pointer-events: none; }
-.report-list__thumb .report-sheet { position: absolute; top: 0; left: 0; width: 210mm; border-radius: 0; box-shadow: none; transform: scale(0.1764); transform-origin: 0 0; }
+/* 紙の縮小表示: 紙（幅 1200px の 3 列の配置）を、幅 220px に縮めて写す */
+.report-list__thumb { position: relative; width: 220px; height: 156px; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: #ffffff; pointer-events: none; }
+.report-list__thumb .report-sheet { position: absolute; top: 0; left: 0; width: 1200px; border-radius: 0; box-shadow: none; transform: scale(0.1833); transform-origin: 0 0; }
 .report-list__back:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 @media (max-width: 560px) {
   .report-list__item { grid-template-columns: minmax(0, 1fr); }
@@ -2674,7 +2674,7 @@ button.chat-option:hover { background: var(--tag-bg); }
 .report-list__back:hover { background: var(--surface-muted); color: var(--text); }
 .report-list__empty { margin: 0; padding: 32px 0; color: var(--muted); font-size: 14px; line-height: 1.8; text-align: center; }
 
-/* ===== A4 のレポート（結果のあとの「OK」で出る）。紙は、テーマに関わらず白。PDF は API（backend/internal/reportpdf）が作る ===== */
+/* ===== A3 横のレポート（結果のあとの「OK」で出る）。紙は、テーマに関わらず白。PDF は API（backend/internal/reportpdf）が作る ===== */
 .cell-sub { display: block; margin-top: 1px; color: var(--muted); font-size: 11.5px; font-weight: 400; line-height: 1.35; }
 
 .report-sheet {
@@ -2684,14 +2684,18 @@ button.chat-option:hover { background: var(--tag-bg); }
   --score-bar: #016a71; --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --axis-zero: #8a919b; --danger: #b42318;
   /* 表と情報欄の罫線・見出しの背景（日本の帳票の形: 罫線で囲み、項目名のマスは薄い背景） */
   --rule: #b4bac4; --rule-strong: #4a515b; --head-bg: #eef0f3;
-  display: grid; width: min(100%, 210mm); aspect-ratio: 210 / 297; padding: 6mm; border-radius: 2px;
+  display: grid; width: min(100%, 420mm); aspect-ratio: 420 / 297; padding: 6mm; border-radius: 2px;
   background: #ffffff; color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3), 0 12px 32px rgba(0, 0, 0, 0.28);
   font-size: 13px; font-variant-numeric: tabular-nums;
 }
 /* 道具の行と紙を縦に並べる入れ物。台のカードは置かない（紙の端と二重の枠に見えるため） */
-.report-stage { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; row-gap: 12px; padding: 4px 0 8px; }
+/* 紙は A3 横なので、会話の列（約 740px）より広く出す（列の中央から左右へはみ出す。画面が狭いときは、列の幅のまま） */
+.report-stage {
+  --report-w: min(1280px, max(100%, calc(100vw - 280px)));
+  display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; row-gap: 12px; width: var(--report-w); margin-inline: calc(50% - var(--report-w) / 2); padding: 4px 0 8px;
+}
 /* 紙の上の道具の行（紙の外。右端を紙の右端にそろえる） */
-.report-toolbar { display: flex; justify-content: flex-end; width: min(100%, 210mm); }
+.report-toolbar { display: flex; justify-content: flex-end; width: min(100%, 420mm); }
 .report-toolbar__save {
   display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; border: 1px solid var(--border); border-radius: 8px;
   background: var(--surface); color: var(--text); cursor: pointer;
@@ -2725,16 +2729,23 @@ button.chat-option:hover { background: var(--tag-bg); }
 .report-sheet .ranking thead th { background: var(--head-bg); color: var(--text); font-weight: 600; }
 .report-sheet .ranking td.num { white-space: nowrap; }
 .report-sheet .ranking tbody th { white-space: normal; }
-/* 配置: 紙の中身の幅が 640px 未満（画面のチャット）は、表を横いっぱいにして、図を 2 つ並べる。640px 以上は 2 列 */
+/* 配置: 紙の中身の幅が 640px 未満は、表を横いっぱいにして、質量の内訳と強度の図を並べる。640px 以上は 2 列。960px 以上は 3 列（PDF と同じ。
+   左: 使う材料と量・物性／中: この配合・質量の内訳／右: 断熱性と強度の図）。3 列の入れ物（__col）は、狭いときは消える */
 .report-sheet__grid {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start;
-  grid-template-areas: "weigh weigh" "recipe recipe" "donut strength" "props props";
+  grid-template-areas: "weigh weigh" "recipe recipe" "donut strength" "props props" "cond cond";
 }
-.report-sheet__grid > * { min-width: 0; }
-/* 物性の表と、その下の断熱性の図 */
-.report-sheet__stack { display: grid; gap: 14px; align-content: start; }
+.report-sheet__grid > *, .report-sheet__col > * { min-width: 0; }
+.report-sheet__col { display: contents; }
 @container (min-width: 640px) {
-  .report-sheet__grid { column-gap: 16px; grid-template-areas: "weigh weigh" "recipe donut" "props strength"; }
+  .report-sheet__grid { column-gap: 16px; grid-template-areas: "weigh weigh" "recipe donut" "props strength" "cond strength"; }
+}
+@container (min-width: 960px) {
+  .report-sheet__grid { grid-template-columns: minmax(0, 44fr) minmax(0, 28fr) minmax(0, 28fr); grid-template-areas: none; column-gap: 24px; }
+  .report-sheet__col { display: grid; gap: 18px; align-content: start; }
+  .report-sheet__col > * { grid-area: auto !important; }
+  .report-info { grid-template-columns: repeat(3, max-content minmax(0, 1fr)); }
+  .report-sheet .ranking :is(th, td) { padding-inline: 6px; }
 }
 .report-sheet .report-section { margin: 0; }
 .donut-wrap { display: grid; justify-items: center; gap: 10px; }

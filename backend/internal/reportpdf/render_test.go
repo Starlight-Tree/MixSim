@@ -99,6 +99,11 @@ func TestRenderOnePage(t *testing.T) {
 	if n := len(regexp.MustCompile(`/Type /Page\b`).FindAll(out, -1)); n != 1 {
 		t.Errorf("ページ数 = %d（1 枚に収まるはず）", n)
 	}
+	// ページは A3 横（1190.55 × 841.89 pt）
+	box := regexp.MustCompile(`/MediaBox \[ 0 0 ([\d.]+) ([\d.]+) \]`).FindSubmatch(out)
+	if box == nil || string(box[1]) != "1190.55" || string(box[2]) != "841.89" {
+		t.Errorf("ページの大きさ = %q（A3 横 1190.55 × 841.89 のはず）", box)
+	}
 	if len(out) > 600_000 {
 		t.Errorf("大きすぎる: %d バイト（使った文字だけを埋め込むはず）", len(out))
 	}

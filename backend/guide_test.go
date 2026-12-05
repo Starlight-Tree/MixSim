@@ -501,7 +501,7 @@ func TestGuideNewDesignForOtherField(t *testing.T) {
 	}
 }
 
-// 結果のあとに「この配合でよいですか？」を聞き、OK なら A4 のレポートを出す（金額・1 m³ の配合・質量の内訳・物性と目標・強度の図）。
+// 結果のあとに「この配合でよいですか？」を聞き、OK なら A3 横のレポートを出す（金額・1 m³ の配合・質量の内訳・物性と目標・強度の図）。
 func TestGuideReport(t *testing.T) {
 	d := loadChatFixtureData(t)
 	turn, state := step(t, d, newChatState(), chatOp{Type: opStartGuide, Ratio: fp(4.8), Quantity: &chatQuantity{Method: quantityVolume, Volume: fp(1)}})

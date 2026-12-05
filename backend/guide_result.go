@@ -1,6 +1,6 @@
 package main
 
-// ガイドの結果（練る量・使う材料と量・物性。直したあとの変わる点、2 配合の間の根拠）と、A4 のレポート（金額・1 m³ の配合・強度の曲線）と、実際に行った処理。
+// ガイドの結果（練る量・使う材料と量・物性。直したあとの変わる点、2 配合の間の根拠）と、A3 横のレポート（金額・1 m³ の配合・強度の曲線）と、実際に行った処理。
 // 画面の JS（propose.ts の createProposal・calcStepOf ほか、report.ts の createStrengthSection）の値と文を作る。
 // 数値のマスは、丸める前の値（v）と表示の文字（t）の両方を返す。グラフは値だけを返し、描画は画面。
 
@@ -83,7 +83,7 @@ func (r *guideRun) showResult(plan *guidePlan) chatTurn {
 	reply.Actions = r.resultFollowUps()
 	reply.Question = reportQuestion
 	reply.Actions = append(reply.Actions,
-		choice("OK", "A4 のレポートを作ります", chatOp{Type: opGuideReport}),
+		choice("OK", "A3 横のレポートを作ります", chatOp{Type: opGuideReport}),
 		choice("条件を変える", "作る量・割増・ミキサーなどを直します", chatOp{Type: opGuideFix}))
 	r.done = true
 	last := g.clone()
@@ -684,10 +684,10 @@ func (r *guideRun) calcStep(plan *guidePlan, g guideDesign, total float64) chatS
 // reportZone は、レポートの作成日を書く時刻（日本時間）。
 var reportZone = time.FixedZone("JST", 9*60*60)
 
-// reportQuestion は、結果のあとに聞く確認。OK を選ぶと、A4 のレポートを出す（guide_report）。
+// reportQuestion は、結果のあとに聞く確認。OK を選ぶと、A3 横のレポートを出す（guide_report）。
 const reportQuestion = "この配合でよいですか？"
 
-// showReport は、結果を出した配合の、A4 1 枚のレポート。内容は結果の回答と同じ計算で、金額・1 m³ の配合・質量の内訳・物性と目標・強度の図を並べる。
+// showReport は、結果を出した配合の、A3 横 1 枚のレポート。内容は結果の回答と同じ計算で、金額・1 m³ の配合・質量の内訳・物性と目標・強度の図を並べる。
 // 結果を出していないとき（結果の前の操作）は、いまの質問に戻る。
 func (r *guideRun) showReport() chatTurn {
 	if r.last == nil || r.last.Pick == nil {
@@ -735,7 +735,7 @@ func (r *guideRun) showReport() chatTurn {
 	)
 	reply.Actions = r.resultFollowUps()
 	// OK のあと、シートの前に出す一言（会話の返事として）
-	r.notice("選んだ内容を A4 1 枚のレポートにまとめました。紙の右上の「↓」を押すと PDF で保存でき、「レポート」タブにも残ります。")
+	r.notice("選んだ内容を A3 横 1 枚のレポートにまとめました。紙の右上の「↓」を押すと PDF で保存でき、「レポート」タブにも残ります。")
 	reply.Divider = "シミュレーションが完了しました。ガイドモードを終了します。"
 	return r.turn(reply, stepResult)
 }

@@ -17,13 +17,14 @@ var fontRegular []byte
 //go:embed fonts/BIZUDPGothic-Bold.ttf
 var fontBold []byte
 
-// 紙（A4 縦）の寸法と枠。単位は mm。枠は余白の内側に引き、枠の内側にも余白を取る
+// 紙（A3 横）の寸法と枠。単位は mm。枠は余白の内側に引き、枠の内側にも余白を取る
 const (
-	pageW   = 210.0
+	pageW   = 420.0
 	pageH   = 297.0
-	margin  = 12.0
-	padding = 6.0
-	gutter  = 4.0 // 2 列の間
+	margin  = 14.0
+	padding = 7.0
+	gutter  = 7.0 // 列の間
+	columns = 3   // 本体の列の数
 )
 
 const (
@@ -52,9 +53,9 @@ var (
 	donutColors   = []rgb{{0x25, 0x7d, 0xe0}, {0xf4, 0x72, 0x30}, {0x00, 0xb8, 0x94}, {0x2c, 0x4f, 0xcf}, {0x8a, 0x91, 0x9b}}
 )
 
-// Render は、レポートを A4 1 枚の PDF にする。紙いっぱいに収まる最大の大きさ（1.2 倍から 0.05 刻みで下げる。下限は 0.7 倍）で描く。
+// Render は、レポートを A3 横 1 枚の PDF にする。紙いっぱいに収まる最大の大きさ（1.5 倍から 0.05 刻みで下げる。下限は 0.7 倍）で描く。
 func Render(doc Doc) ([]byte, error) {
-	for scale := 1.2; ; scale -= 0.05 {
+	for scale := 1.5; ; scale -= 0.05 {
 		out, bottom, limit, err := draw(doc, scale)
 		if err != nil {
 			return nil, err
@@ -159,6 +160,14 @@ func (p *pen) wrap(s string, w float64) []string {
 	}
 	if line != "" {
 		lines = append(lines, strings.TrimRight(line, " "))
+	}
+	// 最後の行が日本語 1 文字だけ（「…セメン」「ト」）にならないよう、前の行の最後の 1 文字を下ろす
+	if n := len(lines); n >= 2 {
+		last, prev := []rune(lines[n-1]), []rune(lines[n-2])
+		if len(last) == 1 && last[0] >= 0x80 && len(prev) >= 3 && prev[len(prev)-1] >= 0x80 {
+			lines[n-2] = string(prev[:len(prev)-1])
+			lines[n-1] = string(prev[len(prev)-1]) + lines[n-1]
+		}
 	}
 	return lines
 }
@@ -944,7 +953,8 @@ func (p *pen) scatter(s Scatter, x, y, w float64) float64 {
 // draw は、縮尺 scale で 1 枚に描く。下端の位置（mm）と、収める限界を返す。
 func draw(doc Doc, scale float64) (out []byte, bottom, limit float64, err error) {
 	pdf := &gopdf.GoPdf{}
-	pdf.Start(gopdf.Config{Unit: gopdf.UnitMM, PageSize: *gopdf.PageSizeA4})
+	// ページの大きさは、単位（mm）で渡す（A3 横: 420 × 297 mm）。定義済みの PageSizeA4 などは pt で、mm の単位には使えない
+	pdf.Start(gopdf.Config{Unit: gopdf.UnitMM, PageSize: gopdf.Rect{W: pageW, H: pageH}})
 	if err = pdf.AddTTFFontData(familyRegular, fontRegular); err != nil {
 		return nil, 0, 0, fmt.Errorf("フォントを読めません: %w", err)
 	}
@@ -972,42 +982,59 @@ func draw(doc Doc, scale float64) (out []byte, bottom, limit float64, err error)
 	p.rule(x, y, x+w, y, colBlack, 0.5)
 	y += 3.5 * p.k
 
-	// 情報欄: 項目名・値・項目名・値。最後が奇数なら横いっぱい
+	// 情報欄: 項目名・値を 3 組ずつ。最後の行が足りないときは、最後の値を横いっぱいに広げる
+	const pairs = 3
 	p.font(true, bodyPt)
 	var label float64
 	for _, it := range doc.Info {
 		label = math.Max(label, p.width(it.Term))
 	}
 	label += 2*p.padX() + 0.6
-	value := (w - 2*label) / 2
+	value := (w - pairs*label) / pairs
+	widths := make([]float64, 0, 2*pairs)
+	for i := 0; i < pairs; i++ {
+		widths = append(widths, label, value)
+	}
 	var rows [][]gcell
-	for i := 0; i < len(doc.Info); i += 2 {
-		row := []gcell{{t: doc.Info[i].Term, bold: true, fill: &colHead, color: colBody}}
-		if i+1 < len(doc.Info) {
-			row = append(row, gcell{t: doc.Info[i].Text}, gcell{t: doc.Info[i+1].Term, bold: true, fill: &colHead, color: colBody}, gcell{t: doc.Info[i+1].Text})
-		} else {
-			row = append(row, gcell{t: doc.Info[i].Text, span: 3})
+	for i := 0; i < len(doc.Info); i += pairs {
+		var row []gcell
+		last := min(pairs, len(doc.Info)-i)
+		for j := 0; j < last; j++ {
+			it := doc.Info[i+j]
+			cell := gcell{t: it.Text}
+			if j == last-1 && last < pairs {
+				cell.span = 1 + 2*(pairs-last)
+			}
+			row = append(row, gcell{t: it.Term, bold: true, fill: &colHead, color: colBody}, cell)
 		}
 		rows = append(rows, row)
 	}
-	y += p.grid(x, y, []float64{label, value, label, value}, rows) + 4.5*p.k
+	y += p.grid(x, y, widths, rows) + 5*p.k
 
-	// 使う材料と量（横いっぱい）
-	y += p.section(doc.Weigh, x, y, w) + 4.5*p.k
-
-	// 2 列: この配合 | 質量の内訳
-	half := (w - gutter) / 2
-	left := p.section(doc.Recipe, x, y, half)
-	right := p.donut(doc.Donut, x+half+gutter, y, half)
-	y += math.Max(left, right) + 4.5*p.k
-
-	// 2 列: 物性（と断熱性の図）| 強度の伸び方
-	left = p.section(doc.Props, x, y, half)
-	if len(doc.Conductivity.Points) > 0 {
-		left += 3.5*p.k + p.scatter(doc.Conductivity, x, y+left+3.5*p.k, half)
+	// 本体: 3 列。列の高さのいちばん高いところが、本体の下端
+	// 左の列（使う材料の表）は、材料名が縦に割れないよう、少し広くとる
+	share := [columns]float64{0.44, 0.28, 0.28}
+	inner := w - (columns-1)*gutter
+	colW := func(i int) float64 { return inner * share[i] }
+	colX := func(i int) float64 {
+		cx := x
+		for j := 0; j < i; j++ {
+			cx += colW(j) + gutter
+		}
+		return cx
 	}
-	right = p.strength(doc.Strength, x+half+gutter, y, half)
-	y += math.Max(left, right)
+	gap := 5 * p.k
+	// 左: 買う量と金額・物性と目標（結果）／中: 1 m³ の配合と質量の内訳（配合）／右: 断熱性と強度の図（図）
+	left := p.section(doc.Weigh, colX(0), y, colW(0))
+	left += gap + p.section(doc.Props, colX(0), y+left+gap, colW(0))
+	middle := p.section(doc.Recipe, colX(1), y, colW(1))
+	middle += gap + p.donut(doc.Donut, colX(1), y+middle+gap, colW(1))
+	var right float64
+	if len(doc.Conductivity.Points) > 0 {
+		right = p.scatter(doc.Conductivity, colX(2), y, colW(2)) + gap
+	}
+	right += p.strength(doc.Strength, colX(2), y+right, colW(2))
+	y += math.Max(left, math.Max(middle, right))
 	bottom = y
 
 	// 下端の行: 値が架空である注記と、アプリ名

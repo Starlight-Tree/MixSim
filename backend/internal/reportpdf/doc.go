@@ -1,4 +1,4 @@
-// Package reportpdf は、シミュレーションレポートを A4 1 枚の PDF にする。
+// Package reportpdf は、シミュレーションレポートを A3 横 1 枚の PDF にする。
 //
 // 値と文は呼び出し側（API の回答 guide_report）が作ったものをそのまま使い、ここでは計算しない（曲線の目盛りと図の座標だけを作る）。
 // 日本語は、BIZ UDPGothic（SIL Open Font License 1.1。fonts/OFL.txt）を埋め込む。PDF には、使った文字だけが入る。

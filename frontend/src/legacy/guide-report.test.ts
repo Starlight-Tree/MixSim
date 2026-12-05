@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// 結果のあとの「この配合でよいですか？」と、OK で出る A4 のレポートの描画と PDF の保存（API は録った回答。画面の骨組みは本物の jsdom）
+// 結果のあとの「この配合でよいですか？」と、OK で出る A3 横のレポートの描画と PDF の保存（API は録った回答。画面の骨組みは本物の jsdom）
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { choose, click, lastBot, log, settle, textOf } from "./fixtures/test-page.ts";
 import { dividers, panelOptions, play, scenario } from "./fixtures/walk.ts";
@@ -10,7 +10,7 @@ afterEach(() => {
 });
 
 describe("レポート", () => {
-  it("結果のあとに確認のパネルが出て、OK を選ぶと、A4 のレポートが出る", async () => {
+  it("結果のあとに確認のパネルが出て、OK を選ぶと、A3 横のレポートが出る", async () => {
     const steps = scenario("report");
     const api = await play("report", { to: steps.length - 1 });
     // 結果のあと: 入力欄の上のパネル「この配合でよいですか？」（OK・条件を変える）。回答のあとのボタンは、そのまま残る
@@ -24,7 +24,7 @@ describe("レポート", () => {
     // シートの前に、会話の返事として一言が出る（シートとは別の吹き出し）
     const lead = lastBot().previousElementSibling!;
     expect(lead.classList.contains("chat-msg--bot")).toBe(true);
-    expect(textOf(lead)).toContain("選んだ内容を A4 1 枚のレポートにまとめました。紙の右上の「↓」を押すと PDF で保存でき、「レポート」タブにも残ります。");
+    expect(textOf(lead)).toContain("選んだ内容を A3 横 1 枚のレポートにまとめました。紙の右上の「↓」を押すと PDF で保存でき、「レポート」タブにも残ります。");
     expect(lead.querySelector(".report-sheet")).toBeNull();
     // レポートのあとに、ガイドモードの終わりの区切り
     expect(dividers().pop()).toBe("シミュレーションが完了しました。ガイドモードを終了します。");

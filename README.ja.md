@@ -12,7 +12,7 @@
 
 | ガイドモード | シミュレーションレポート |
 |---|---|
-| <a href="docs/images/guide.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/guide-dark.png"><img alt="ガイドモードの結果。選んだ配合を練る量と、使う材料の量と荷姿の表" src="docs/images/guide.png"></picture></a> | <a href="docs/images/report.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/report-dark.png"><img alt="A4 の紙の形で出るシミュレーションレポート。配合・練る量・使う材料と買う金額" src="docs/images/report.png"></picture></a> |
+| <a href="docs/images/guide.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/guide-dark.png"><img alt="ガイドモードの結果。選んだ配合を練る量と、使う材料の量と荷姿の表" src="docs/images/guide.png"></picture></a> | <a href="docs/images/report.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/report-dark.png"><img alt="A3 横の紙の形で出るシミュレーションレポート。配合・練る量・使う材料と買う金額" src="docs/images/report.png"></picture></a> |
 
 | 配合マスタ | 物性データ |
 |---|---|
@@ -21,7 +21,7 @@
 ## 特徴
 
 - **チャット:** 材料や配合について、文章で質問できます（Google ログインが必要）。AI（Gemini）は質問を決まった操作に直すだけで、数値と表は API（Go）が計算します。1 日の回数に上限があります。
-- **ガイドモード:** 性能を選ぶと、配合の候補と材料の量が出ます（コンクリートのみ）。最後に、A4 1 枚のシミュレーションレポート（金額・1 m³ の配合・熱伝導率と強度の図）を作り、PDF で保存できます。「レポート」タブから開き直せます（ブラウザーにだけ残ります）。計算は API（Go）で、AI もログインも使いません。
+- **ガイドモード:** 性能を選ぶと、配合の候補と材料の量が出ます（コンクリートのみ）。最後に、A3 横 1 枚のシミュレーションレポート（金額・1 m³ の配合・熱伝導率と強度の図）を作り、PDF で保存できます。「レポート」タブから開き直せます（ブラウザーにだけ残ります）。計算は API（Go）で、AI もログインも使いません。
 - **配合マスタ・材料マスタ:** 一覧と詳細を表示します。
 - **物性データ:** コンクリートと保温材を表とグラフで比べます。
 

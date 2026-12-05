@@ -1,4 +1,4 @@
-# API の実行用（今の mixsim-api と、新しい mixsim-api-v2 が使う）。
+# API v2（Cloud Run mixsim-api-v2）の実行用。名前は、削除した旧 API と同じ mixsim-api。
 # プロジェクトの役割は、AlloyDB へ繋ぐ分だけ（project_iam.tf）。Secret は secret.tf と secret_alloydb.tf で読む分だけ。
 resource "google_service_account" "api" {
   account_id   = "mixsim-api"

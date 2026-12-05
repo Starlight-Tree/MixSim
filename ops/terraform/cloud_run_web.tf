@@ -118,7 +118,7 @@ resource "google_cloud_run_v2_service" "web" {
   lifecycle {
     prevent_destroy = true
 
-    # gcloud run deploy が配備のたびに書き換える項目だけ（cloud_run.tf の mixsim-api と同じ）。ほかの違いは plan に出す。
+    # gcloud run deploy が配備のたびに書き換える項目だけ。ほかの違いは plan に出す。
     ignore_changes = [
       # 配備に使った道具の名前と版（gcloud が入れる。gcloud を更新すると版が変わる）
       client,

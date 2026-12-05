@@ -1,8 +1,8 @@
 # MixSim の本番の Google Cloud を管理する（プロジェクトの ID は、variables.tf の project_id で渡す）。
 # apply は、取り込みも含めてクラウドへの書き込みで、このリポジトリの CI や workflow からは流さない。
 #
-# 管理するもの: 手順で有効にした API・API の実行用のサービスアカウント・Secret database-url の入れ物と読む権限・
-#               Artifact Registry・Cloud Run の API と公開の設定・通知の予算。
+# 管理するもの: 手順で有効にした API・API の実行用のサービスアカウント・Secret gemini-api-key の入れ物と読む権限・
+#               Artifact Registry・通知の予算。（旧 API の Cloud Run mixsim-api と Secret database-url は、2026-12-06 に削除し、ここからも外した）
 #               GCP 集約で足した分: 画面（mixsim-web）と GitHub Actions（mixsim-db-actions）のサービスアカウント・
 #               AlloyDB へ繋ぐプロジェクトの役割・AlloyDB と画面の Secret の入れ物と読む権限・
 #               Cloud Run の mixsim-web と mixsim-api-v2（イメージのタグを渡したときだけ）・GitHub Actions 用の Workload Identity Federation。

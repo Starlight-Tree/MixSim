@@ -1,8 +1,8 @@
-# API v2（Go）。GCP 集約後の API。今の mixsim-api と同じ作りで、DB へは AlloyDB Auth Proxy のサイドカー経由（127.0.0.1:5432）で繋ぐ。
-# 今の API（cloud_run.tf の mixsim-api）は、切り替えまで変えない。実行用のサービスアカウントは同じ mixsim-api を使う。
+# API v2（Go）。GCP 集約後の API。DB へは AlloyDB Auth Proxy のサイドカー経由（127.0.0.1:5432）で繋ぐ。
+# 旧 API（Cloud Run の mixsim-api。Prisma Postgres 用）は、2026-12-06 に削除した。実行用のサービスアカウントは、名前が同じ mixsim-api のものを使う。
 #
 # 作るのは、イメージのタグ（変数 api_v2_image_tag）を渡したときだけ。先に要るもの（順は ops/alloydb/README.md）:
-# - イメージ: mixsim/api:<タグ>（今の API と同じイメージの置き場）を push しておく。
+# - イメージ: mixsim/api:<タグ>（Artifact Registry のリポジトリ mixsim）を push しておく。
 # - Secret の版: database-url-alloydb（ops/alloydb/bootstrap.sh）。gemini-api-key は既にある。版が無いと、作成が失敗する。
 #
 # 設定は、ここで変える。配備は、イメージだけ gcloud run deploy mixsim-api-v2 --container=api --image=… で替える。
@@ -10,7 +10,7 @@
 # --region などコンテナごとでないフラグは、--container より前に書く。
 # それ以外の設定のフラグは付けない（付けると、次の apply が戻そうとする）。
 #
-# MATERIAL_REGISTER_EMAILS は、cloud_run.tf と同じ理由で、env の value に書かない（足すときは Secret にする）。
+# MATERIAL_REGISTER_EMAILS は、env の value に書かない（plan の出力と状態ファイルに値がそのまま出る。足すときは Secret にして、secret_key_ref だけを書く。版は Terraform で作らない）。
 
 resource "google_cloud_run_v2_service" "api_v2" {
   count = var.api_v2_image_tag == null ? 0 : 1
@@ -127,7 +127,7 @@ resource "google_cloud_run_v2_service" "api_v2" {
   lifecycle {
     prevent_destroy = true
 
-    # gcloud run deploy が配備のたびに書き換える項目だけ（cloud_run.tf の mixsim-api と同じ）。ほかの違いは plan に出す。
+    # gcloud run deploy が配備のたびに書き換える項目だけ。ほかの違いは plan に出す。
     ignore_changes = [
       # 配備に使った道具の名前と版（gcloud が入れる。gcloud を更新すると版が変わる）
       client,

@@ -2,9 +2,7 @@ locals {
   project_id     = var.project_id
   project_number = "927523822591"
   region         = "asia-northeast1"
-  web_origin     = "https://mixsim.starlight-tree.workers.dev"
-
-  # GCP 集約後の公開 URL（旧 web_origin は今の mixsim-api が使うので、そのまま残す）。
+  # 公開 URL（GCP 集約後）。
   # Cloud Run の決まった形（サービス名・プロジェクト番号・リージョン）で、サービスを作る前から分かる。
   # web と API v2 が互いの URL を env に持つので、サービスの属性ではなく、ここで組み立てる（循環を避ける）。
   web_run_origin    = "https://mixsim-web-${local.project_number}.${local.region}.run.app"
@@ -45,12 +43,6 @@ variable "budget_id" {
     condition     = can(regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", var.budget_id))
     error_message = "予算の ID（UUID の形）を渡す。"
   }
-}
-
-variable "api_image_tag" {
-  description = "Cloud Run を新しく作るときだけ使うイメージのタグ。作った後は gcloud run deploy が替え、Terraform は戻さない"
-  type        = string
-  default     = "1956f66"
 }
 
 variable "budget_amount_jpy" {

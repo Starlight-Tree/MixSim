@@ -1,7 +1,7 @@
 # プロジェクトの役割。AlloyDB へ繋ぐ分だけ付ける。
 # - roles/alloydb.client: Auth Proxy（Cloud Run のサイドカー・GitHub Actions のプロキシ）が AlloyDB に接続する。
 # - roles/serviceusage.serviceUsageConsumer: Auth Proxy が、プロジェクトの AlloyDB の API を呼ぶ。
-# 付ける先は、画面（mixsim-web）・API（mixsim-api。今の API と API v2 が使う）・DB 作業（mixsim-db-actions）。
+# 付ける先は、画面（mixsim-web）・API v2（サービスアカウント mixsim-api）・DB 作業（mixsim-db-actions）。
 # Secret を読む権限は、ここではなく Secret ごとに付ける（secret.tf・secret_alloydb.tf）。
 locals {
   alloydb_client_roles = toset([

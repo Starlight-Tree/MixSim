@@ -1668,6 +1668,8 @@ tr.is-clickable.is-selected:hover {
   margin-top: 0;
 }
 
+[data-view='simulate']:has(.chat-entry) .chat-dock::before { display: none; }
+
 /* 最初の画面の入力欄は狭くする */
 [data-view='simulate']:has(.chat-entry) .chat-composer {
   width: min(40rem, 100%);
@@ -2381,6 +2383,20 @@ button.chat-option:hover { background: var(--tag-bg); }
   background: var(--bg);
 }
 
+/* 背景を、紙（レポート）と同じ幅まで広げ、上端は溶かす。会話の列より広い紙が、入力欄の左右にはみ出して切れて見えないように */
+.chat-dock::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: -28px;
+  bottom: 0;
+  left: 50%;
+  width: min(1280px, max(100%, calc(100vw - 280px)));
+  transform: translateX(-50%);
+  background: linear-gradient(to bottom, transparent, var(--bg) 28px);
+  pointer-events: none;
+}
+
 /* 決めた内容 */
 .chat-trail {
   display: flex;
@@ -2688,19 +2704,20 @@ button.chat-option:hover { background: var(--tag-bg); }
   background: #ffffff; color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3), 0 12px 32px rgba(0, 0, 0, 0.28);
   font-size: 13px; font-variant-numeric: tabular-nums;
 }
-/* 道具の行と紙を縦に並べる入れ物。台のカードは置かない（紙の端と二重の枠に見えるため） */
+/* 紙を入れる入れ物。台のカードは置かない（紙の端と二重の枠に見えるため） */
 /* 紙は A3 横（幅 1280px で組む。JS が、入れ物の幅に合わせて拡縮する）。会話の列（約 740px）より広く出す（列の中央から左右へはみ出す。画面が狭いときは、列の幅のまま） */
 .report-stage {
   --report-w: min(1280px, max(100%, calc(100vw - 280px)));
-  display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; row-gap: 12px; width: var(--report-w); margin-inline: calc(50% - var(--report-w) / 2); padding: 4px 0 8px;
+  position: relative;
+  display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; width: var(--report-w); margin-inline: calc(50% - var(--report-w) / 2); padding: 4px 0 8px;
 }
-/* 紙の上の道具の行（紙の外。右端を紙の右端にそろえる） */
-.report-toolbar { display: flex; justify-content: flex-end; width: 100%; }
+/* 紙の右上に重ねる道具（保存）。拡縮する紙の外に置くので、大きさは変わらない。見出しの行の右側は空いている */
+.report-toolbar { position: absolute; z-index: 1; top: 28px; right: 28px; }
 .report-toolbar__save {
-  display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; border: 1px solid var(--border); border-radius: 8px;
-  background: var(--surface); color: var(--text); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 1px solid #b4bac4; border-radius: 8px;
+  background: #ffffff; color: #2b3038; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); cursor: pointer;
 }
-.report-toolbar__save:hover { border-color: var(--primary); background: var(--tag-bg); }
+.report-toolbar__save:hover { border-color: var(--primary); background: #eef0f3; }
 .report-toolbar__save:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 /* 紙の周囲の枠（余白の内側に細い線。下端の行を、紙の下に寄せる） */
 .report-sheet__frame {

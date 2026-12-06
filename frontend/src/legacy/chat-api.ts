@@ -203,7 +203,7 @@ const textOfInvalid = () => `その入力は受け付けられませんでした
 function showFailure({ status, code, retryAfter }: TurnFailure) {
   const text =
     status === 401
-      ? "自由入力は、ログインした人だけが使えます。"
+      ? "ログインの有効期限が切れたようです。もう一度ログインしてください。"
       : status === 400 && code === "invalid_request"
         ? textOfInvalid()
         : code === "quota_user" || code === "quota_all"

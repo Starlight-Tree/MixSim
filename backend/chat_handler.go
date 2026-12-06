@@ -6,7 +6,8 @@ package main
 // 認証と上限は、画面の Worker ではなく、ここ（Go）に置く（API の URL は直接呼べる）。
 // ボタンの操作（op）は、AI も回数も使わない。ログインを求めるかは chatButtonsNeedLogin（本人の決定待ち）。
 // 認証は、本文を読む前に行う: Authorization がある要求は、本文を読む前に検証する（無効なら、text でも op でも 401。本文は読まない）。
-// Authorization がない要求は、text か op かを本文で決めるので読む（16 KB まで）。text なら、ここで 401 にして終わる。
+// Authorization がない要求（未ログイン）も、text・op とも通す。text は、未ログインの人たち全員で 1 つの枠（chatSubjectAnon）と全体の枠で数える。
+// 短時間の連打は、ログイン中は sub、未ログインは接続元（画面のサーバーが付ける X-Mixsim-Client）ごとに見る。無効な Authorization は、これまでどおり 401。
 
 import (
 	"bytes"
@@ -54,6 +55,7 @@ type chatService struct {
 	interpreter Interpreter
 	usage       chatUsageStore
 	userLimit   int
+	anonLimit   int
 	allLimit    int
 	// 1 回の出力の上限（思考を含む。CHAT_MAX_OUTPUT_TOKENS。費用の天井は、回数の上限 × この値）
 	maxOutputTokens int
@@ -63,7 +65,7 @@ type chatService struct {
 
 func newChatService(interpreter Interpreter, usage chatUsageStore, userLimit, allLimit int) *chatService {
 	return &chatService{
-		interpreter: interpreter, usage: usage, userLimit: userLimit, allLimit: allLimit, maxOutputTokens: chatMaxOutputTokens,
+		interpreter: interpreter, usage: usage, userLimit: userLimit, anonLimit: defaultDailyLimitAnon, allLimit: allLimit, maxOutputTokens: chatMaxOutputTokens,
 		limiter: newChatLimiter(time.Now), now: time.Now,
 	}
 }
@@ -109,6 +111,16 @@ func writeTooFast(w http.ResponseWriter, retry time.Duration, code string, detai
 	}
 	w.Header().Set("Retry-After", strconv.Itoa(seconds))
 	writeChatError(w, http.StatusTooManyRequests, code, detail)
+}
+
+// anonymousKey は、未ログインの人の短時間の連打を見る単位。画面のサーバーが付ける X-Mixsim-Client（接続元の IP。frontend/src/lib/rate-limit.ts の clientKey）。
+// API は直接呼べるので偽れるが、日の上限（chatSubjectAnon・全体）は偽れない。偽って得られるのは、連打の余裕だけ。形が違う・無いときは、1 つにまとめる。
+func anonymousKey(r *http.Request) string {
+	v := strings.TrimSpace(r.Header.Get("X-Mixsim-Client"))
+	if len(v) < 2 || len(v) > 48 || strings.Trim(v, "0123456789abcdef:./") != "" {
+		v = "unknown"
+	}
+	return "anon:" + v
 }
 
 // requireUser は、正しい JWT（Authorization: Bearer）のログイン中の人だけを通す。認証の失敗は、固定の文だけで、理由は返さない。
@@ -277,18 +289,8 @@ func responseOf(turn chatTurn, quota *chatQuota) chatResponse {
 	return chatResponse{V: 1, Understood: turn.understood, Reply: turn.reply, Steps: turn.steps, State: turn.state, Trail: turn.trail, Quota: quota}
 }
 
-// chatText は、自由入力。AI で操作に翻訳して、計算は Go がする。verified は、本文を読む前に確かめた人（Authorization がなければ nil）。
+// chatText は、自由入力。AI で操作に翻訳して、計算は Go がする。verified は、本文を読む前に確かめた人（Authorization がなければ nil＝未ログイン）。
 func (s *server) chatText(w http.ResponseWriter, r *http.Request, req chatRequest, verified *auth.Identity) {
-	if verified == nil {
-		// Authorization がない（または、ログインの設定がない）。401 か 503 で終わる
-		if _, ok := s.requireUser(w, r); !ok {
-			return
-		}
-		// ここには来ない。来たら、人が分からないまま進めず、閉じる
-		s.chatFail(w, r, errors.New("認証の結果がありません"))
-		return
-	}
-	identity := *verified
 	text, ok := validUtterance(req.Input.Text)
 	if !ok {
 		writeChatError(w, http.StatusBadRequest, codeInvalidRequest, "入力が正しくありません")
@@ -300,8 +302,14 @@ func (s *server) chatText(w http.ResponseWriter, r *http.Request, req chatReques
 		return
 	}
 
+	// 数える単位。ログイン中は本人の sub と本人の枠。未ログインは、全員で 1 つの枠と、接続元ごとの連打の見張り
+	subject, limit, limiterKey := chatSubjectAnon, chat.anonLimit, anonymousKey(r)
+	if verified != nil {
+		subject, limit, limiterKey = verified.Sub, chat.userLimit, verified.Sub
+	}
+
 	// 頻度・同時数（メモリー）。断られた回は、DB も提供元も使わない
-	release, err := chat.limiter.acquire(identity.Sub)
+	release, err := chat.limiter.acquire(limiterKey)
 	if err != nil {
 		var fast *chatTooFast
 		if errors.As(err, &fast) {
@@ -320,7 +328,7 @@ func (s *server) chatText(w http.ResponseWriter, r *http.Request, req chatReques
 		writeTooFast(w, untilReset(now), codeQuotaAll, "今日の自由入力の上限に達しました")
 		return
 	}
-	if chat.limiter.isExhausted(day, identity.Sub) {
+	if chat.limiter.isExhausted(day, subject) {
 		writeTooFast(w, untilReset(now), codeQuotaUser, "今日の自由入力の上限に達しました")
 		return
 	}
@@ -348,14 +356,14 @@ func (s *server) chatText(w http.ResponseWriter, r *http.Request, req chatReques
 	interpretRequest.MaxOutputTokens = chat.maxOutputTokens
 
 	// 回数の予約。数えられないとき（DB の失敗）は、提供元を呼ばない
-	reservation, err := chat.usage.ReserveChatCall(ctx, day, identity.Sub, chat.userLimit, chat.allLimit)
+	reservation, err := chat.usage.ReserveChatCall(ctx, day, subject, limit, chat.allLimit)
 	if err != nil {
 		s.logf("チャットの回数を数えられません (%T)", err)
 		writeChatError(w, http.StatusServiceUnavailable, codeChatDisabled, "チャットは使えません")
 		return
 	}
 	if reservation.UserCalls == nil {
-		chat.limiter.markExhausted(day, identity.Sub)
+		chat.limiter.markExhausted(day, subject)
 		writeTooFast(w, untilReset(now), codeQuotaUser, "今日の自由入力の上限に達しました")
 		return
 	}
@@ -364,9 +372,9 @@ func (s *server) chatText(w http.ResponseWriter, r *http.Request, req chatReques
 		writeTooFast(w, untilReset(now), codeQuotaAll, "今日の自由入力の上限に達しました")
 		return
 	}
-	quota := &chatQuota{Used: *reservation.UserCalls, Limit: chat.userLimit}
+	quota := &chatQuota{Used: *reservation.UserCalls, Limit: limit}
 	// 残り回数の表示は、全体が先に尽きそうなら全体を優先する
-	if chat.allLimit-*reservation.AllCalls < chat.userLimit-*reservation.UserCalls {
+	if chat.allLimit-*reservation.AllCalls < limit-*reservation.UserCalls {
 		quota = &chatQuota{Used: *reservation.AllCalls, Limit: chat.allLimit}
 	}
 

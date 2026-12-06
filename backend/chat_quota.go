@@ -18,6 +18,8 @@ import (
 const (
 	defaultDailyLimitUser = 50
 	defaultDailyLimitAll  = 300
+	// 未ログインの人たち全員で分ける 1 日の枠（ログイン中の人の枠・全体の枠とは別。悪用で全体を使い切られても、ログイン中の人は使える）
+	defaultDailyLimitAnon = 100
 	// 同じ人の 1 分あたりの回数、全体の同時の数（同じ人の同時は 1）
 	chatPerUserPerMinute = 6
 	chatGlobalConcurrent = 4
@@ -27,6 +29,9 @@ const (
 
 // chatSubjectAll は、全体の行の subject（sub は 8 文字以上なので重ならない）。
 const chatSubjectAll = "*"
+
+// chatSubjectAnon は、未ログインの人たち全員で 1 つの枠の subject（"*" で始まるので、ログインの sub とは重ならない）。
+const chatSubjectAnon = "*anon"
 
 // japanTime は、日付の切れ目の時刻（日本時間。時差のデータがない実行環境でも動くよう、固定の +9 時間）。
 var japanTime = time.FixedZone("JST", 9*60*60)

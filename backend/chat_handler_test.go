@@ -137,13 +137,13 @@ func TestChatTextEndToEnd(t *testing.T) {
 func TestChatDoesNotCallProvider(t *testing.T) {
 	good := aiOutput(t, map[string]any{"action": "clarify"})
 
-	t.Run("未ログイン・鍵が取れない・期限切れ", func(t *testing.T) {
+	t.Run("無効なトークン・鍵が取れない", func(t *testing.T) {
 		env := newChatEnv(t, scripted(good), 20, 100)
 		for _, tc := range []struct {
 			token string
 			want  int
 			code  string
-		}{{"", 401, codeLoginRequired}, {"bad", 401, codeLoginRequired}, {"down", 503, codeLoginUnavailable}} {
+		}{{"bad", 401, codeLoginRequired}, {"down", 503, codeLoginUnavailable}} {
 			r := env.post(t, tc.token, textTurn("こんにちは"))
 			if r.Code != tc.want || errorCode(t, r) != tc.code {
 				t.Errorf("token=%q: %d %s", tc.token, r.Code, r.Body)
@@ -157,12 +157,15 @@ func TestChatDoesNotCallProvider(t *testing.T) {
 		}
 	})
 
-	t.Run("ログインの設定がない", func(t *testing.T) {
+	t.Run("ログインの設定がなくても、未ログインとして使える（枠は未ログインの分）", func(t *testing.T) {
 		env := newChatEnv(t, scripted(good), 20, 100)
 		handler := newServerWithChat(newFixtureStore(t), nil, testRegistrants, env.logs.logf, env.service)
 		env.handler = handler
-		if r := env.post(t, "u1", textTurn("こんにちは")); r.Code != 503 || errorCode(t, r) != codeLoginUnavailable {
+		if r := env.post(t, "u1", textTurn("こんにちは")); r.Code != 200 {
 			t.Errorf("%d %s", r.Code, r.Body)
+		}
+		if got := env.usage.(*memoryUsage).rows["2026-12-02|"+chatSubjectAnon]; got != 1 {
+			t.Errorf("未ログインの枠: %d", got)
 		}
 	})
 
@@ -317,14 +320,15 @@ func TestChatAuthenticatesBeforeReadingBody(t *testing.T) {
 		}
 	})
 
-	t.Run("text: トークンがなければ、本文で text と分かって 401（提供元も DB も使わない）", func(t *testing.T) {
+	t.Run("text: トークンがなくても通る（未ログインの枠と全体の枠に数える。本人の枠は使わない）", func(t *testing.T) {
 		env := newChatEnv(t, scripted(good), 20, 100)
 		r, _ := send(env, "", textTurn("こんにちは"))
-		if r.Code != 401 || errorCode(t, r) != codeLoginRequired {
-			t.Errorf("%d %s", r.Code, r.Body)
+		if r.Code != 200 || env.interpreter.calls() != 1 {
+			t.Errorf("%d %s calls=%d", r.Code, r.Body, env.interpreter.calls())
 		}
-		if env.interpreter.calls() != 0 || env.usage.(*memoryUsage).calls != 0 {
-			t.Error("提供元か DB を使いました")
+		rows := env.usage.(*memoryUsage).rows
+		if rows["2026-12-02|"+chatSubjectAnon] != 1 || rows["2026-12-02|*"] != 1 || len(rows) != 2 {
+			t.Errorf("回数の行: %v", rows)
 		}
 	})
 
@@ -346,11 +350,11 @@ func TestChatAuthenticatesBeforeReadingBody(t *testing.T) {
 		}
 	})
 
-	t.Run("ログインの設定がない: トークンがあっても、text は 503", func(t *testing.T) {
+	t.Run("ログインの設定がない: トークンがあっても、未ログインとして text を通す", func(t *testing.T) {
 		env := newChatEnv(t, scripted(good), 20, 100)
 		env.handler = newServerWithChat(newFixtureStore(t), nil, testRegistrants, env.logs.logf, env.service)
 		r, _ := send(env, "u1", textTurn("こんにちは"))
-		if r.Code != 503 || errorCode(t, r) != codeLoginUnavailable {
+		if r.Code != 200 {
 			t.Errorf("%d %s", r.Code, r.Body)
 		}
 		// ボタンは、トークンを見ずに使える

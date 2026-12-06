@@ -6,6 +6,7 @@ package main
 //	GEMINI_API_KEY          Gemini API のキー（CHAT_PROVIDER=gemini_api のとき）。空・形が不正（空白・改行・全角を含む）なら、理由を出して自由入力だけ 503
 //	GEMINI_MODEL            モデル。既定 gemini-3.5-flash-lite。-latest の別名は使えない
 //	CHAT_DAILY_LIMIT_USER   1 人の 1 日（日本時間）の自由入力の上限。既定 50。0 は、全員が断られる
+//	CHAT_DAILY_LIMIT_ANON   未ログインの人たち全員で分ける 1 日の枠。既定 100（全体の上限とは別に数える）
 //	CHAT_DAILY_LIMIT_ALL    全体の 1 日の上限。既定 300
 //	CHAT_MAX_OUTPUT_TOKENS  1 回の出力の上限（思考を含む）。既定 1024（64〜8192）
 //
@@ -26,7 +27,7 @@ const (
 )
 
 var (
-	errChatLimit  = fmt.Errorf("CHAT_DAILY_LIMIT_USER・CHAT_DAILY_LIMIT_ALL は 0〜%d の整数にしてください", highestDailyLimit)
+	errChatLimit  = fmt.Errorf("CHAT_DAILY_LIMIT_USER・CHAT_DAILY_LIMIT_ANON・CHAT_DAILY_LIMIT_ALL は 0〜%d の整数にしてください", highestDailyLimit)
 	errChatOutput = fmt.Errorf("CHAT_MAX_OUTPUT_TOKENS は %d〜%d の整数にしてください", lowestOutputLimit, highestOutputLimit)
 )
 
@@ -53,6 +54,10 @@ func newChatFromEnv(get func(string) string, usage chatUsageStore, logf func(str
 	if err != nil {
 		return nil, err
 	}
+	anonLimit, err := dailyLimit(get, "CHAT_DAILY_LIMIT_ANON", defaultDailyLimitAnon)
+	if err != nil {
+		return nil, err
+	}
 	allLimit, err := dailyLimit(get, "CHAT_DAILY_LIMIT_ALL", defaultDailyLimitAll)
 	if err != nil {
 		return nil, err
@@ -62,6 +67,7 @@ func newChatFromEnv(get func(string) string, usage chatUsageStore, logf func(str
 		return nil, err
 	}
 	service := newChatService(newInterpreterFromEnv(get, logf), usage, userLimit, allLimit)
+	service.anonLimit = anonLimit
 	service.maxOutputTokens = maxOutput
 	return service, nil
 }

@@ -1,4 +1,4 @@
-// ログイン（Identity Platform。Google と、デモ用の共有アカウント 1 つのメールログイン）。画面のサーバー（Next.js。Cloud Run の mixsim-web）の中で、セッションを作って確かめる。
+// ログイン（Identity Platform。Google と、デモ用の共有アカウント 1 つのメールログイン）。画面のサーバー（Next.js。Cloud Run の mixsim）の中で、セッションを作って確かめる。
 //   - ログインの操作そのもの（Google の画面を開き、本人が許可する）は、ブラウザーの Firebase SDK（src/components/LoginButton.tsx）がする。
 //     終わると、Google が発行した ID トークン（1 時間）がブラウザーに届く。
 //   - ブラウザーは、その ID トークンを POST /api/auth/session（app/api/auth/session/route.ts）で送る。ここで ID トークンを確かめ、

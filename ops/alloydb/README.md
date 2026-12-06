@@ -1,6 +1,6 @@
 # ops/alloydb（AlloyDB Express の作成と準備）
 
-本番の DB を、Prisma Postgres から AlloyDB Express に移すための手順。画面（Cloud Run `mixsim-web`）と API v2（Cloud Run `mixsim-api-v2`）は、
+本番の DB を、Prisma Postgres から AlloyDB Express に移すための手順。画面（Cloud Run `mixsim`）と API v2（Cloud Run `mixsim-api-v2`）は、
 AlloyDB Auth Proxy のサイドカー経由で、`127.0.0.1:5432` に普通の PostgreSQL として繋ぐ。
 今の本番（Worker `mixsim`・Cloud Run `mixsim-api`・Prisma）は、切り替えまで一切変えない。ここの手順は、別の名前の資源を足すだけ。
 
@@ -56,7 +56,7 @@ terraform apply     # 承認を得てから
 
 - import の 6: すでに有効な API 4 つ（`alloydb`・`cloudresourcemanager`・`iam`・`iamcredentials`）と、作成済みの Secret `google-client-id`・`google-client-secret`（`imports.tf`）。
 - add の 24: API `sts` ・サービスアカウント 2（`mixsim-web`・`mixsim-db-actions`）・プロジェクトの役割 6・Secret の入れ物 4・Secret の読む権限 8・Workload Identity Federation 3。
-- Cloud Run（`mixsim-web`・`mixsim-api-v2`）は、`web_image_tag`・`api_v2_image_tag` が `null` のあいだは作らない（手順 6 で作る）。
+- Cloud Run（`mixsim`・`mixsim-api-v2`）は、`web_image_tag`・`api_v2_image_tag` が `null` のあいだは作らない（手順 6 で作る）。
 
 apply のあと、GitHub の Settings の Variables に、次の 2 つを入れる（秘密ではない）。`terraform output` で読める。
 
@@ -115,7 +115,7 @@ Secret の版（`database-url-alloydb`・`gemini-api-key`）が無いと、作�
 
 ### 7. 確かめる
 
-- 画面: `https://mixsim-web-927523822591.asia-northeast1.run.app/login`・`/privacy` が 200。
+- 画面: `https://mixsim-927523822591.asia-northeast1.run.app/login`・`/privacy` が 200。
 - API v2: `https://mixsim-api-v2-927523822591.asia-northeast1.run.app/health` が 200。
 - 止まっていた DB の再開は約 20 秒かかりうる。最初の 1 回だけ遅いのは、想定のうち。
 
@@ -123,14 +123,14 @@ Secret の版（`database-url-alloydb`・`gemini-api-key`）が無いと、作�
 （コンテナごとでないフラグ（`--region` など）は、`--container` より前に書く）。設定のフラグは付けない（次の apply が戻そうとする）。
 
 ```sh
-gcloud run deploy mixsim-web --region=asia-northeast1 --container=web --image=asia-northeast1-docker.pkg.dev/mixsim-app/mixsim/web:<タグ>
+gcloud run deploy mixsim --region=asia-northeast1 --container=web --image=asia-northeast1-docker.pkg.dev/mixsim-app/mixsim/web:<タグ>
 gcloud run deploy mixsim-api-v2 --region=asia-northeast1 --container=api --image=asia-northeast1-docker.pkg.dev/mixsim-app/mixsim/api:<タグ>
 ```
 
 ## 戻し方
 
 - **切り替えの前**: 今の本番は変えていないので、戻す操作は要らない。新しい資源を使わないだけ。
-- **配備を 1 つ前に戻す**: `gcloud run services update-traffic mixsim-web --to-revisions=<前のリビジョン>=100 --region=asia-northeast1`（`mixsim-api-v2` も同じ）。
+- **配備を 1 つ前に戻す**: `gcloud run services update-traffic mixsim --to-revisions=<前のリビジョン>=100 --region=asia-northeast1`（`mixsim-api-v2` も同じ）。
 - **Cloud Run を消す**: Terraform の `prevent_destroy` と `deletion_protection` が止める。承認を得て、その 2 つを外す差分を作ってから消す。
 - **Express を消す**（Express にはバックアップが無い。消すとデータは戻らない。今は架空のサンプルデータだけ）:
   ```sh

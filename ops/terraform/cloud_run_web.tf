@@ -7,7 +7,7 @@
 # - ログインの設定: identity_platform.tf（Identity Platform の設定・API キー・セッション Cookie を作る権限）。
 #
 # 設定（環境変数・Secret の参照・台数・CPU とメモリ・時間切れ・サイドカー）は、ここで変える。
-# 配備は、イメージだけ gcloud run deploy mixsim-web --container=web --image=… で替える。
+# 配備は、イメージだけ gcloud run deploy mixsim --container=web --image=… で替える。
 # コンテナが 2 つあるので、--container=web を付けて、アプリ側だけを指す（プロキシのイメージは Terraform が持つ）。
 # --region などコンテナごとでないフラグは、--container より前に書く。
 # それ以外の設定のフラグは付けない（付けると、次の apply が戻そうとする）。
@@ -15,7 +15,7 @@
 resource "google_cloud_run_v2_service" "web" {
   count = var.web_image_tag == null ? 0 : 1
 
-  name     = "mixsim-web"
+  name     = "mixsim"
   location = local.region
   ingress  = "INGRESS_TRAFFIC_ALL"
 

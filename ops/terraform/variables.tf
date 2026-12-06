@@ -5,7 +5,7 @@ locals {
   # 公開 URL（GCP 集約後）。
   # Cloud Run の決まった形（サービス名・プロジェクト番号・リージョン）で、サービスを作る前から分かる。
   # web と API v2 が互いの URL を env に持つので、サービスの属性ではなく、ここで組み立てる（循環を避ける）。
-  web_run_origin    = "https://mixsim-web-${local.project_number}.${local.region}.run.app"
+  web_run_origin    = "https://mixsim-${local.project_number}.${local.region}.run.app"
   api_v2_run_origin = "https://mixsim-api-v2-${local.project_number}.${local.region}.run.app"
 
   # Identity Platform のセッション Cookie の署名の公開鍵（kid → X.509 証明書）を配る、Google の URL。API v2 が検証に使う（backend/internal/auth）。
@@ -70,7 +70,7 @@ variable "demo_login_password" {
 }
 
 variable "web_image_tag" {
-  description = "Cloud Run mixsim-web を新しく作るときだけ使うイメージのタグ（mixsim/web:<タグ>。先に build して push しておく）。null のあいだは mixsim-web を作らない。作った後は gcloud run deploy が替え、Terraform は戻さない"
+  description = "Cloud Run mixsim を新しく作るときだけ使うイメージのタグ（mixsim/web:<タグ>。先に build して push しておく）。null のあいだは mixsim を作らない。作った後は gcloud run deploy が替え、Terraform は戻さない"
   type        = string
   default     = null
 }

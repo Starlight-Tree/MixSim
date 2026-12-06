@@ -54,7 +54,7 @@ resource "google_secret_manager_secret" "alloydb_app_password" {
   depends_on = [google_project_service.enabled]
 }
 
-# 画面のログインが Identity Platform になる前の Secret（Better Auth・Google）。画面（mixsim-web）は、もう読まない（読む権限も外した）。
+# 画面のログインが Identity Platform になる前の Secret（Better Auth・Google）。画面（mixsim）は、もう読まない（読む権限も外した）。
 # better-auth-secret は、使われていない。google-client-id・google-client-secret は、Identity Platform の Google の設定に入れる値の元（ops/identity-platform/）。
 # 使われなくなった入れ物の削除は、承認を得てから別に行う（prevent_destroy を外すところから）。
 # google-client-id・google-client-secret は、作成済みの入れ物を取り込む（imports.tf）。

@@ -9,7 +9,7 @@ resource "google_service_account" "api" {
   }
 }
 
-# 画面（Cloud Run の mixsim-web）の実行用。
+# 画面（Cloud Run の mixsim）の実行用。名前は mixsim-web のまま（サービス名を mixsim に変えたときも、作り直さなかった）。
 resource "google_service_account" "web" {
   account_id   = "mixsim-web"
   display_name = "MixSim web runtime"

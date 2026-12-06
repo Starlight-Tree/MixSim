@@ -9,7 +9,7 @@ MixSim の本番の Google Cloud を、Terraform で管理します。Terraform 
 ```mermaid
 flowchart LR
     subgraph TF["Terraform が管理"]
-        WEB["Cloud Run mixsim-web<br/>（サービスアカウント mixsim-web）"]
+        WEB["Cloud Run mixsim<br/>（サービスアカウント mixsim-web）"]
         API["Cloud Run mixsim-api-v2<br/>（サービスアカウント mixsim-api）"]
         AR[("Artifact Registry<br/>イメージの置き場")]
         SEC["Secret Manager<br/>入れ物と読む権限"]
@@ -46,7 +46,7 @@ flowchart LR
 | ファイル | 内容 |
 |---|---|
 | `apis.tf` | 有効にする API |
-| `service_account.tf`・`project_iam.tf` | 画面（`mixsim-web`）・API・GitHub Actions のサービスアカウントと、プロジェクトの役割 |
+| `service_account.tf`・`project_iam.tf` | 画面（`mixsim-web`。Cloud Run のサービス名は `mixsim`）・API・GitHub Actions のサービスアカウントと、プロジェクトの役割 |
 | `cloud_run_web.tf`・`cloud_run_api_v2.tf` | Cloud Run の画面と API v2（環境変数・Secret の参照・公開の設定） |
 | `identity_platform.tf` | ログインの設定（Google・メールとパスワード）・Web 用の API キー・セッション Cookie を作る権限 |
 | `secret.tf`・`secret_alloydb.tf` | Secret の入れ物と、読む権限（値は入れない） |

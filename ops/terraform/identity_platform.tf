@@ -1,5 +1,5 @@
 # 画面のログイン（Identity Platform。Google と、デモ用の共有アカウント 1 つのメール・パスワード）。
-# 流れ: ブラウザーの Firebase SDK が Google でログインする → 画面のサーバー（mixsim-web）が ID トークンを確かめて、セッション Cookie（14 日）に替える →
+# 流れ: ブラウザーの Firebase SDK が Google でログインする → 画面のサーバー（mixsim）が ID トークンを確かめて、セッション Cookie（14 日）に替える →
 # API v2（mixsim-api-v2）が、セッション Cookie の JWT を Google の公開鍵で検証する。詳しくは docs/adr-0002-identity-platform.md。
 #
 # ここで作る: Identity Platform の設定（ログインを許す画面の URL）・Web 用の API キー・セッション Cookie を作る権限（画面のサービスアカウントだけ）。

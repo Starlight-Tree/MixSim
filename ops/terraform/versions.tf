@@ -5,7 +5,7 @@
 #               Artifact Registry・通知の予算。（旧 API の Cloud Run mixsim-api と Secret database-url は、2026-12-06 に削除し、ここからも外した）
 #               GCP 集約で足した分: 画面（mixsim-web）と GitHub Actions（mixsim-db-actions）のサービスアカウント・
 #               AlloyDB へ繋ぐプロジェクトの役割・AlloyDB と画面の Secret の入れ物と読む権限・
-#               Cloud Run の mixsim-web と mixsim-api-v2（イメージのタグを渡したときだけ）・GitHub Actions 用の Workload Identity Federation。
+#               Cloud Run の mixsim と mixsim-api-v2（イメージのタグを渡したときだけ）・GitHub Actions 用の Workload Identity Federation。
 #
 # 管理しないもの:
 # - Secret の版（DB の接続文字列）: Terraform で作ると、値が状態ファイルに入る。

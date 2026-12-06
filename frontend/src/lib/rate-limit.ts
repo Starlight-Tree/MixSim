@@ -1,4 +1,4 @@
-// 画面のサーバー（Next.js。Cloud Run の mixsim-web）の回数制限。入口の proxy.ts が、Next.js の処理に渡す前に呼ぶ。
+// 画面のサーバー（Next.js。Cloud Run の mixsim）の回数制限。入口の proxy.ts が、Next.js の処理に渡す前に呼ぶ。
 // 公開の URL はだれでも呼べて、DB と API には、続けざまの呼び出しを受ける余裕がないので、同じ接続元からの呼び出しを 429 で止める。
 //   - proxy.ts を通る要求（画面・/api/auth/*・ないページ）を、接続元ごとに 1 つの数にまとめて数える（経路ごとに分けると、経路を変えれば上限が増える）。
 //     同じ接続元から 60 秒に 60 回まで。静的なファイル（_next/static・public/）は proxy.ts の matcher で外れるので、数えない。

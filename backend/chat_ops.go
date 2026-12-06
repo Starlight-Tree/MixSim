@@ -239,8 +239,8 @@ func emptyReply(kind, headline string) chatReply {
 	return chatReply{Kind: kind, Headline: headline, Premise: []string{}, Blocks: []chatBlock{}, Refs: []chatRef{}, Actions: []chatAction{}}
 }
 
-// exampleActions は、答えられる質問の例（ボタン）。押すと、操作をそのまま送る（AI も回数も使わない）。
-// 条件の例のほかは、登録された材料・配合の名前から作る。検査を通らない例は出さない。
+// exampleActions は、答えられる質問の例（ボタン。多くても 3 つ）。押すと、操作をそのまま送る（AI も回数も使わない）。
+// 条件の例のほかは、登録された配合の名前から作る。検査を通らない例は出さない。
 func (d *chatData) exampleActions() []chatAction {
 	actions := []chatAction{}
 	add := func(label string, op chatOp) {
@@ -249,10 +249,6 @@ func (d *chatData) exampleActions() []chatAction {
 		}
 	}
 	add("熱伝導率 0.1 以下で、強度が 1 N/mm² 以上の配合は？", chatOp{Type: opSearchMixes, ConductivityMax: ptrFloat(0.1), StrengthMin: ptrFloat(1)})
-	if len(d.materials) > 0 {
-		m := &d.materials[0]
-		add(d.materialLabel(m)+"の単価は？", chatOp{Type: opLookupMaterial, MaterialIDs: []int{m.ID}, Asked: askedPrice})
-	}
 	if len(d.mixes) > 1 {
 		add(shortMixName(&d.mixes[0])+"と"+shortMixName(&d.mixes[1])+"を比べて", chatOp{Type: opLookupMixes, MixIDs: []int{d.mixes[0].ID, d.mixes[1].ID}})
 	}

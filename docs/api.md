@@ -108,7 +108,7 @@ AI の提供元は、Gemini API（キー認証）だけ実装しています（`
   "quota": { "used": 3, "limit": 50 } }                       // text のときだけ
 ```
 
-- `clarify`・`out_of_scope`・`smalltalk`（お礼を除く）の返事には、`actions` に、聞き方の例のボタン（登録のデータから作った `search_mixes`・`lookup_materials`・`lookup_mixes` の操作と、`start_guide`）が付きます。ボタンは操作をそのまま送るので、AI も回数も使いません。AI が選ぶのは、`greeting`・`thanks`・`help` の種類だけで、文は AI に作らせません。
+- `clarify`・`out_of_scope`・`smalltalk`（お礼を除く）の返事には、`actions` に、聞き方の例のボタン（3 つまで。登録のデータから作った `search_mixes`・`lookup_mixes` の操作と、`start_guide`）が付きます。ボタンは操作をそのまま送るので、AI も回数も使いません。AI が選ぶのは、`greeting`・`thanks`・`help` の種類だけで、文は AI に作らせません。
 - `reply.kind` は `mix_lookup`・`search_result`・`material_lookup`・`clarify`（条件を読み取れない）・`out_of_scope`（範囲外。固定の文）・`smalltalk`（あいさつ・お礼・使い方の質問への固定の文）・`unreadable`（AI の応答が検証を通らない。回数は戻さない）。
 - 表のマスは、数値のマスだけ `v`（数値）を持ち、`t` は表示の文字列です。書式は Go だけが持ちます（`toLocaleString` と同じ桁区切り・四捨五入。最短の 10 進表現を文字のまま四捨五入）。
 - `understood` は、AI が読み取った内容を、検証済みの値から Go が書いたものです（AI の文字列は出しません）。以上と以下・否定・別の配合の取り違えは検査できないので、毎回出します。

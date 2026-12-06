@@ -84,10 +84,14 @@ func TestChatTextEndToEnd(t *testing.T) {
 		for _, a := range got.Reply.Actions {
 			labels[a.Label] = a.Op
 		}
-		for _, want := range []string{"熱伝導率 0.1 以下で、強度が 1 N/mm² 以上の配合は？", "普通ポルトランドセメントの単価は？", "ガイドモードで配合を考える"} {
+		for _, want := range []string{"熱伝導率 0.1 以下で、強度が 1 N/mm² 以上の配合は？", "ガイドモードで配合を考える"} {
 			if _, ok := labels[want]; !ok {
 				t.Errorf("範囲外の例のボタンに %q がありません: %v", want, labels)
 			}
+		}
+		// 例のボタンは 3 つまで（選ぶ手間を増やさない）
+		if len(got.Reply.Actions) != 3 {
+			t.Errorf("範囲外の例のボタンは 3 つのはず: %d 個 %v", len(got.Reply.Actions), labels)
 		}
 		if !strings.Contains(got.Reply.Detail, textExampleLead) {
 			t.Errorf("範囲外の説明: %q", got.Reply.Detail)

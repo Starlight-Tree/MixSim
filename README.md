@@ -89,7 +89,7 @@ The documents are in Japanese.
 | [docs/api.md](docs/api.md) | REST API |
 | [backend/migrations/0001_schema.sql](backend/migrations/0001_schema.sql) | Tables and views (sample data: [backend/seed/seed.sql](backend/seed/seed.sql)) |
 | [docs/er-diagram.md](docs/er-diagram.md) | ER diagrams |
-| [ops/terraform/](ops/terraform/README.md) | Infrastructure as code (Terraform) and setup scripts ([AlloyDB](ops/alloydb/README.md), [sign-in](ops/identity-platform/README.md)) |
+| [ops/terraform/](ops/terraform/README.md) | Infrastructure as code (Terraform) |
 | [design-note.md](design-note.md) | API design note |
 
 ## About this repository

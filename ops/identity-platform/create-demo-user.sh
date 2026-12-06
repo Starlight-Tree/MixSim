@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# クイックログイン（デモ用の共有アカウント）の利用者を、Identity Platform に作る（あれば、パスワードと表示名を入れ直す。冪等）。
+# デモ用の共有アカウントの利用者を、Identity Platform に作る（あれば、パスワードと表示名を入れ直す。冪等）。
 #
 #   ops/identity-platform/create-demo-user.sh [--dry-run]
 #
 # メールアドレスとパスワードは、端末で聞く（パスワードは画面に出さず、2 回入れる）。コマンドの引数・ファイル・ログには残さない。
 # 呼び出し側（端末の対話の手順）が、環境変数 DEMO_LOGIN_EMAIL・DEMO_LOGIN_PASSWORD を、この 1 回の実行にだけ渡したときは、聞かずにその値を使う（公開してよい値。親のシェルには残さない）。
-# ここで入れた値を、画面のサーバーの環境変数 DEMO_LOGIN_EMAIL・DEMO_LOGIN_PASSWORD にも同じに入れる（ops/identity-platform/README.md）。
+# メールは、画面のサーバーの環境変数 DEMO_LOGIN_EMAIL にも同じに入れる（パスワードは画面のサーバーに入れない。ops/identity-platform/README.md）。
 # 表示名は「デモ用アカウント」。ログイン中の画面の左下に、メールの代わりに出る。
 # 先に terraform apply で、メール・パスワードのログインを有効にしておく（identity_platform.tf）。
 #

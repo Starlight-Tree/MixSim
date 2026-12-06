@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   authConfigProblem,
-  demoLogin,
+  demoEmail,
   isSameOriginRequest,
   isSecureContext,
   readCookie,
@@ -32,20 +32,16 @@ describe('authConfigProblem', () => {
   });
 });
 
-describe('demoLogin（クイックログインの共有アカウント）', () => {
-  it('メールとパスワードがそろい、形が正しければ返す（メールは小文字・前後の空白は除く）', () => {
-    expect(demoLogin({ DEMO_LOGIN_EMAIL: ' Demo@Example.com\n', DEMO_LOGIN_PASSWORD: 'secret-1 \n' })).toEqual({
-      email: 'demo@example.com',
-      password: 'secret-1',
-    });
+describe('demoEmail（デモ用の共有アカウントのメール）', () => {
+  it('形が正しければ返す（小文字にそろえ、前後の空白は除く）', () => {
+    expect(demoEmail({ DEMO_LOGIN_EMAIL: ' Demo@Example.com\n' })).toBe('demo@example.com');
   });
 
-  it('どちらかが無い・空・形が違う（メールに @ が無い・パスワードが 6 文字未満）なら null', () => {
-    expect(demoLogin({})).toBeNull();
-    expect(demoLogin({ DEMO_LOGIN_EMAIL: 'demo@example.com' })).toBeNull();
-    expect(demoLogin({ DEMO_LOGIN_PASSWORD: 'secret-1' })).toBeNull();
-    expect(demoLogin({ DEMO_LOGIN_EMAIL: 'not-an-email', DEMO_LOGIN_PASSWORD: 'secret-1' })).toBeNull();
-    expect(demoLogin({ DEMO_LOGIN_EMAIL: 'demo@example.com', DEMO_LOGIN_PASSWORD: '12345' })).toBeNull();
+  it('無い・空・形が違う（@ が無い）なら null。パスワードの変数があっても見ない', () => {
+    expect(demoEmail({})).toBeNull();
+    expect(demoEmail({ DEMO_LOGIN_EMAIL: '' })).toBeNull();
+    expect(demoEmail({ DEMO_LOGIN_EMAIL: 'not-an-email' })).toBeNull();
+    expect(demoEmail({ DEMO_LOGIN_PASSWORD: 'secret-1' })).toBeNull();
   });
 });
 

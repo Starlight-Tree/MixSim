@@ -2,17 +2,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Auth } from "@firebase/auth";
-import type { DemoLogin, WebAuthConfig } from "../lib/auth-config.ts";
+import type { WebAuthConfig } from "../lib/auth-config.ts";
 
 type Sdk = { app: typeof import("@firebase/app"); auth: typeof import("@firebase/auth") };
 
-// 「Google でログイン」のボタンと、demo があるときの「クイックログイン（デモ用）」のボタン・メールアドレスとパスワードの入力欄。
+// 「Google でログイン」のボタンと、emailLogin があるときのメールアドレスとパスワードの入力欄。
 // 前者は、Google の画面を小窓で開き（Identity Platform の Firebase SDK）、受け取った ID トークンを画面のサーバーへ送って、
 // セッション Cookie に替えてもらう（POST /api/auth/session）。SDK は、ログインの状態を持たない（メモリーだけ。送ったらすぐ捨てる）。
 // 求める範囲は openid と email だけ（名前・写真は求めない）。成功は / へ、失敗はこの画面にメッセージを出す。
-// 後ろの 2 つは、メールとパスワードのログインをして、同じ道（ID トークン → セッション Cookie）に乗せる。クイックログインは共有のデモ用アカウント（demo。メールとパスワードは公開してよい値）で
-// ボタン 1 つ、入力欄は同じアカウントを手で入れる形。サーバーが通すメールは demo のメール 1 つだけなので、ほかのメールは断られる。
-export function LoginButton({ initialMessage, config, demo }: { initialMessage: string | null; config: WebAuthConfig; demo: DemoLogin | null }) {
+// 入力欄は、メールとパスワードのログインをして、同じ道（ID トークン → セッション Cookie）に乗せる。共有のデモ用アカウントを、README の値で手で入れる形。
+// サーバーが通すメールはデモのメール 1 つだけなので、ほかのメールは断られる。
+export function LoginButton({ initialMessage, config, emailLogin }: { initialMessage: string | null; config: WebAuthConfig; emailLogin: boolean }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(initialMessage);
   const [ready, setReady] = useState(false);
@@ -98,7 +98,7 @@ export function LoginButton({ initialMessage, config, demo }: { initialMessage: 
     }
   }
 
-  // メールとパスワードのログイン。クイックログイン（demo の値）も、入力欄（入れた値）も、これを通る
+  // メールとパスワードのログイン（入力欄に入れた値）
   async function emailLogIn(address: string, secret: string) {
     const loaded = sdk.current;
     if (!loaded) return;
@@ -126,11 +126,11 @@ export function LoginButton({ initialMessage, config, demo }: { initialMessage: 
     }
   }
 
-  // 並びは、メールとパスワードの入力欄 → 区切り → Google → クイックログイン。demo が無ければ、Google のボタンだけ
+  // 並びは、メールとパスワードの入力欄 → 区切り → Google。emailLogin が false なら、Google のボタンだけ
   return (
     <>
       {message ? <p className="auth-alert" role="alert">{message}</p> : null}
-      {demo ? (
+      {emailLogin ? (
         <>
           <form
             className="auth-form"
@@ -152,11 +152,6 @@ export function LoginButton({ initialMessage, config, demo }: { initialMessage: 
         <span className="google-button__logo" aria-hidden="true" />
         Google でログイン
       </button>
-      {demo ? (
-        <button type="button" className="quick-button" onClick={() => emailLogIn(demo.email, demo.password)} disabled={busy || !ready}>
-          クイックログイン（デモ用）
-        </button>
-      ) : null}
     </>
   );
 }

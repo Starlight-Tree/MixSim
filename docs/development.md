@@ -48,12 +48,12 @@ Google Cloud のプロジェクトを `ops/terraform/` で作ります（`identi
 | 変えたもの | 反映 |
 |---|---|
 | `MATERIAL_REGISTER_EMAILS`・`IDENTITY_PLATFORM_PROJECT_ID` | `docker compose up -d api frontend` |
-| `IDENTITY_PLATFORM_API_KEY`・`IDENTITY_PLATFORM_AUTH_DOMAIN`・`DEMO_LOGIN_EMAIL`・`DEMO_LOGIN_PASSWORD` | `docker compose up -d --no-deps frontend` |
+| `IDENTITY_PLATFORM_API_KEY`・`IDENTITY_PLATFORM_AUTH_DOMAIN`・`DEMO_LOGIN_EMAIL` | `docker compose up -d --no-deps frontend` |
 | `frontend/app/` に新しいページを足した（再起動するまで 404 になる） | `docker compose restart frontend` |
 
 注意:
 
-- **クイックログイン（デモ用）:** `DEMO_LOGIN_EMAIL` と `DEMO_LOGIN_PASSWORD` がそろうと、`/login` にボタンが出ます。押すと、そのメールとパスワードで Identity Platform にログインし、ID トークンを Google と同じ道でセッション Cookie に替えます。サーバーが通すメール・パスワードのログインは、このメール 1 つだけです（それ以外のメールは断ります）。値は公開してよい前提で、材料の登録は許可しません（`MATERIAL_REGISTER_EMAILS` に入れない）。
+- **デモ用の共有アカウント:** `DEMO_LOGIN_EMAIL` があると、`/login` にメールとパスワードの入力欄が出ます。入れた値で Identity Platform にログインし、ID トークンを Google と同じ道でセッション Cookie に替えます。サーバーが通すメール・パスワードのログインは、このメール 1 つだけです（それ以外のメールは断ります）。パスワードは画面のサーバーに持たせません（README の値を入れます）。値は公開してよい前提で、材料の登録は許可しません（`MATERIAL_REGISTER_EMAILS` に入れない）。
 - セッション Cookie は、サーバーに状態を持たず、ログアウトで Google 側の記録を消しません。Cookie を消すだけです。漏れたときの対処は [adr-0002](adr-0002-identity-platform.md#結果) にあります。
 - `/api/auth/` にあるのは、`session`（ログイン）と `sign-out`（ログアウト）の 2 つの経路だけです（`frontend/app/api/auth/`）。どちらも、この画面からの呼び出し（`Sec-Fetch-Site: same-origin`）だけを受けます。
 - ログインの小窓は、Google が `<プロジェクト ID>.firebaseapp.com` に置く画面を開きます。公開の画面の URL は、Identity Platform の「承認済みドメイン」に入れてあります（`identity_platform.tf`）。

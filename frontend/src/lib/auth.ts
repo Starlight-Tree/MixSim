@@ -66,7 +66,7 @@ function warnOnce(problem: string): void {
 /**
  * ブラウザーから届いた ID トークンを確かめて、セッション Cookie の値に替える。断るときは LoginRefused。
  * 確かめるのは、Google の署名・発行元・対象・期限（verifyIdToken）と、Google でのログインであること・メールがあること・つい先ほどのログインであること。
- * 例外は、demoEmail（クイックログインの共有アカウント）だけ。そのメールでのメール・パスワードのログインは通す。それ以外のメールログインは断る。
+ * 例外は、demoEmail（デモ用の共有アカウント）だけ。そのメールでのメール・パスワードのログインは通す。それ以外のメールログインは断る。
  */
 export async function createSession(
   auth: Auth,

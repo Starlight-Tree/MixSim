@@ -252,10 +252,6 @@ button {
 .google-button:disabled { cursor: default; opacity: 0.6; }
 .auth-alert + .google-button { margin-top: 16px; }
 .google-button__logo { flex: none; width: 20px; height: 20px; background: url('/images/google-g.svg') center / contain no-repeat; }
-/* クイックログイン（デモ用）のボタン。枠のない、控えめな文字だけのボタン */
-.quick-button { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 40px; margin-top: 8px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 13px; font-weight: 400; cursor: pointer; }
-.quick-button:hover { color: var(--text); text-decoration: underline; }
-.quick-button:disabled { cursor: default; opacity: 0.6; text-decoration: none; }
 /* メールアドレスとパスワードの入力欄（いちばん上。Google との間に「または」の区切り） */
 .auth-form { display: flex; flex-direction: column; gap: 12px; margin-top: 32px; }
 .auth-alert + .auth-form { margin-top: 16px; }

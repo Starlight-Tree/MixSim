@@ -12,18 +12,13 @@ const PROJECT_ID = /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/;
 /** ホスト名の形（ポート・パス・スキームを含まない）。 */
 const HOST = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 
-/** クイックログイン（デモ用の共有アカウント）。メールとパスワードは公開してよい値（職務経歴書・README にも載せる）。 */
-export type DemoLogin = { email: string; password: string };
-
 /**
- * DEMO_LOGIN_EMAIL と DEMO_LOGIN_PASSWORD がそろい、形が正しいときだけ値を返す。どちらかが無い・形が違うなら null
- * （null のあいだは、ボタンを出さず、サーバーもメールでのログインを通さない）。メールは小文字にそろえる。パスワードは 6 文字以上（Identity Platform の下限）。
+ * デモ用の共有アカウントのメール（公開してよい値。職務経歴書・README にも載せる）。DEMO_LOGIN_EMAIL の形が正しいときだけ返す（小文字にそろえる）。
+ * null のあいだは、メールの入力欄を出さず、サーバーもメールでのログインを通さない。パスワードは画面のサーバーに持たせない（README の値を、利用者が入れる）。
  */
-export function demoLogin(env: AuthEnv): DemoLogin | null {
+export function demoEmail(env: AuthEnv): string | null {
   const email = (env.DEMO_LOGIN_EMAIL ?? '').trim().toLowerCase();
-  const password = (env.DEMO_LOGIN_PASSWORD ?? '').trim();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 6) return null;
-  return { email, password };
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
 }
 
 /** ログインが 14 日で切れる（Identity Platform のセッション Cookie の上限。延長しない）。 */

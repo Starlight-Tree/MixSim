@@ -55,7 +55,7 @@ describe('createSession（ID トークンをセッション Cookie に替える�
     }
   });
 
-  describe('クイックログイン（デモ用の共有アカウント）', () => {
+  describe('デモ用の共有アカウント（メール・パスワードのログイン）', () => {
     const demoToken = { ...goodToken, email: 'Demo@Example.com', firebase: { sign_in_provider: 'password' } };
     const withToken = (token: object) => fakeAuth({ verifyIdToken: vi.fn(async () => token) });
 

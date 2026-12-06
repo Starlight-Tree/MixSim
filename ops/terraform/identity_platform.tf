@@ -16,7 +16,7 @@ resource "google_identity_platform_config" "default" {
   ]
 
   # 電話・匿名のログインは使わない（既定で無効。書いておいて、足されたら plan に出す）。
-  # メール・パスワードは、クイックログイン（デモ用の共有アカウント）のために有効にする（docs/adr-0002-identity-platform.md の追記）。
+  # メール・パスワードは、デモ用の共有アカウントのために有効にする（docs/adr-0002-identity-platform.md の追記）。
   # 有効にすると、API キーを知っていればだれでもメールのアカウントを作れるが、画面のサーバーは DEMO_LOGIN_EMAIL のメール以外のメール・パスワードのログインを断る
   # （frontend/src/lib/auth.ts の createSession）。作られた利用者は、アプリのデータには何も触れない。
   sign_in {

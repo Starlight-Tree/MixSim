@@ -1,15 +1,15 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { LoginButton } from "../../src/components/LoginButton.tsx";
-import { demoLogin, webAuthConfig } from "../../src/lib/auth-config.ts";
+import { demoEmail, webAuthConfig } from "../../src/lib/auth-config.ts";
 import { currentUser } from "../../src/lib/session.ts";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "ログイン｜MixSim" };
 
-// ログインは Google アカウントと、デモ用の共有アカウント（クイックログイン。DEMO_LOGIN_EMAIL・DEMO_LOGIN_PASSWORD がそろっているときだけ）。
+// ログインは Google アカウントと、デモ用の共有アカウント（メールとパスワードの入力欄。DEMO_LOGIN_EMAIL があるときだけ）。
 // 初めての Google の人は、ログインするとそのまま登録される。形は TownScan のログイン画面と同じ:
-// 中央のカードに、アプリの絵と名前・ログインの入口（メールの入力欄・Google・クイックログイン）だけを置き（説明の文は置かない）、カードの下に戻るリンクを出す。
+// 中央のカードに、アプリの絵と名前・ログインの入口（メールの入力欄・Google）だけを置き（説明の文は置かない）、カードの下に戻るリンクを出す。
 // 戻るリンクとメニューからの入口は、ふつうのリンク（ページを読み直す）。配合の画面の JS（src/legacy/）は、読み込みのときに 1 回だけ動くため
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string | string[] }> }) {
   if (await currentUser()) redirect("/");
@@ -28,7 +28,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <img className="auth-logo" src="/icon.svg" alt="" width={72} height={72} />
         <h1>MixSim</h1>
         {config ? (
-          <LoginButton initialMessage={message} config={config} demo={demoLogin(process.env)} />
+          <LoginButton initialMessage={message} config={config} emailLogin={demoEmail(process.env) !== null} />
         ) : (
           <p className="auth-alert" role="alert">Google でのログインは、まだ設定されていません</p>
         )}

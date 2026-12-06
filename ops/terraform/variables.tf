@@ -57,16 +57,9 @@ variable "budget_amount_jpy" {
 }
 
 variable "demo_login_email" {
-  description = "クイックログイン（デモ用の共有アカウント）のメールアドレス。公開してよい値。呼び出し側で渡す（TF_VAR_demo_login_email）。null のあいだは、画面にボタンが出ず、サーバーもメールでのログインを通さない"
+  description = "デモ用の共有アカウントのメールアドレス。公開してよい値。呼び出し側で渡す（TF_VAR_demo_login_email）。null のあいだは、画面にメールの入力欄が出ず、サーバーもメールでのログインを通さない。パスワードは画面のサーバーに持たせない"
   type        = string
   default     = null
-}
-
-variable "demo_login_password" {
-  description = "クイックログインのパスワード。公開してよい値（職務経歴書・README にも載せる）。呼び出し側で渡す（TF_VAR_demo_login_password）。メールとそろって初めて有効になる。Cloud Run の環境変数に平文で入り、Terraform の状態にも残る"
-  type        = string
-  default     = null
-  sensitive   = true
 }
 
 variable "web_image_tag" {

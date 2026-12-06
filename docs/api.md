@@ -113,7 +113,7 @@ AI の提供元は、Gemini API（キー認証）だけ実装しています（`
 - 表のマスは、数値のマスだけ `v`（数値）を持ち、`t` は表示の文字列です。書式は Go だけが持ちます（`toLocaleString` と同じ桁区切り・四捨五入。最短の 10 進表現を文字のまま四捨五入）。
 - `understood` は、AI が読み取った内容を、検証済みの値から Go が書いたものです（AI の文字列は出しません）。以上と以下・否定・別の配合の取り違えは検査できないので、毎回出します。
 - `state` は信用しません。モード・決めた内容・配合の id・配列の長さを毎回検査します。権限や回数は入れません。ガイドの項目は、下の「[ガイドモード](#ガイドモード)」の「状態」です。
-- 操作（`op.type`）は `lookup_mixes`（`mix_ids`・`curing_id`・`age_days`・`asked`）、`search_mixes`（`conductivity_max`・`conductivity_min`・`strength_min`・`strength_max`・`type_id`・`sort_by`・`order`）、`lookup_materials`（`material_ids`・`asked`）。値は、W/(m·K)・N/mm²・日です。ガイドの操作は、下の「ガイドモード」です（`start_guide` は、探した条件を引き継ぎます）。
+- 操作（`op.type`）は `lookup_mixes`（`mix_ids`・`curing_id`・`age_days`・`asked`）、`search_mixes`（`conductivity_max`・`conductivity_min`・`strength_min`・`strength_max`・`type_id`・`sort_by`・`order`）、`lookup_materials`（`material_ids`・`asked`）。値は、W/(m·K)・N/mm²・日です。ガイドの操作は、下の「ガイドモード」です（`start_guide` は、探した条件を引き継ぎます）。ガイドの操作のうち AI も選ぶのは `show_result`（完了したガイドの結果をもう一度まとめて出す。引数なし）だけで、`state` に結果（`done` と `last_result`）があるときに限ります。回答は `guide_result` で、確認の質問は付けず、続きのボタン 3 つだけです。
 - ガイドの設計がある（途中・完了後）状態の `clarify`・`out_of_scope`・`smalltalk` の返事には、聞き方の例のボタンの代わりに、`guide_resume`（「ガイドの続き」「直しの続き」）の 1 つだけが付きます（例と、画面が出し直す前の選択肢が重なって、次の質問の候補が 6 つになるのを防ぐため）。
 
 処理の順は、認証 → 大きさと形の検査 → 頻度・同時数（メモリー）→ データ（読み取りのキャッシュ）→ 回数の予約（DB）→ AI → 出力の検証 → 実行です。

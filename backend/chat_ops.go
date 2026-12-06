@@ -37,8 +37,11 @@ const (
 	opGuideReport = "guide_report" // 結果の配合で、A3 横のレポートを作る
 )
 
+// opShowResult は、完了したガイドの結果を、もう一度まとめて出す。ガイドの操作のうち、AI も選ぶ唯一のもの（結果のある状態だけ。allowedActions）。
+const opShowResult = "show_result"
+
 // guideOps は、ガイドの操作。
-var guideOps = []string{opStartGuide, opNewDesign, opGuideField, opGuideApply, opGuidePick, opGuideRank, opGuideRedo, opGuideFix, opGuideResume, opGuideReport}
+var guideOps = []string{opStartGuide, opNewDesign, opGuideField, opGuideApply, opGuidePick, opGuideRank, opGuideRedo, opGuideFix, opGuideResume, opGuideReport, opShowResult}
 
 // 聞いた内容（asked）。
 const (

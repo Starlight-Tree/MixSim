@@ -687,6 +687,23 @@ var reportZone = time.FixedZone("JST", 9*60*60)
 // reportQuestion は、結果のあとに聞く確認。OK を選ぶと、A3 横のレポートを出す（guide_report）。
 const reportQuestion = "この配合でよいですか？"
 
+// recapResult は、完了したガイドの結果を、もう一度出す（「さっきの結果をまとめて」）。数値と文は、結果と同じ計算で Go が作る。
+// 確認の質問は付けない（レポートは、最初の結果の「OK」で出す）。結果を出していないときは、いまの質問に戻る。
+func (r *guideRun) recapResult() chatTurn {
+	if !r.done || r.last == nil || r.last.Pick == nil {
+		return r.resume()
+	}
+	g := r.last.clone()
+	plan := r.d.guideResolve(*g.Pick, r.cond())
+	total, ok := batchTotal(g)
+	if plan == nil || !ok {
+		return r.resume()
+	}
+	reply := r.proposal(plan, g, total, guideOrderOf(plan, total), nil, guideDesign{})
+	reply.Actions = r.resultFollowUps()
+	return r.turn(reply, stepResult)
+}
+
 // showReport は、結果を出した配合の、A3 横 1 枚のレポート。内容は結果の回答と同じ計算で、金額・1 m³ の配合・質量の内訳・物性と目標・強度の図を並べる。
 // 結果を出していないとき（結果の前の操作）は、いまの質問に戻る。
 func (r *guideRun) showReport() chatTurn {

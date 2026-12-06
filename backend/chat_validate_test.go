@@ -291,7 +291,7 @@ func TestInterpretRequest(t *testing.T) {
 	if req.MaxOutputTokens != chatMaxOutputTokens {
 		t.Errorf("出力の上限: %d", req.MaxOutputTokens)
 	}
-	if string(req.State) != `{"mode":"search","recent_mix_keys":["m3","m1"],"step":null}` {
+	if string(req.State) != `{"has_result":false,"mode":"search","recent_mix_keys":["m3","m1"],"step":null}` {
 		t.Errorf("状態の要約: %s", req.State)
 	}
 

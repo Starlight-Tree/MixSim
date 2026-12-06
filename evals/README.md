@@ -1,6 +1,6 @@
 # チャットの評価
 
-自由入力が、質問ごとに期待した種類の返事になるかを測ります。質問と期待は [chat_op_cases.json](chat_op_cases.json)、実行するのは [run_chat_ops.py](run_chat_ops.py) です。
+自由入力が、質問ごとに期待した種類の返事になるかを測ります。質問と期待は [chat_op_cases.json](chat_op_cases.json)、実行するのは [run_chat_ops.py](run_chat_ops.py) です。なぜこう測るか、限界は何かは [docs/chat-eval.md](../docs/chat-eval.md) にあります。
 
 - 判定するのは、返事の種類（`reply.kind`）、読み取った条件の見出し（`understood`）、例のボタンの数（3 つまで）です。**返事の本文は測りません。** 固定の文は、API のテスト `backend/chat_copy_test.go` が規則で点検します。
 - `"after": "guide_done"` の質問は、ガイドを結果まで進めた状態で送ります（進めるのはボタンの操作だけで、AI も回数も使いません）。この質問は、確認の質問が付かないことも見ます。`"actions"` があれば、返事のボタンの見出しがそれと一致するかも見ます。

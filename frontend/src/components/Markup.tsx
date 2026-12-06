@@ -234,7 +234,7 @@ SOFTWARE.
                 {user ? (
                   <button type="button" role="menuitem" className="menu-item" data-auth="logout">ログアウト</button>
                 ) : (
-                  <a role="menuitem" className="menu-item" href="/login">Google でログイン</a>
+                  <a role="menuitem" className="menu-item" href="/login">ログイン</a>
                 )}
                 <p className="menu-note" id="menu-auth-message" role="alert" hidden />
               </div>

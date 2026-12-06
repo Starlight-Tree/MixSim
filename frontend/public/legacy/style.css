@@ -226,15 +226,6 @@ button {
 .menu-button:hover, .menu-button[aria-expanded='true'] { border-color: var(--border); background: var(--surface-muted); }
 .menu-label { display: none; }
 a.menu-button { text-decoration: none; }
-/* ログインしていない左下: 行そのものがログインのリンク。右端に、テーマを切り替える 1 つのボタン（細い帯のときは出さない） */
-.menu--guest { display: flex; align-items: center; gap: 0.15rem; }
-.theme-cycle { display: none; flex: none; width: 2rem; height: 2rem; place-items: center; padding: 0; border: 0; border-radius: 0.5rem; background: transparent; color: var(--muted); cursor: pointer; }
-.theme-cycle:hover { background: var(--surface-muted); color: var(--text); }
-.theme-cycle:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-.theme-cycle__icon { display: none; }
-.theme-cycle[data-choice='light'] .theme-cycle__icon--light, .theme-cycle[data-choice='dark'] .theme-cycle__icon--dark, .theme-cycle[data-choice='system'] .theme-cycle__icon--system { display: block; }
-.app-sidebar[data-open='true'] .menu--guest .theme-cycle { display: grid; }
-.app-sidebar[data-open='true'] .menu--guest .menu-button { flex: 1; width: auto; min-width: 0; }
 .menu-icon { display: grid; width: 1.9rem; height: 1.9rem; place-items: center; border: 1px solid var(--border); border-radius: 50%; background: var(--surface-muted); color: var(--muted); }
 .menu-popup { position: absolute; z-index: 10; bottom: 0; left: calc(100% + 0.5rem); width: 14rem; padding: 0.4rem; border: 1px solid var(--border); border-radius: 0.9rem; background: var(--surface); box-shadow: 0 8px 24px var(--shadow); font-size: 14.4px; font-weight: 400; line-height: 1.4; }
 .menu-theme { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.3rem 0.75rem; }

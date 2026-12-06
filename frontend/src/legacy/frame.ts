@@ -26,18 +26,11 @@ import { closestOf, find, isInside } from "./dom.ts";
     return storedTheme() ?? (isTheme(applied) ? applied : "system");
   }
 
-  // ログインしていないときの左下は、メニューでなく、押すごとに ライト → ダーク → システム と替わる 1 つのボタン
-  const themeCycle = document.querySelector<HTMLElement>("[data-theme-cycle]");
-  const THEME_LABEL = { light: "ライト", dark: "ダーク", system: "システム" } as const;
-  const NEXT_THEME = { light: "dark", dark: "system", system: "light" } as const;
-
   function renderThemeChoice() {
     const choice = themeChoice();
     themeButtons.forEach((button) => {
       button.setAttribute("aria-checked", String(button.dataset.themeValue === choice));
     });
-    themeCycle?.setAttribute("data-choice", choice);
-    themeCycle?.setAttribute("aria-label", `テーマを切り替える（${THEME_LABEL[choice]}）`);
   }
 
   function selectTheme(value: string | undefined) {
@@ -55,7 +48,6 @@ import { closestOf, find, isInside } from "./dom.ts";
   themeButtons.forEach((button) => {
     button.addEventListener("click", () => selectTheme(button.dataset.themeValue));
   });
-  themeCycle?.addEventListener("click", () => selectTheme(NEXT_THEME[themeChoice()]));
 
   /* ---------- サイドパネル ---------- */
 
@@ -123,7 +115,7 @@ import { closestOf, find, isInside } from "./dom.ts";
   });
   wideQuery.addEventListener("change", renderSidebar);
 
-  /* ---------- 左下（ログイン中はメニュー。そうでなければ、ログインのリンクとテーマのボタン） ---------- */
+  /* ---------- 左下（ログイン中はメニュー。そうでなければ、ログインのリンクだけ） ---------- */
 
   // ログイン中だけ、アカウントのメニュー（テーマ・ログアウト）がある。ログインしていなければ、行はログインのリンクで、メニューは無い
   const menuButton = document.querySelector<HTMLElement>(".menu-button");

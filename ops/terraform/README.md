@@ -57,11 +57,7 @@ flowchart LR
 
 ## 管理しないもの
 
-- **Secret の値**（DB の接続文字列など）: Terraform で作ると、値が状態ファイルに入るため。
-- **AlloyDB Express のクラスター**: Terraform で作れないため、[../alloydb/](../alloydb/README.md) のスクリプトで作ります。
-- **画面のログインの Google 設定と、デモ用の利用者**: [../identity-platform/](../identity-platform/README.md) のスクリプトで入れます。
-- **イメージの中身と配備**: `docker build` → `docker push` → `gcloud run deploy`。Cloud Run のイメージのタグは、作るときだけ Terraform が渡し、あとは配備の側に任せます。
-- プロジェクトと請求先のひも付け、Cloudflare、GitHub。理由は `versions.tf` の冒頭に書いています。
+Secret の値、AlloyDB のクラスター（[../alloydb/](../alloydb/README.md)）、ログインの Google 設定とデモ用の利用者（[../identity-platform/](../identity-platform/README.md)）、イメージの配備（`gcloud run deploy`）、請求先のひも付けと Cloudflare。理由は [adr-0003](../../docs/adr-0003-terraform.md) にあります。
 
 ## 流し方
 
@@ -92,9 +88,3 @@ terraform plan                                        # コードと本番の差
 
 - `state show` は値をそのまま表示します（Web 用の API キー、デモ用のパスワードなど）。画面の共有や貼り付けに気をつけてください。
 - `plan` は、予算の月額を `terraform.tfvars` の `budget_amount_jpy` で決めます。省くと既定の 1000 円に戻る差分が出ます。
-
-## 守っていること
-
-- 秘密は、コード・状態・コミットに入れません。入れ物と権限だけを管理します。
-- `deletion_policy = "PREVENT"` と `prevent_destroy` で、誤った削除を止めます。
-- 取り込みの `plan` に差分が出たときは、`apply` せずに、コードの側を本番に合わせます。

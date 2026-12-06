@@ -77,6 +77,7 @@ terraform apply
 
 - 状態は GCS のバケットに置きます（`prefix = "prod"`）。
 - `apply` は本番への書き込みです。CI からは流さず、手元で `plan` の差分を読んでから行います。
+- `terraform output` は、GitHub Actions の変数（`GCP_WIF_PROVIDER`・`GCP_SERVICE_ACCOUNT`）に入れる値を出します。
 - 鍵ファイルや長期のトークンは使いません。`TF_LOG` は、ログに利用者のアカウントや通信の内容が出るため、設定しません。
 
 ## 今の状態を見る
@@ -87,7 +88,6 @@ terraform apply
 terraform state list                                  # 管理中の資源の一覧
 terraform state show google_cloud_run_v2_service.web  # 1 つの資源の中身
 terraform plan                                        # コードと本番の差分（No changes なら一致）
-terraform output                                      # GitHub Actions に渡す値
 ```
 
 - `state show` は値をそのまま表示します（Web 用の API キー、デモ用のパスワードなど）。画面の共有や貼り付けに気をつけてください。

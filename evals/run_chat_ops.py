@@ -39,11 +39,30 @@ def judge(case: dict, reply: dict) -> list[str]:
     for want in case.get("understood", []):
         if want not in labels:
             problems.append(f"読み取った条件に「{want}」が無い（実際: {labels or 'なし'}）")
-    if kind in ("smalltalk", "out_of_scope", "clarify"):
-        n = len(body.get("actions") or [])
-        if n > MAX_EXAMPLE_BUTTONS:
-            problems.append(f"例のボタンが {n} 個（{MAX_EXAMPLE_BUTTONS} 個まで）")
+    labels = [a.get("label") for a in body.get("actions") or []]
+    if kind in ("smalltalk", "out_of_scope", "clarify") and len(labels) > MAX_EXAMPLE_BUTTONS:
+        problems.append(f"例のボタンが {len(labels)} 個（{MAX_EXAMPLE_BUTTONS} 個まで）")
+    if "actions" in case and labels != case["actions"]:
+        problems.append(f"ボタン: 期待 {case['actions']} / 実際 {labels}")
+    if case.get("after") and body.get("question"):
+        problems.append(f"確認の質問が付いている（{body.get('question')}）")
     return problems
+
+
+def reach_guide_done(base: str, interval: float) -> dict:
+    """ボタンの操作だけ（AI も回数も使わない）で、ガイドを結果まで進めて、その状態を返す。"""
+    url = f"{base}/api/chat/turn"
+    status, data = post(url, {"v": 1, "input": {"type": "op", "op": {"type": "start_guide"}}})
+    for label in ("コンクリート", "高い断熱がほしい", "1 N/mm² 以上", None, "1 m³"):
+        time.sleep(interval)
+        actions = (data.get("reply") or {}).get("actions") or []
+        action = next((a for a in actions if (a.get("group") == "choice" if label is None else a.get("label") == label)), None)
+        if status != 200 or action is None:
+            raise RuntimeError(f"ガイドを進められません（HTTP {status}、探したボタン: {label or '候補'}）")
+        status, data = post(url, {"v": 1, "input": {"type": "op", "op": action["op"]}, "state": data["state"]})
+    if status != 200 or (data.get("reply") or {}).get("kind") != "guide_result":
+        raise RuntimeError("ガイドが結果まで進みませんでした")
+    return data["state"]
 
 
 def post(url: str, body: dict) -> tuple[int, dict]:
@@ -84,12 +103,18 @@ def main() -> int:
         return 0
 
     passed = 0
+    done_state: dict | None = None
     for i, case in enumerate(cases):
         if i:
             time.sleep(args.interval)
         headline = None
         try:
-            status, data = post(f"{args.base}/api/chat/turn", {"v": 1, "input": {"type": "text", "text": case["question"]}})
+            body = {"v": 1, "input": {"type": "text", "text": case["question"]}}
+            if case.get("after") == "guide_done":
+                if done_state is None:
+                    done_state = reach_guide_done(args.base, args.interval)
+                body["state"] = done_state
+            status, data = post(f"{args.base}/api/chat/turn", body)
             if status == 503 and data.get("code") == "chat_disabled":
                 print("API の自由入力が無効です（CHAT_PROVIDER・GEMINI_API_KEY を確かめてください）。", file=sys.stderr)
                 return 2
@@ -98,7 +123,7 @@ def main() -> int:
                 headline = (data.get("reply") or {}).get("headline")
             else:
                 problems = [f"HTTP {status} {data.get('code', '')}".rstrip()]
-        except (urllib.error.URLError, OSError, ValueError) as e:
+        except (urllib.error.URLError, OSError, ValueError, RuntimeError) as e:
             problems = [f"通信の失敗: {e}"]
         passed += not problems
         print(f"{'合格  ' if not problems else '不合格'} {case['id']}" + (f"  {' / '.join(problems)}" if problems else ""), flush=True)

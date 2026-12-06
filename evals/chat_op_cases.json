@@ -18,5 +18,9 @@
   { "id": "mix-strength", "question": "P:C=6:1の強度は？", "kind": "mix_lookup" },
   { "id": "mix-conductivity", "question": "P:C=4.5:1の熱伝導率は？", "kind": "mix_lookup" },
   { "id": "material-price", "question": "普通ポルトランドセメントの単価は？", "kind": "material_lookup" },
-  { "id": "material-overview", "question": "普通ポルトランドセメントについて教えて", "kind": "material_lookup" }
+  { "id": "material-overview", "question": "普通ポルトランドセメントについて教えて", "kind": "material_lookup" },
+  { "id": "guide-done-result", "question": "さっきのレポートの結果を簡潔にまとめて", "kind": "guide_result", "after": "guide_done" },
+  { "id": "guide-done-report", "question": "さっきのレポートの内容を簡潔にまとめて", "kind": "guide_result", "after": "guide_done" },
+  { "id": "guide-done-oos", "question": "今日の天気は？", "kind": "out_of_scope", "after": "guide_done", "actions": ["直しの続き"] },
+  { "id": "guide-done-greet", "question": "こんにちは", "kind": "smalltalk", "after": "guide_done", "actions": ["直しの続き"] }
 ]

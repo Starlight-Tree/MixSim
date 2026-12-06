@@ -2,6 +2,45 @@
 
 MixSim の本番の Google Cloud を、Terraform で管理します。Terraform は 1.17.2、Google プロバイダーは 8.12.0 に固定しています（`versions.tf`）。
 
+なぜこの形にしたか（何を管理し、何を管理しないか、なぜ手元でだけ流すか）は、[adr-0003](../../docs/adr-0003-terraform.md) にあります。
+
+## 資源の関係
+
+```mermaid
+flowchart LR
+    subgraph TF["Terraform が管理"]
+        WEB["Cloud Run mixsim-web<br/>（サービスアカウント mixsim-web）"]
+        API["Cloud Run mixsim-api-v2<br/>（サービスアカウント mixsim-api）"]
+        AR[("Artifact Registry<br/>イメージの置き場")]
+        SEC["Secret Manager<br/>入れ物と読む権限"]
+        IDP["Identity Platform<br/>と Web 用の API キー"]
+        WIF["Workload Identity Federation"]
+        DBA["サービスアカウント<br/>mixsim-db-actions"]
+        BUD["予算の通知"]
+    end
+    subgraph OUT["Terraform の外"]
+        DB[("AlloyDB Express<br/>ops/alloydb/create-express.sh")]
+        VER["Secret の値（版）<br/>ops/alloydb/bootstrap.sh"]
+        DEP["gcloud run deploy<br/>イメージの配備"]
+        GHA["GitHub Actions<br/>environment production-db"]
+    end
+    AR -->|"イメージ"| WEB
+    AR -->|"イメージ"| API
+    SEC -->|"database-url-alloydb"| WEB
+    SEC -->|"database-url-alloydb と gemini-api-key"| API
+    WEB -->|"セッション Cookie を作る権限"| IDP
+    WEB -->|"roles/alloydb.client（Auth Proxy）"| DB
+    API -->|"roles/alloydb.client（Auth Proxy）"| DB
+    GHA -->|"OIDC（鍵なし）"| WIF
+    WIF -->|"なりすまし"| DBA
+    DBA -->|"roles/alloydb.client とパスワードの Secret"| DB
+    VER -.->|"値を入れる"| SEC
+    DEP -.->|"イメージを替える"| WEB
+    DEP -.->|"イメージを替える"| API
+```
+
+実線は、Terraform が付けている権限や参照です。点線は、Terraform の外の作業です。
+
 ## 管理しているもの
 
 | ファイル | 内容 |
@@ -39,6 +78,20 @@ terraform apply
 - 状態は GCS のバケットに置きます（`prefix = "prod"`）。
 - `apply` は本番への書き込みです。CI からは流さず、手元で `plan` の差分を読んでから行います。
 - 鍵ファイルや長期のトークンは使いません。`TF_LOG` は、ログに利用者のアカウントや通信の内容が出るため、設定しません。
+
+## 今の状態を見る
+
+認証なしで見る人は、このディレクトリの `.tf` を読んでください（本番の設定そのものです）。権限のある人は、次のコマンドで本番との一致を確かめられます（読み取りだけ）。
+
+```sh
+terraform state list                                  # 管理中の資源の一覧
+terraform state show google_cloud_run_v2_service.web  # 1 つの資源の中身
+terraform plan                                        # コードと本番の差分（No changes なら一致）
+terraform output                                      # GitHub Actions に渡す値
+```
+
+- `state show` は値をそのまま表示します（Web 用の API キー、デモ用のパスワードなど）。画面の共有や貼り付けに気をつけてください。
+- `plan` は、予算の月額を `terraform.tfvars` の `budget_amount_jpy` で決めます。省くと既定の 1000 円に戻る差分が出ます。
 
 ## 守っていること
 

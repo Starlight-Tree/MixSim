@@ -87,7 +87,7 @@ AI の提供元は、Gemini API（キー認証）だけ実装しています（`
 ```jsonc
 // 要求（Content-Type: application/json。16 KB まで）
 { "v": 1,
-  "input": { "type": "text", "text": "熱伝導率0.1以下で一番安いのは？" },   // 200 文字まで。ログインが要る（Authorization: Bearer <JWT>）
+  "input": { "type": "text", "text": "熱伝導率0.1以下で一番安いのは？" },   // 200 文字まで。ログインは要らない（ログイン中なら Authorization: Bearer <JWT> を付ける。本人の枠で数える）
   // ボタン: { "type": "op", "op": { "type": "search_mixes", "strength_min": 1 } }   ログインも回数も要らない（Authorization を付けるなら、有効な JWT）
   "state": { "mode": "search", "done": false, "step": null, "design": null,
              "recent_mix_ids": [], "shown_keys": [], "last_result": null } }   // 省くと最初の状態
@@ -117,7 +117,7 @@ AI の提供元は、Gemini API（キー認証）だけ実装しています（`
 
 処理の順は、認証 → 大きさと形の検査 → 頻度・同時数（メモリー）→ データ（読み取りのキャッシュ）→ 回数の予約（DB）→ AI → 出力の検証 → 実行です。
 
-認証は、本文を読む前に行います。`Authorization` がある要求は、本文を読む前に JWT を検証し、無効なら（`text` でも `op` でも）本文を読まずに 401 にします。`Authorization` がない要求は、`text` か `op` かを本文で決めるので、本文を読みます（16 KB まで）。`text` なら、ここで 401 にして終わります。
+認証は、本文を読む前に行います。`Authorization` がある要求は、本文を読む前に JWT を検証し、無効なら（`text` でも `op` でも）本文を読まずに 401 にします。`Authorization` がない要求（未ログイン）は、`text`・`op` とも通します。`text` は、未ログインの人たち全員で 1 つの枠（`CHAT_DAILY_LIMIT_ANON`。既定 100。DB の subject は `*anon`）と全体の枠で数え、短時間の連打は、画面のサーバーが付ける `X-Mixsim-Client`（接続元の IP）ごとに見ます。API は直接呼べるので、この値は偽れますが、日の枠は偽れません（偽って得られるのは連打の余裕だけです）。
 
 ### AI の出力の検証
 
@@ -133,7 +133,7 @@ AI を呼ぶ自由入力だけを数えます。値は仮で、環境変数で�
 | AI に送る全体（指示・カタログ・schema・状態・発話） | 12 KB（超えたら呼ばない。503 `chat_disabled`） | Go（バイト数） |
 | 出力 `maxOutputTokens`（思考を含む） | 1024（`CHAT_MAX_OUTPUT_TOKENS` で変える） | 提供元の設定 |
 | 同じ人の同時 / 1 分、全体の同時 | 1 / 6、4 | Go のメモリー（補助） |
-| 1 人 / 全体の 1 日（日本時間） | 50 / 300 | DB（`chat_usage_daily`。マイグレーション 0003） |
+| 1 人 / 未ログインの全員 / 全体の 1 日（日本時間） | 50 / 100 / 300 | DB（`chat_usage_daily`。マイグレーション 0003） |
 
 予約は 1 文で、本人 → 全体の順に数え、どちらの上限も超えません（順を逆にすると、本人が断られた分まで全体を使います）。全体が尽きた後は、本人の数だけが増えます。上限に達した本人・全体は、その日の分をメモリーに覚え、DB を呼ばずに 429 にします。全体の行が新しくできた回（その日の最初）に、90 日より前の行を消します。本文は保存しません（DB にあるのは、利用者の ID・日付・回数だけです）。AI が失敗しても、回数は戻しません。
 
@@ -144,9 +144,9 @@ AI を呼ぶ自由入力だけを数えます。値は仮で、環境変数で�
 | 状況 | 状態 | code | 回数 |
 |---|---|---|---|
 | 形が違う・長すぎる・知らない操作・値が範囲外の操作・つじつまの合わない状態 / 本文が 16 KB 超 / Content-Type | 400 / 413 / 415 | `invalid_request` | 使わない |
-| 未ログイン・期限切れ・無効な JWT（`Authorization` を付けた `op` も。本文を読む前に断る）/ 鍵が取れない・未設定 | 401（`WWW-Authenticate: Bearer`）/ 503 | `login_required` / `login_unavailable` | 使わない |
+| 期限切れ・無効な JWT（`Authorization` を付けた `text`・`op` とも。本文を読む前に断る）/ 鍵が取れない（`Authorization` を付けたとき） | 401（`WWW-Authenticate: Bearer`）/ 503 | `login_required` / `login_unavailable` | 使わない |
 | 同じ人が処理中・短時間の連打 / 全体の同時 | 429（`Retry-After`） | `too_fast` | 使わない |
-| 1 人・全体の 1 日の上限（`Retry-After` は日本時間の 0 時まで） | 429 | `quota_user` / `quota_all` | 使わない |
+| 1 人（未ログインは全員で 1 つ）・全体の 1 日の上限（`Retry-After` は日本時間の 0 時まで） | 429 | `quota_user` / `quota_all` | 使わない |
 | チャット未設定 / 回数を数えられない（DB の失敗）/ AI に送る内容が大きすぎる | 503 | `chat_disabled`（AI は呼ばない） | 使わない |
 | AI の提供元の 429・残高切れ・支出上限の停止 | 503 | `llm_limited` | 戻さない |
 | AI の提供元の 5xx・時間切れ・遮断 | 502 | `llm_unavailable` | 戻さない |
@@ -175,6 +175,7 @@ AI を呼ぶ自由入力だけを数えます。値は仮で、環境変数で�
 | `GEMINI_API_KEY` | 空 | Gemini API のキー。空・空白・改行・全角を含むときは、理由をログに出して自由入力だけ 503 |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | モデル |
 | `CHAT_DAILY_LIMIT_USER` | 50 | 1 人の 1 日（日本時間）の上限。0 は全員が断られる |
+| `CHAT_DAILY_LIMIT_ANON` | 100 | 未ログインの人たち全員で分ける 1 日の枠（全体の上限とは別に数える） |
 | `CHAT_DAILY_LIMIT_ALL` | 300 | 全体の 1 日の上限 |
 | `CHAT_MAX_OUTPUT_TOKENS` | 1024 | 1 回の出力の上限（思考を含む。64〜8192） |
 

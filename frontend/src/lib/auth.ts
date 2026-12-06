@@ -1,4 +1,4 @@
-// ログイン（Identity Platform。Google だけ）。画面のサーバー（Next.js。Cloud Run の mixsim-web）の中で、セッションを作って確かめる。
+// ログイン（Identity Platform。Google と、デモ用の共有アカウント 1 つのメールログイン）。画面のサーバー（Next.js。Cloud Run の mixsim-web）の中で、セッションを作って確かめる。
 //   - ログインの操作そのもの（Google の画面を開き、本人が許可する）は、ブラウザーの Firebase SDK（src/components/LoginButton.tsx）がする。
 //     終わると、Google が発行した ID トークン（1 時間）がブラウザーに届く。
 //   - ブラウザーは、その ID トークンを POST /api/auth/session（app/api/auth/session/route.ts）で送る。ここで ID トークンを確かめ、
@@ -13,14 +13,17 @@ import { authConfigProblem, SESSION_SECONDS, type AuthEnv } from './auth-config.
 
 /** セッション Cookie を作ってよい、ログインしてからの長さ。長く前にログインした ID トークンでは、作らない（Google の勧め）。 */
 const MAX_AUTH_AGE_SECONDS = 5 * 60;
-/** ログインに使ってよい方法。Google だけ。 */
+/** ログインに使ってよい方法。Google。 */
 const PROVIDER = 'google.com';
+/** デモ用の共有アカウントだけに許す方法（メールとパスワード）。 */
+const DEMO_PROVIDER = 'password';
 
-export type SessionUser = { uid: string; email: string };
+/** name は、表示名（Identity Platform に設定してあるときだけ。Google には openid と email しか求めないので、ふつうは null）。 */
+export type SessionUser = { uid: string; email: string; name: string | null };
 
 /** ログインを断る理由（ログ用の固定の語。ブラウザーへは返さない）。 */
 export class LoginRefused extends Error {
-  constructor(readonly reason: 'invalid_token' | 'not_google' | 'no_email' | 'stale') {
+  constructor(readonly reason: 'invalid_token' | 'provider' | 'no_email' | 'stale') {
     super(`login refused (${reason})`);
     this.name = 'LoginRefused';
   }
@@ -63,15 +66,24 @@ function warnOnce(problem: string): void {
 /**
  * ブラウザーから届いた ID トークンを確かめて、セッション Cookie の値に替える。断るときは LoginRefused。
  * 確かめるのは、Google の署名・発行元・対象・期限（verifyIdToken）と、Google でのログインであること・メールがあること・つい先ほどのログインであること。
+ * 例外は、demoEmail（クイックログインの共有アカウント）だけ。そのメールでのメール・パスワードのログインは通す。それ以外のメールログインは断る。
  */
-export async function createSession(auth: Auth, idToken: string, nowSeconds: number = Math.floor(Date.now() / 1000)): Promise<string> {
+export async function createSession(
+  auth: Auth,
+  idToken: string,
+  nowSeconds: number = Math.floor(Date.now() / 1000),
+  demoEmail: string | null = null,
+): Promise<string> {
   let decoded;
   try {
     decoded = await auth.verifyIdToken(idToken);
   } catch {
     throw new LoginRefused('invalid_token');
   }
-  if (decoded.firebase?.sign_in_provider !== PROVIDER) throw new LoginRefused('not_google');
+  const provider = decoded.firebase?.sign_in_provider;
+  const isDemo =
+    provider === DEMO_PROVIDER && demoEmail !== null && typeof decoded.email === 'string' && decoded.email.toLowerCase() === demoEmail.toLowerCase();
+  if (provider !== PROVIDER && !isDemo) throw new LoginRefused('provider');
   if (typeof decoded.email !== 'string' || decoded.email === '') throw new LoginRefused('no_email');
   if (typeof decoded.auth_time !== 'number' || nowSeconds - decoded.auth_time > MAX_AUTH_AGE_SECONDS) throw new LoginRefused('stale');
   return auth.createSessionCookie(idToken, { expiresIn: SESSION_SECONDS * 1000 });
@@ -82,7 +94,8 @@ export async function verifySession(auth: Auth, cookie: string): Promise<Session
   try {
     const decoded = await auth.verifySessionCookie(cookie, false);
     if (typeof decoded.email !== 'string' || decoded.email === '') return null;
-    return { uid: decoded.uid, email: decoded.email };
+    const name = typeof decoded.name === 'string' && decoded.name.trim() !== '' ? decoded.name.trim() : null;
+    return { uid: decoded.uid, email: decoded.email, name };
   } catch {
     return null;
   }

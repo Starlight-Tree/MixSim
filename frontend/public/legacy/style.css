@@ -253,6 +253,11 @@ button {
 .google-button:disabled { cursor: default; opacity: 0.6; }
 .auth-alert + .google-button { margin-top: 16px; }
 .google-button__logo { flex: none; width: 20px; height: 20px; background: url('/images/google-g.svg') center / contain no-repeat; }
+/* クイックログイン（デモ用）のボタン。Google のボタンより控えめ（点線の枠） */
+.quick-button { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px; margin-top: 12px; padding: 0 12px; border: 1px dashed var(--border); border-radius: 8px; background: transparent; color: var(--text); font-size: 14px; font-weight: 500; cursor: pointer; }
+.quick-button:hover { background: var(--surface-muted); }
+.quick-button:disabled { cursor: default; opacity: 0.6; }
+.quick-note { margin-top: 8px; font-size: 12px; color: var(--muted); }
 .auth-back { display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; color: var(--muted); text-decoration: none; }
 .auth-back:hover { color: var(--muted); text-decoration: underline; }
 
@@ -351,6 +356,10 @@ button {
   .app-sidebar .menu-icon { width: 16px; height: 16px; border: 0; border-radius: 0; background: transparent; color: inherit; }
   .app-sidebar .menu-icon svg { width: 16px; height: 16px; }
   .app-sidebar[data-open='true'] .menu-button { width: 100%; gap: 11px; padding: 0 8px; }
+  /* ログイン中の左下: 丸いアイコン（塗りの人形）と、表示名かメール。長いときは「…」でなく、右端を薄くして切る */
+  .app-sidebar .menu-button--user .menu-icon { width: 24px; height: 24px; border-radius: 50%; background: var(--surface-muted); color: var(--muted); }
+  .app-sidebar .menu-button--user .menu-icon svg { width: 14px; height: 14px; fill: currentColor; stroke: none; }
+  .app-sidebar[data-open='true'] .menu-button--user .menu-label { text-overflow: clip; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
   /* 細い帯で開くメニューは、帯に重ねない */
   .app-sidebar[data-open='false'] .menu-popup { left: calc(100% + 0.75rem); }
 }

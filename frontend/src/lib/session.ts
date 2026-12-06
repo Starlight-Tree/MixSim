@@ -4,7 +4,7 @@ import { isSecureContext, sessionCookieName } from './auth-config.ts';
 import { verifySession, withAuth } from './auth.ts';
 import { logAuthError } from './auth-log.ts';
 
-export type LoginUser = { email: string };
+export type LoginUser = { email: string; name: string | null };
 
 /** ログイン中の人。ログインしていない・設定が無い・確かめられないときは null（画面はそのまま使える）。 */
 export async function currentUser(): Promise<LoginUser | null> {
@@ -13,7 +13,7 @@ export async function currentUser(): Promise<LoginUser | null> {
   if (!cookie) return null;
   try {
     const user = await withAuth((auth) => verifySession(auth, cookie));
-    return user ? { email: user.email } : null;
+    return user ? { email: user.email, name: user.name } : null;
   } catch (error) {
     // 設定の誤り（認証の資格情報・プロジェクト ID）は、ここにしか残らない
     logAuthError('currentUser', error);

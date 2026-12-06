@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   authConfigProblem,
+  demoLogin,
   isSameOriginRequest,
   isSecureContext,
   readCookie,
@@ -28,6 +29,23 @@ describe('authConfigProblem', () => {
       expect(authConfigProblem({ ...complete, IDENTITY_PLATFORM_AUTH_DOMAIN: domain }), domain).toBe('IDENTITY_PLATFORM_AUTH_DOMAIN is not a host name');
     }
     expect(authConfigProblem({ ...complete, IDENTITY_PLATFORM_AUTH_DOMAIN: 'mixsim.example.test' })).toBeNull();
+  });
+});
+
+describe('demoLogin（クイックログインの共有アカウント）', () => {
+  it('メールとパスワードがそろい、形が正しければ返す（メールは小文字・前後の空白は除く）', () => {
+    expect(demoLogin({ DEMO_LOGIN_EMAIL: ' Demo@Example.com\n', DEMO_LOGIN_PASSWORD: 'secret-1 \n' })).toEqual({
+      email: 'demo@example.com',
+      password: 'secret-1',
+    });
+  });
+
+  it('どちらかが無い・空・形が違う（メールに @ が無い・パスワードが 6 文字未満）なら null', () => {
+    expect(demoLogin({})).toBeNull();
+    expect(demoLogin({ DEMO_LOGIN_EMAIL: 'demo@example.com' })).toBeNull();
+    expect(demoLogin({ DEMO_LOGIN_PASSWORD: 'secret-1' })).toBeNull();
+    expect(demoLogin({ DEMO_LOGIN_EMAIL: 'not-an-email', DEMO_LOGIN_PASSWORD: 'secret-1' })).toBeNull();
+    expect(demoLogin({ DEMO_LOGIN_EMAIL: 'demo@example.com', DEMO_LOGIN_PASSWORD: '12345' })).toBeNull();
   });
 });
 

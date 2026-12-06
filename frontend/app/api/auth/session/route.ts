@@ -1,4 +1,4 @@
-import { isSameOriginRequest, isSecureContext, sessionSetCookie } from '../../../../src/lib/auth-config.ts';
+import { demoLogin, isSameOriginRequest, isSecureContext, sessionSetCookie } from '../../../../src/lib/auth-config.ts';
 import { createSession, LoginRefused, withAuth } from '../../../../src/lib/auth.ts';
 import { logAuthError } from '../../../../src/lib/auth-log.ts';
 
@@ -28,7 +28,7 @@ export async function POST(request: Request): Promise<Response> {
   if (typeof idToken !== 'string' || idToken === '' || idToken.length > MAX_BODY_BYTES) return json(400, { error: 'invalid_request' });
 
   try {
-    const cookie = await withAuth((auth) => createSession(auth, idToken));
+    const cookie = await withAuth((auth) => createSession(auth, idToken, undefined, demoLogin(process.env)?.email ?? null));
     if (cookie === null) return json(503, { error: 'not_configured' });
     return json(200, { ok: true }, { 'set-cookie': sessionSetCookie(cookie, isSecureContext(process.env)) });
   } catch (error) {

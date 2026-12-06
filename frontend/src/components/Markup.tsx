@@ -239,7 +239,7 @@ SOFTWARE.
                 <p className="menu-note" id="menu-auth-message" role="alert" hidden />
               </div>
               {" "}
-              <button type="button" className="menu-button" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-popup" aria-label={menuName} data-tip={user ? "アカウントメニュー" : "ログイン"}>
+              <button type="button" className={user ? "menu-button menu-button--user" : "menu-button"} aria-haspopup="menu" aria-expanded="false" aria-controls="menu-popup" aria-label={menuName} data-tip={user ? "アカウントメニュー" : "ログイン"}>
                 <span className="menu-icon" aria-hidden="true">
                   <svg width="16" height="16" viewBox="1.5 1.9 17 17" fill="none" stroke="currentColor" strokeWidth="1.28" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <circle cx="10" cy="7" r="3.2" />
@@ -247,7 +247,7 @@ SOFTWARE.
                   </svg>
                 </span>
                 {" "}
-                <span className="menu-label" aria-hidden="true">{user ? "アカウント" : "ログイン"}</span>
+                <span className="menu-label" aria-hidden="true">{user ? user.name ?? user.email : "ログイン"}</span>
               </button>
             </div>
           </div>

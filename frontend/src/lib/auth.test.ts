@@ -45,14 +45,48 @@ describe('createSession（ID トークンをセッション Cookie に替える�
     expect(auth.createSessionCookie).not.toHaveBeenCalled();
   });
 
-  it('Google 以外のログイン方法（メール・パスワードなど）は断る', async () => {
+  it('Google 以外のログイン方法は断る（メール・パスワードも、デモ用の共有アカウントが無ければ断る）', async () => {
     for (const provider of ['password', 'anonymous', 'custom', 'github.com', undefined]) {
       const { auth, typed } = fakeAuth({
         verifyIdToken: vi.fn(async () => ({ ...goodToken, firebase: provider === undefined ? {} : { sign_in_provider: provider } })),
       });
-      expect(await refusedWith(createSession(typed, 't', NOW)), String(provider)).toBe('not_google');
+      expect(await refusedWith(createSession(typed, 't', NOW)), String(provider)).toBe('provider');
       expect(auth.createSessionCookie).not.toHaveBeenCalled();
     }
+  });
+
+  describe('クイックログイン（デモ用の共有アカウント）', () => {
+    const demoToken = { ...goodToken, email: 'Demo@Example.com', firebase: { sign_in_provider: 'password' } };
+    const withToken = (token: object) => fakeAuth({ verifyIdToken: vi.fn(async () => token) });
+
+    it('デモのメールでのメール・パスワードのログインは通す（大文字小文字は区別しない）', async () => {
+      const { auth, typed } = withToken(demoToken);
+      await expect(createSession(typed, 't', NOW, 'demo@example.com')).resolves.toBe('session.cookie.jwt');
+      expect(auth.createSessionCookie).toHaveBeenCalledTimes(1);
+    });
+
+    it('デモのメール以外のメール・パスワードは断る', async () => {
+      const { auth, typed } = withToken({ ...demoToken, email: 'someone@example.com' });
+      expect(await refusedWith(createSession(typed, 't', NOW, 'demo@example.com'))).toBe('provider');
+      expect(auth.createSessionCookie).not.toHaveBeenCalled();
+    });
+
+    it('デモが設定されていない（null）ときは、デモのメールでも断る', async () => {
+      const { auth, typed } = withToken(demoToken);
+      expect(await refusedWith(createSession(typed, 't', NOW, null))).toBe('provider');
+      expect(await refusedWith(createSession(typed, 't', NOW))).toBe('provider');
+      expect(auth.createSessionCookie).not.toHaveBeenCalled();
+    });
+
+    it('デモのメールでも、メール・パスワード以外の方法（Google 以外）は断る', async () => {
+      const { typed } = withToken({ ...demoToken, firebase: { sign_in_provider: 'custom' } });
+      expect(await refusedWith(createSession(typed, 't', NOW, 'demo@example.com'))).toBe('provider');
+    });
+
+    it('デモでも、5 分を超えた ID トークンは断る', async () => {
+      const { typed } = withToken({ ...demoToken, auth_time: NOW - 301 });
+      expect(await refusedWith(createSession(typed, 't', NOW, 'demo@example.com'))).toBe('stale');
+    });
   });
 
   it('メールが無い・空・文字列でないなら断る', async () => {
@@ -80,8 +114,17 @@ describe('createSession（ID トークンをセッション Cookie に替える�
 describe('verifySession（セッション Cookie から、ログイン中の人）', () => {
   it('有効なら、uid とメール。失効の確認はしない', async () => {
     const { auth, typed } = fakeAuth();
-    await expect(verifySession(typed, 'cookie')).resolves.toEqual({ uid: goodToken.uid, email: goodToken.email });
+    await expect(verifySession(typed, 'cookie')).resolves.toEqual({ uid: goodToken.uid, email: goodToken.email, name: null });
     expect(auth.verifySessionCookie).toHaveBeenCalledWith('cookie', false);
+  });
+
+  it('表示名（name）があれば返す。空・文字列でないなら null', async () => {
+    const named = fakeAuth({ verifySessionCookie: vi.fn(async () => ({ ...goodToken, name: ' デモ用アカウント ' })) }).typed;
+    await expect(verifySession(named, 'cookie')).resolves.toEqual({ uid: goodToken.uid, email: goodToken.email, name: 'デモ用アカウント' });
+    for (const name of ['', '  ', 5, null]) {
+      const unnamed = fakeAuth({ verifySessionCookie: vi.fn(async () => ({ ...goodToken, name })) }).typed;
+      await expect(verifySession(unnamed, 'cookie'), String(name)).resolves.toMatchObject({ name: null });
+    }
   });
 
   it('無効・期限切れ・メールなしは null', async () => {

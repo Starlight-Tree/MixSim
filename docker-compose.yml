@@ -121,6 +121,9 @@ services:
       IDENTITY_PLATFORM_PROJECT_ID: "${IDENTITY_PLATFORM_PROJECT_ID:-}"
       IDENTITY_PLATFORM_API_KEY: "${IDENTITY_PLATFORM_API_KEY:-}"
       IDENTITY_PLATFORM_AUTH_DOMAIN: "${IDENTITY_PLATFORM_AUTH_DOMAIN:-}"
+      # クイックログイン（デモ用の共有アカウント。公開してよい値）。空なら、ボタンは出ない
+      DEMO_LOGIN_EMAIL: "${DEMO_LOGIN_EMAIL:-}"
+      DEMO_LOGIN_PASSWORD: "${DEMO_LOGIN_PASSWORD:-}"
       # 画面は DB に接続しない（ログインの利用者は Identity Platform が持ち、アプリのデータは API 経由で読む）
     volumes:
       - ./frontend:/app

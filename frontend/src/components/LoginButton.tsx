@@ -2,14 +2,16 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Auth } from "@firebase/auth";
-import type { WebAuthConfig } from "../lib/auth-config.ts";
+import type { DemoLogin, WebAuthConfig } from "../lib/auth-config.ts";
 
 type Sdk = { app: typeof import("@firebase/app"); auth: typeof import("@firebase/auth") };
 
-// 「Google でログイン」のボタン。Google の画面を小窓で開き（Identity Platform の Firebase SDK）、受け取った ID トークンを画面のサーバーへ送って、
+// 「Google でログイン」のボタンと、demo があるときの「クイックログイン（デモ用）」のボタン。
+// 前者は、Google の画面を小窓で開き（Identity Platform の Firebase SDK）、受け取った ID トークンを画面のサーバーへ送って、
 // セッション Cookie に替えてもらう（POST /api/auth/session）。SDK は、ログインの状態を持たない（メモリーだけ。送ったらすぐ捨てる）。
 // 求める範囲は openid と email だけ（名前・写真は求めない）。成功は / へ、失敗はこの画面にメッセージを出す。
-export function LoginButton({ initialMessage, config }: { initialMessage: string | null; config: WebAuthConfig }) {
+// 後者は、共有のデモ用アカウント（demo。メールとパスワードは公開してよい値）で、メールとパスワードのログインをして、同じ道（ID トークン → セッション Cookie）に乗せる。
+export function LoginButton({ initialMessage, config, demo }: { initialMessage: string | null; config: WebAuthConfig; demo: DemoLogin | null }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(initialMessage);
   const [ready, setReady] = useState(false);
@@ -39,40 +41,47 @@ export function LoginButton({ initialMessage, config }: { initialMessage: string
     return () => window.removeEventListener("pageshow", reset);
   }, []);
 
+  // SDK のログインの入れ物（1 回だけ作る）。メモリーだけで持ち、ログインの状態を残さない
+  function session(loaded: Sdk): Auth {
+    const { app, auth } = loaded;
+    const firebase = app.getApps().length > 0 ? app.getApp() : app.initializeApp(config);
+    client.current ??= auth.initializeAuth(firebase, {
+      persistence: auth.inMemoryPersistence,
+      popupRedirectResolver: auth.browserPopupRedirectResolver,
+    });
+    return client.current;
+  }
+
+  // ID トークンを画面のサーバーへ送って、セッション Cookie に替えてもらう。成功したら / へ。失敗はメッセージを出して、押せる状態に戻す
+  async function finish(idToken: string, notConfigured: string) {
+    const response = await fetch("/api/auth/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ idToken }),
+    });
+    if (!response.ok) {
+      setMessage(response.status === 503 ? notConfigured : "ログインできませんでした。もう一度お試しください");
+      setBusy(false);
+      return;
+    }
+    window.location.assign("/");
+  }
+
   async function logIn() {
     const loaded = sdk.current;
     if (!loaded) return;
     setBusy(true);
     setMessage(null);
     try {
-      const { app, auth } = loaded;
-      const firebase = app.getApps().length > 0 ? app.getApp() : app.initializeApp(config);
-      client.current ??= auth.initializeAuth(firebase, {
-        persistence: auth.inMemoryPersistence,
-        popupRedirectResolver: auth.browserPopupRedirectResolver,
-      });
-      const session = client.current;
+      const { auth } = loaded;
+      const client = session(loaded);
       const provider = new auth.OAuthProvider("google.com");
       provider.addScope("openid");
       provider.addScope("email");
-      const result = await auth.signInWithPopup(session, provider); // ここまでに await を挟まない（小窓を、押した瞬間に開く）
+      const result = await auth.signInWithPopup(client, provider); // ここまでに await を挟まない（小窓を、押した瞬間に開く）
       const idToken = await result.user.getIdToken();
-      await auth.signOut(session);
-      const response = await fetch("/api/auth/session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ idToken }),
-      });
-      if (!response.ok) {
-        setMessage(
-          response.status === 503
-            ? "Google でのログインは、まだ設定されていません"
-            : "ログインできませんでした。もう一度お試しください",
-        );
-        setBusy(false);
-        return;
-      }
-      window.location.assign("/");
+      await auth.signOut(client);
+      await finish(idToken, "Google でのログインは、まだ設定されていません");
     } catch (error) {
       const code = (error as { code?: string } | null)?.code;
       setMessage(
@@ -86,6 +95,29 @@ export function LoginButton({ initialMessage, config }: { initialMessage: string
     }
   }
 
+  async function quickLogIn() {
+    const loaded = sdk.current;
+    if (!loaded || !demo) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const { auth } = loaded;
+      const client = session(loaded);
+      const result = await auth.signInWithEmailAndPassword(client, demo.email, demo.password);
+      const idToken = await result.user.getIdToken();
+      await auth.signOut(client);
+      await finish(idToken, "クイックログインは、まだ設定されていません");
+    } catch (error) {
+      const code = (error as { code?: string } | null)?.code;
+      setMessage(
+        code === "auth/operation-not-allowed"
+          ? "クイックログインは、まだ設定されていません"
+          : "クイックログインできませんでした。もう一度お試しください",
+      );
+      setBusy(false);
+    }
+  }
+
   return (
     <>
       {message ? <p className="auth-alert" role="alert">{message}</p> : null}
@@ -93,6 +125,14 @@ export function LoginButton({ initialMessage, config }: { initialMessage: string
         <span className="google-button__logo" aria-hidden="true" />
         Google でログイン
       </button>
+      {demo ? (
+        <>
+          <button type="button" className="quick-button" onClick={quickLogIn} disabled={busy || !ready}>
+            クイックログイン（デモ用）
+          </button>
+          <p className="quick-note">確認用の共有アカウントで入ります</p>
+        </>
+      ) : null}
     </>
   );
 }

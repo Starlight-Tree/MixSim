@@ -6,7 +6,17 @@ English | [日本語](README.ja.md)
 
 A web app (UI in Japanese) for browsing material mixes and their properties, built with Next.js, a Go REST API, and PostgreSQL. The sample subject is insulating concrete (perlite concrete).
 
-**[Live demo](https://mixsim-web-927523822591.asia-northeast1.run.app)** (the screen and the Go API run on Cloud Run, and the data is in AlloyDB Express on Google Cloud; the first request after a quiet period can take a few seconds). You can try everything without signing in; only the free-text chat needs Google sign-in.
+**[Live demo](https://mixsim-web-927523822591.asia-northeast1.run.app)** (the screen and the Go API run on Cloud Run, and the data is in AlloyDB Express on Google Cloud; the first request after a quiet period can take a few seconds). You can try everything without signing in; only the free-text chat needs a sign-in (the demo account below, or Google).
+
+**Demo account** (email / password)
+
+```text
+demo@example.com
+```
+
+```text
+StarlightDemo2026
+```
 
 **All values are fictional (not test results, recommended mix designs, standard values, or product data). Do not use them for design or construction.**
 
@@ -20,7 +30,7 @@ A web app (UI in Japanese) for browsing material mixes and their properties, bui
 
 ## Features
 
-- **Chat:** ask about materials and mixes in plain language (Google sign-in required). The AI (Gemini) only turns the question into a fixed operation; the API (Go) computes every number and table. Daily limits apply.
+- **Chat:** ask about materials and mixes in plain language (sign-in required: the demo account or Google). The AI (Gemini) only turns the question into a fixed operation; the API (Go) computes every number and table. Daily limits apply.
 - **Guide mode:** pick the performance you need to get candidate mixes and material amounts (concrete only). It ends with an A3 landscape simulation report (cost, mix per m³, thermal conductivity and strength charts) that you can save as a PDF or reopen from the Report tab (kept in your browser only). The Go API does the calculation, with no AI and no sign-in.
 - **Mix and material masters:** lists and details.
 - **Property data:** compare concrete and thermal insulation in tables and charts.
@@ -77,7 +87,7 @@ Each Cloud Run service reaches the database as plain PostgreSQL on `127.0.0.1` t
 
 The Next.js server reads the data from the API each time the page is opened. The API's only write is material registration, where an allowed user calls the API directly with a JWT (the UI has no form for it).
 
-The public deployment supports Google sign-in, but no user is allowed to register materials there yet.
+The public deployment supports sign-in with the demo account or Google, but no user is allowed to register materials there yet.
 
 ## Documentation
 

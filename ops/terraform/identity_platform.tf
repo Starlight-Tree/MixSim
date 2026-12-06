@@ -1,4 +1,4 @@
-# 画面のログイン（Identity Platform。Google だけ）。
+# 画面のログイン（Identity Platform。Google と、デモ用の共有アカウント 1 つのメール・パスワード）。
 # 流れ: ブラウザーの Firebase SDK が Google でログインする → 画面のサーバー（mixsim-web）が ID トークンを確かめて、セッション Cookie（14 日）に替える →
 # API v2（mixsim-api-v2）が、セッション Cookie の JWT を Google の公開鍵で検証する。詳しくは docs/adr-0002-identity-platform.md。
 #
@@ -15,7 +15,10 @@ resource "google_identity_platform_config" "default" {
     trimprefix(local.web_run_origin, "https://"),
   ]
 
-  # メール・パスワード・電話・匿名のログインは使わない（既定で無効。書いておいて、足されたら plan に出す）
+  # 電話・匿名のログインは使わない（既定で無効。書いておいて、足されたら plan に出す）。
+  # メール・パスワードは、クイックログイン（デモ用の共有アカウント）のために有効にする（docs/adr-0002-identity-platform.md の追記）。
+  # 有効にすると、API キーを知っていればだれでもメールのアカウントを作れるが、画面のサーバーは DEMO_LOGIN_EMAIL のメール以外のメール・パスワードのログインを断る
+  # （frontend/src/lib/auth.ts の createSession）。作られた利用者は、アプリのデータには何も触れない。
   sign_in {
     allow_duplicate_emails = false
 
@@ -23,7 +26,8 @@ resource "google_identity_platform_config" "default" {
       enabled = false
     }
     email {
-      enabled = false
+      enabled           = true
+      password_required = true
     }
     phone_number {
       enabled = false

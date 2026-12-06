@@ -6,9 +6,10 @@
 | ファイル | 役割 |
 |---|---|
 | `set-google-idp.sh` | Identity Platform の「Google でログイン」に、OAuth クライアントの ID とシークレットを入れる（冪等）。値は Secret Manager の `google-client-id`・`google-client-secret` から、画面にも環境変数にも出さずに渡す |
-| `../terraform/identity_platform.tf` | Identity Platform の設定（承認済みドメイン・メールなどのログインを無効に固定）・Web 用の API キー（API とサイトを絞る）・セッション Cookie を作る権限 |
+| `create-demo-user.sh` | クイックログイン（デモ用の共有アカウント）の利用者を作る（冪等）。メールアドレスとパスワードは端末で聞く（パスワードは非表示・2 回）。表示名は「デモ用アカウント」 |
+| `../terraform/identity_platform.tf` | Identity Platform の設定（承認済みドメイン・メール・パスワードのログインを有効にし、電話・匿名は無効に固定）・Web 用の API キー（API とサイトを絞る）・セッション Cookie を作る権限 |
 
-`set-google-idp.sh` は本番に書き込みます。実行の前に中身を読み、`--dry-run`（読み取りだけ）を先に流します。
+`set-google-idp.sh`・`create-demo-user.sh` は本番に書き込みます。実行の前に中身を読み、`--dry-run`（読み取りだけ）を先に流します。
 
 ## 手順
 
@@ -26,6 +27,13 @@
    ```
 4. **画面とAPIの新しいイメージを配備する**（手順は [development.md](../../docs/development.md)・[ops/alloydb/README.md](../alloydb/README.md)）。
 5. `/login` で、Google でログインする（本人の操作）。
+
+## クイックログイン（デモ用）を足すとき
+
+1. **Terraform を apply する**（メール・パスワードのログインを有効にする。`identity_platform.tf` の `sign_in.email`）。
+2. **利用者を作る**: `ops/identity-platform/create-demo-user.sh --dry-run` のあと、`ops/identity-platform/create-demo-user.sh`（メールアドレスとパスワードを端末で入れる）。
+3. **画面のサーバーに同じ値を渡す**: 環境変数 `DEMO_LOGIN_EMAIL`・`DEMO_LOGIN_PASSWORD`（公開してよい値）。そろうと `/login` にボタンが出て、サーバーがそのメールのメールログインだけを通す。
+4. `/login` で「クイックログイン（デモ用）」を押す（本人の操作でも、ブラウザーの確認でもよい）。
 
 ## 戻し方
 

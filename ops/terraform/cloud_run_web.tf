@@ -71,6 +71,17 @@ resource "google_cloud_run_v2_service" "web" {
         name  = "IDENTITY_PLATFORM_API_KEY"
         value = google_apikeys_key.web.key_string
       }
+      # クイックログイン（デモ用の共有アカウント）。メールとパスワードがそろったときだけ入れる（variables.tf）
+      dynamic "env" {
+        for_each = var.demo_login_email != null && var.demo_login_password != null ? {
+          DEMO_LOGIN_EMAIL    = var.demo_login_email
+          DEMO_LOGIN_PASSWORD = var.demo_login_password
+        } : {}
+        content {
+          name  = env.key
+          value = env.value
+        }
+      }
       env {
         name  = "API_BASE_URL"
         value = local.api_v2_run_origin

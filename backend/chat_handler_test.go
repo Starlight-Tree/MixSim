@@ -93,9 +93,6 @@ func TestChatTextEndToEnd(t *testing.T) {
 		if len(got.Reply.Actions) != 3 {
 			t.Errorf("範囲外の例のボタンは 3 つのはず: %d 個 %v", len(got.Reply.Actions), labels)
 		}
-		if !strings.Contains(got.Reply.Detail, textExampleLead) {
-			t.Errorf("範囲外の説明: %q", got.Reply.Detail)
-		}
 		env = newChatEnv(t, scripted(aiOutput(t, map[string]any{"action": "clarify"})), 20, 100)
 		if got := decodeChat(t, env.post(t, "u1", textTurn("あれは？"))); len(got.Reply.Actions) < 3 {
 			t.Errorf("聞き返しの例のボタン: %+v", got.Reply.Actions)

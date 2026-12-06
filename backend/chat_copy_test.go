@@ -61,7 +61,6 @@ func TestFixedReplyCopy(t *testing.T) {
 		{"あいさつ", textGreeting, ""},
 		{"お礼", textThanks, ""},
 		{"使い方", textHelp, ""},
-		{"例の前置き", textExampleLead, ""},
 		{"続きの案内", textHasMore, ""},
 	}
 	for _, c := range cases {

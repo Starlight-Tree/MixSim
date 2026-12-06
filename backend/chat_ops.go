@@ -217,8 +217,6 @@ const (
 	textClarify    = "うまく読み取れませんでした。配合や材料の名前、数値を入れて、聞いてください。"
 	textUnreadable = "読み取れませんでした。言い換えるか、選択肢を使ってください。"
 	textOutOfScope = "その質問には答えられません。登録した配合・材料・測定結果と、配合の計算について答えます。"
-	// 聞き方の例（ボタン）に添える文
-	textExampleLead = "たとえば、次のように質問できます。"
 	// あいさつ・お礼・使い方の質問への、固定の返事
 	textGreeting = "こんにちは。登録した配合・材料・測定結果について、質問できます。"
 	textThanks   = "どういたしまして。ほかに聞きたいことがあれば、どうぞ。"
@@ -256,9 +254,13 @@ func (d *chatData) exampleActions() []chatAction {
 	return actions
 }
 
-// withExamples は、固定の返事に、聞き方の例（ボタン）を添える。
+// withExamples は、固定の返事に、聞き方の例（ボタン）を添える。ガイドの設計があるときは、例の代わりに、ガイドの続きに戻るボタンだけを付ける
+// （例と、画面が出し直す前の選択肢が重なって、次の質問の候補が 6 つになるのを防ぐ）。
 func (d *chatData) withExamples(turn chatTurn) chatTurn {
-	turn.reply.Detail = joinSentences(turn.reply.Detail, textExampleLead)
+	if turn.state.Design != nil {
+		d.inGuideAnswer(&turn)
+		return turn
+	}
 	turn.reply.Actions = append(turn.reply.Actions, d.exampleActions()...)
 	return turn
 }

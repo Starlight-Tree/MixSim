@@ -257,7 +257,7 @@ button {
 .quick-button:hover { color: var(--text); text-decoration: underline; }
 .quick-button:disabled { cursor: default; opacity: 0.6; text-decoration: none; }
 /* メールアドレスとパスワードの入力欄（いちばん上。Google との間に「または」の区切り） */
-.auth-form { display: flex; flex-direction: column; gap: 10px; margin-top: 32px; }
+.auth-form { display: flex; flex-direction: column; gap: 12px; margin-top: 32px; }
 .auth-alert + .auth-form { margin-top: 16px; }
 .auth-form input { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: 14px; }
 .auth-form input::placeholder { color: var(--muted); }
@@ -265,7 +265,7 @@ button {
 .auth-or { display: flex; align-items: center; gap: 12px; margin: 20px 0 16px; font-size: 12px; color: var(--muted); }
 .auth-or::before, .auth-or::after { content: ''; flex: 1; height: 1px; background: var(--border-soft); }
 .auth-or + .google-button { margin-top: 0; }
-.auth-submit { min-height: 44px; border: 0; border-radius: 8px; background: var(--text-strong); color: var(--bg); font-size: 14px; font-weight: 500; cursor: pointer; }
+.auth-submit { min-height: 44px; margin-top: 8px; border: 0; border-radius: 8px; background: var(--text-strong); color: var(--bg); font-size: 14px; font-weight: 500; cursor: pointer; }
 .auth-submit:hover { background: var(--text); }
 .auth-submit:disabled { cursor: default; opacity: 0.6; }
 .auth-back { display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; color: var(--muted); text-decoration: none; }

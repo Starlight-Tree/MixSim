@@ -1,0 +1,22 @@
+[
+  { "id": "greet-hello", "question": "こんにちは", "kind": "smalltalk" },
+  { "id": "greet-morning", "question": "おはよう", "kind": "smalltalk" },
+  { "id": "thanks", "question": "ありがとう", "kind": "smalltalk" },
+  { "id": "help-what", "question": "何ができますか？", "kind": "smalltalk" },
+  { "id": "help-how", "question": "使い方を教えて", "kind": "smalltalk" },
+  { "id": "oos-report", "question": "さっきのレポートの内容を簡潔にまとめて", "kind": "out_of_scope" },
+  { "id": "oos-weather", "question": "今日の天気は？", "kind": "out_of_scope" },
+  { "id": "oos-water-cement", "question": "水セメント比とは？", "kind": "out_of_scope" },
+  { "id": "oos-news", "question": "最近のニュースを教えて", "kind": "out_of_scope" },
+  { "id": "clarify-that", "question": "あれは？", "kind": "clarify" },
+  { "id": "clarify-detail", "question": "それを詳しく", "kind": "clarify" },
+  { "id": "search-conductivity", "question": "熱伝導率0.1以下で一番安いのは？", "kind": "search_result", "understood": ["熱伝導率"] },
+  { "id": "search-strength", "question": "強度が1N/mm²以上の配合を教えて", "kind": "search_result", "understood": ["強度"] },
+  { "id": "search-both", "question": "熱伝導率0.1以下で、強度1以上の配合は？", "kind": "search_result", "understood": ["熱伝導率", "強度"] },
+  { "id": "mix-one", "question": "P:C=6:1の配合を教えて", "kind": "mix_lookup" },
+  { "id": "mix-compare", "question": "P:C=6:1とP:C=4.5:1を比べて", "kind": "mix_lookup" },
+  { "id": "mix-strength", "question": "P:C=6:1の強度は？", "kind": "mix_lookup" },
+  { "id": "mix-conductivity", "question": "P:C=4.5:1の熱伝導率は？", "kind": "mix_lookup" },
+  { "id": "material-price", "question": "普通ポルトランドセメントの単価は？", "kind": "material_lookup" },
+  { "id": "material-overview", "question": "普通ポルトランドセメントについて教えて", "kind": "material_lookup" }
+]

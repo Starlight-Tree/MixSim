@@ -6,7 +6,7 @@ English | [日本語](README.ja.md)
 
 A web app (UI in Japanese) for browsing material mixes and their properties, built with Next.js, a Go REST API, and PostgreSQL. The sample subject is insulating concrete (perlite concrete).
 
-**[Live demo](https://mixsim-web-927523822591.asia-northeast1.run.app)** (the screen and the Go API run on Cloud Run, and the data is in AlloyDB Express on Google Cloud; the first request after a quiet period can take a few seconds). You can try everything without signing in; only the free-text chat needs a sign-in (the demo account below, or Google).
+**[Live demo](https://mixsim-927523822591.asia-northeast1.run.app)** (the screen and the Go API run on Cloud Run, and the data is in AlloyDB Express on Google Cloud; the first request after a quiet period can take a few seconds). You can try everything without signing in; only the free-text chat needs a sign-in (the demo account below, or Google).
 
 **Demo account** (email / password)
 

@@ -6,15 +6,18 @@ import type { DemoLogin, WebAuthConfig } from "../lib/auth-config.ts";
 
 type Sdk = { app: typeof import("@firebase/app"); auth: typeof import("@firebase/auth") };
 
-// 「Google でログイン」のボタンと、demo があるときの「クイックログイン（デモ用）」のボタン。
+// 「Google でログイン」のボタンと、demo があるときの「クイックログイン（デモ用）」のボタン・メールアドレスとパスワードの入力欄。
 // 前者は、Google の画面を小窓で開き（Identity Platform の Firebase SDK）、受け取った ID トークンを画面のサーバーへ送って、
 // セッション Cookie に替えてもらう（POST /api/auth/session）。SDK は、ログインの状態を持たない（メモリーだけ。送ったらすぐ捨てる）。
 // 求める範囲は openid と email だけ（名前・写真は求めない）。成功は / へ、失敗はこの画面にメッセージを出す。
-// 後者は、共有のデモ用アカウント（demo。メールとパスワードは公開してよい値）で、メールとパスワードのログインをして、同じ道（ID トークン → セッション Cookie）に乗せる。
+// 後ろの 2 つは、メールとパスワードのログインをして、同じ道（ID トークン → セッション Cookie）に乗せる。クイックログインは共有のデモ用アカウント（demo。メールとパスワードは公開してよい値）で
+// ボタン 1 つ、入力欄は同じアカウントを手で入れる形。サーバーが通すメールは demo のメール 1 つだけなので、ほかのメールは断られる。
 export function LoginButton({ initialMessage, config, demo }: { initialMessage: string | null; config: WebAuthConfig; demo: DemoLogin | null }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(initialMessage);
   const [ready, setReady] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const sdk = useRef<Sdk | null>(null);
   const client = useRef<Auth | null>(null); // initializeAuth は 1 つのアプリに 1 回だけ。やり直しのときは使い回す
 
@@ -95,43 +98,64 @@ export function LoginButton({ initialMessage, config, demo }: { initialMessage: 
     }
   }
 
-  async function quickLogIn() {
+  // メールとパスワードのログイン。クイックログイン（demo の値）も、入力欄（入れた値）も、これを通る
+  async function emailLogIn(address: string, secret: string) {
     const loaded = sdk.current;
-    if (!loaded || !demo) return;
+    if (!loaded) return;
     setBusy(true);
     setMessage(null);
     try {
       const { auth } = loaded;
       const client = session(loaded);
-      const result = await auth.signInWithEmailAndPassword(client, demo.email, demo.password);
+      const result = await auth.signInWithEmailAndPassword(client, address, secret);
       const idToken = await result.user.getIdToken();
       await auth.signOut(client);
-      await finish(idToken, "クイックログインは、まだ設定されていません");
+      await finish(idToken, "メールでのログインは、まだ設定されていません");
     } catch (error) {
       const code = (error as { code?: string } | null)?.code;
       setMessage(
         code === "auth/operation-not-allowed"
-          ? "クイックログインは、まだ設定されていません"
-          : "クイックログインできませんでした。もう一度お試しください",
+          ? "メールでのログインは、まだ設定されていません"
+          : code === "auth/invalid-credential" || code === "auth/invalid-email" || code === "auth/user-not-found" || code === "auth/wrong-password"
+            ? "メールアドレスかパスワードが違います"
+            : code === "auth/too-many-requests"
+              ? "試行が多すぎます。しばらくしてから、もう一度お試しください"
+              : "ログインできませんでした。もう一度お試しください",
       );
       setBusy(false);
     }
   }
 
+  // 並びは、メールとパスワードの入力欄 → 区切り → Google → クイックログイン。demo が無ければ、Google のボタンだけ
   return (
     <>
       {message ? <p className="auth-alert" role="alert">{message}</p> : null}
+      {demo ? (
+        <>
+          <form
+            className="auth-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void emailLogIn(email.trim(), password);
+            }}
+          >
+            <input type="email" name="email" autoComplete="username" placeholder="メールアドレス" aria-label="メールアドレス" required value={email} onChange={(event) => setEmail(event.target.value)} />
+            <input type="password" name="password" autoComplete="current-password" placeholder="パスワード" aria-label="パスワード" required value={password} onChange={(event) => setPassword(event.target.value)} />
+            <button type="submit" className="auth-submit" disabled={busy || !ready}>
+              ログイン
+            </button>
+          </form>
+          <p className="auth-or">または</p>
+        </>
+      ) : null}
       <button type="button" className="google-button" onClick={logIn} disabled={busy || !ready}>
         <span className="google-button__logo" aria-hidden="true" />
         Google でログイン
       </button>
       {demo ? (
-        <>
-          <button type="button" className="quick-button" onClick={quickLogIn} disabled={busy || !ready}>
-            クイックログイン（デモ用）
-          </button>
-          <p className="quick-note">確認用の共有アカウントで入ります</p>
-        </>
+        <button type="button" className="quick-button" onClick={() => emailLogIn(demo.email, demo.password)} disabled={busy || !ready}>
+          クイックログイン（デモ用）
+        </button>
       ) : null}
     </>
   );

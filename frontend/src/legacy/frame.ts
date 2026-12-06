@@ -26,11 +26,18 @@ import { closestOf, find, isInside } from "./dom.ts";
     return storedTheme() ?? (isTheme(applied) ? applied : "system");
   }
 
+  // ログインしていないときの左下は、メニューでなく、押すごとに ライト → ダーク → システム と替わる 1 つのボタン
+  const themeCycle = document.querySelector<HTMLElement>("[data-theme-cycle]");
+  const THEME_LABEL = { light: "ライト", dark: "ダーク", system: "システム" } as const;
+  const NEXT_THEME = { light: "dark", dark: "system", system: "light" } as const;
+
   function renderThemeChoice() {
     const choice = themeChoice();
     themeButtons.forEach((button) => {
       button.setAttribute("aria-checked", String(button.dataset.themeValue === choice));
     });
+    themeCycle?.setAttribute("data-choice", choice);
+    themeCycle?.setAttribute("aria-label", `テーマを切り替える（${THEME_LABEL[choice]}）`);
   }
 
   function selectTheme(value: string | undefined) {
@@ -48,6 +55,7 @@ import { closestOf, find, isInside } from "./dom.ts";
   themeButtons.forEach((button) => {
     button.addEventListener("click", () => selectTheme(button.dataset.themeValue));
   });
+  themeCycle?.addEventListener("click", () => selectTheme(NEXT_THEME[themeChoice()]));
 
   /* ---------- サイドパネル ---------- */
 
@@ -115,42 +123,47 @@ import { closestOf, find, isInside } from "./dom.ts";
   });
   wideQuery.addEventListener("change", renderSidebar);
 
-  /* ---------- 左下のメニュー（テーマ・ログイン） ---------- */
+  /* ---------- 左下（ログイン中はメニュー。そうでなければ、ログインのリンクとテーマのボタン） ---------- */
 
-  const menuButton = find<HTMLElement>(".menu-button");
-  const menu = find<HTMLElement>(".menu-popup");
-  const menuItems = () => [...menu.querySelectorAll<HTMLElement>('[role^="menuitem"]')];
+  // ログイン中だけ、アカウントのメニュー（テーマ・ログアウト）がある。ログインしていなければ、行はログインのリンクで、メニューは無い
+  const menuButton = document.querySelector<HTMLElement>(".menu-button");
+  const menu = document.querySelector<HTMLElement>(".menu-popup");
+  if (menuButton && menu) wireMenu(menuButton, menu);
 
-  function setMenu(next: boolean) {
-    menu.hidden = !next;
-    menuButton.setAttribute("aria-expanded", String(next));
-    if (next) menuItems()[0]?.focus();
-  }
+  function wireMenu(menuButton: HTMLElement, menu: HTMLElement) {
+    const menuItems = () => [...menu.querySelectorAll<HTMLElement>('[role^="menuitem"]')];
 
-  menuButton.addEventListener("click", () => setMenu(menu.hidden === true));
-  document.addEventListener("mousedown", (event) => {
-    if (menu.hidden) return;
-    if (!isInside(menu, event.target) && !isInside(menuButton, event.target)) setMenu(false);
-  });
-  menu.addEventListener("keydown", (event) => {
-    const items = menuItems();
-    const index = items.findIndex((item) => item === document.activeElement);
-    if (event.key === "Escape") {
-      event.preventDefault();
-      setMenu(false);
-      menuButton.focus();
-    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      const step = event.key === "ArrowDown" ? 1 : -1;
-      items[(index + step + items.length) % items.length]?.focus();
-    } else if (event.key === "Tab") {
-      setMenu(false);
+    function setMenu(next: boolean) {
+      menu.hidden = !next;
+      menuButton.setAttribute("aria-expanded", String(next));
+      if (next) menuItems()[0]?.focus();
     }
-  });
+
+    menuButton.addEventListener("click", () => setMenu(menu.hidden === true));
+    document.addEventListener("mousedown", (event) => {
+      if (menu.hidden) return;
+      if (!isInside(menu, event.target) && !isInside(menuButton, event.target)) setMenu(false);
+    });
+    menu.addEventListener("keydown", (event) => {
+      const items = menuItems();
+      const index = items.findIndex((item) => item === document.activeElement);
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setMenu(false);
+        menuButton.focus();
+      } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const step = event.key === "ArrowDown" ? 1 : -1;
+        items[(index + step + items.length) % items.length]?.focus();
+      } else if (event.key === "Tab") {
+        setMenu(false);
+      }
+    });
+  }
 
   /* ---------- ログアウト（セッション Cookie を消す /api/auth/sign-out）。ログインは /login の画面 ---------- */
 
-  const logoutButton = menu.querySelector<HTMLButtonElement>('[data-auth="logout"]');
+  const logoutButton = menu?.querySelector<HTMLButtonElement>('[data-auth="logout"]');
   logoutButton?.addEventListener("click", async () => {
     const authMessage = find<HTMLElement>("#menu-auth-message");
     logoutButton.disabled = true;

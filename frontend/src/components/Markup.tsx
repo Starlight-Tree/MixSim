@@ -5,6 +5,19 @@ import type { LoginUser } from "../lib/session.ts";
 
 export function Markup({ user, conductivityTemperature }: { user: LoginUser | null; conductivityTemperature: number }) {
   const menuName = user ? "アカウントメニュー" : "ログイン";
+  // 左下の行の中身（丸いアイコンと、表示名かメール。ログインしていなければ「ログイン」）
+  const menuInner = (
+    <>
+      <span className="menu-icon" aria-hidden="true">
+        <svg width="16" height="16" viewBox="1.5 1.9 17 17" fill="none" stroke="currentColor" strokeWidth="1.28" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="10" cy="7" r="3.2" />
+          <path d="M3.5 17c0-3.3 2.9-5.5 6.5-5.5s6.5 2.2 6.5 5.5" />
+        </svg>
+      </span>
+      {" "}
+      <span className="menu-label" aria-hidden="true">{user ? user.name ?? user.email : "ログイン"}</span>
+    </>
+  );
   return (
     <>
       <a href="#main" className="skip-link">本文へ移動</a>
@@ -203,7 +216,8 @@ SOFTWARE.
           </nav>
           {" "}
           <div className="app-rail-foot">
-            <div className="menu">
+            <div className={user ? "menu" : "menu menu--guest"}>
+              {user ? (
               <div role="menu" aria-label="メニュー" className="menu-popup" id="menu-popup" hidden>
                 {user ? <p className="menu-who">{user.email}</p> : null}
                 <div role="group" aria-label="テーマ" className="menu-theme">
@@ -231,24 +245,37 @@ SOFTWARE.
                     </button>
                   </span>
                 </div>
-                {user ? (
-                  <button type="button" role="menuitem" className="menu-item" data-auth="logout">ログアウト</button>
-                ) : (
-                  <a role="menuitem" className="menu-item" href="/login">ログイン</a>
-                )}
+                <button type="button" role="menuitem" className="menu-item" data-auth="logout">ログアウト</button>
                 <p className="menu-note" id="menu-auth-message" role="alert" hidden />
               </div>
+              ) : null}
               {" "}
-              <button type="button" className={user ? "menu-button menu-button--user" : "menu-button"} aria-haspopup="menu" aria-expanded="false" aria-controls="menu-popup" aria-label={menuName} data-tip={user ? "アカウントメニュー" : "ログイン"}>
-                <span className="menu-icon" aria-hidden="true">
-                  <svg width="16" height="16" viewBox="1.5 1.9 17 17" fill="none" stroke="currentColor" strokeWidth="1.28" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <circle cx="10" cy="7" r="3.2" />
-                    <path d="M3.5 17c0-3.3 2.9-5.5 6.5-5.5s6.5 2.2 6.5 5.5" />
-                  </svg>
-                </span>
-                {" "}
-                <span className="menu-label" aria-hidden="true">{user ? user.name ?? user.email : "ログイン"}</span>
-              </button>
+              {user ? (
+                <button type="button" className="menu-button menu-button--user" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-popup" aria-label={menuName} data-tip="アカウントメニュー">
+                  {menuInner}
+                </button>
+              ) : (
+                <>
+                  {/* ログインしていなければ、行そのものがログインのリンク（メニューを挟まない）。テーマは、右端のボタンで切り替える */}
+                  <a className="menu-button" href="/login" aria-label={menuName} data-tip="ログイン">
+                    {menuInner}
+                  </a>
+                  {" "}
+                  <button type="button" className="theme-cycle" data-theme-cycle data-choice="system" aria-label="テーマを切り替える（システム）" title="テーマを切り替える">
+                    <svg className="theme-cycle__icon theme-cycle__icon--light" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <circle cx="10" cy="10" r="3.2" />
+                      <path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4" />
+                    </svg>
+                    <svg className="theme-cycle__icon theme-cycle__icon--dark" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M16.5 11.6A6.8 6.8 0 0 1 8.4 3.5a6.8 6.8 0 1 0 8.1 8.1z" />
+                    </svg>
+                    <svg className="theme-cycle__icon theme-cycle__icon--system" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <rect x="2.5" y="3.5" width="15" height="10" rx="1.5" />
+                      <path d="M7 17h6M10 13.5V17" />
+                    </svg>
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </aside>

@@ -26,3 +26,29 @@ resource "google_secret_manager_secret_iam_member" "gemini_api_key_api" {
     prevent_destroy = true
   }
 }
+
+# チャットの自由入力で使う Claude API のキー（課題用。Max プランに付く毎月の API クレジットから引かれる。月間支出上限は Console で設定する）。
+# 入れ物は、先に gcloud secrets create で版つきで作り（値は利用者が端末で貼る）、取り込む（imports.tf）。Cloud Run が最新の版を読むには、版が先に要る。
+resource "google_secret_manager_secret" "anthropic_api_key" {
+  secret_id = "anthropic-api-key"
+
+  replication {
+    auto {}
+  }
+
+  lifecycle {
+    prevent_destroy = true
+  }
+
+  depends_on = [google_project_service.enabled]
+}
+
+resource "google_secret_manager_secret_iam_member" "anthropic_api_key_api" {
+  secret_id = google_secret_manager_secret.anthropic_api_key.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = google_service_account.api.member
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}

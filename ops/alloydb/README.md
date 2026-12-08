@@ -111,7 +111,7 @@ api_v2_image_tag = "<api のタグ>"
 ```
 
 `terraform plan` が `4 to add`（Cloud Run 2・公開の呼び出し権限 2）になることを確かめてから、承認を得て apply する。
-Secret の版（`database-url-alloydb`・`gemini-api-key`）が無いと、作成が失敗する。
+Secret の版（`database-url-alloydb`・`gemini-api-key`・`anthropic-api-key`）が無いと、作成が失敗する。
 
 ### 7. 確かめる
 

@@ -21,6 +21,12 @@ import {
   id = "projects/${local.project_id}/secrets/gemini-api-key"
 }
 
+# Claude のキーの入れ物（gcloud secrets create で、版つきで作成済みであること。なければ plan が失敗する）
+import {
+  to = google_secret_manager_secret.anthropic_api_key
+  id = "projects/${local.project_id}/secrets/anthropic-api-key"
+}
+
 import {
   to = google_artifact_registry_repository.api
   id = "projects/${local.project_id}/locations/${local.region}/repositories/mixsim"

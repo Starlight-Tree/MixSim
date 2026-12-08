@@ -3,7 +3,7 @@
 #
 # 作るのは、イメージのタグ（変数 api_v2_image_tag）を渡したときだけ。先に要るもの（順は ops/alloydb/README.md）:
 # - イメージ: mixsim/api:<タグ>（Artifact Registry のリポジトリ mixsim）を push しておく。
-# - Secret の版: database-url-alloydb（ops/alloydb/bootstrap.sh）。gemini-api-key は既にある。版が無いと、作成が失敗する。
+# - Secret の版: database-url-alloydb（ops/alloydb/bootstrap.sh）。gemini-api-key・anthropic-api-key は、先に作っておく（版が無いと、作成が失敗する）。
 #
 # 設定は、ここで変える。配備は、イメージだけ gcloud run deploy mixsim-api-v2 --container=api --image=… で替える。
 # コンテナが 2 つあるので、--container=api を付けて、アプリ側だけを指す（プロキシのイメージは Terraform が持つ）。
@@ -79,10 +79,24 @@ resource "google_cloud_run_v2_service" "api_v2" {
           }
         }
       }
-      # チャットの自由入力（AI）。モデルと上限は既定（gemini-3.5-flash-lite・1 人 50 回・全体 300 回/日）
+      # チャットの自由入力（AI）。提供元とモデルは変数（既定は anthropic・claude-haiku-5-5）。上限は既定（1 人 50 回・全体 300 回/日）。
+      # 両方のキーを渡しておき、提供元は CHAT_PROVIDER だけで切り替える（使わない側のキーは、読まれない）。
       env {
         name  = "CHAT_PROVIDER"
-        value = "gemini_api"
+        value = var.chat_provider
+      }
+      env {
+        name  = "ANTHROPIC_MODEL"
+        value = var.anthropic_model
+      }
+      env {
+        name = "ANTHROPIC_API_KEY"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.anthropic_api_key.secret_id
+            version = "latest"
+          }
+        }
       }
       env {
         name = "GEMINI_API_KEY"
@@ -146,6 +160,7 @@ resource "google_cloud_run_v2_service" "api_v2" {
     google_project_iam_member.api,
     google_secret_manager_secret_iam_member.database_url_alloydb_api,
     google_secret_manager_secret_iam_member.gemini_api_key_api,
+    google_secret_manager_secret_iam_member.anthropic_api_key_api,
   ]
 }
 

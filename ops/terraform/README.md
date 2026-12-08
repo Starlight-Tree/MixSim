@@ -27,7 +27,7 @@ flowchart LR
     AR -->|"イメージ"| WEB
     AR -->|"イメージ"| API
     SEC -->|"database-url-alloydb"| WEB
-    SEC -->|"database-url-alloydb と gemini-api-key"| API
+    SEC -->|"database-url-alloydb・anthropic-api-key・gemini-api-key"| API
     WEB -->|"セッション Cookie を作る権限"| IDP
     WEB -->|"roles/alloydb.client（Auth Proxy）"| DB
     API -->|"roles/alloydb.client（Auth Proxy）"| DB

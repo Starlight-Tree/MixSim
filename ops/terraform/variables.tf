@@ -73,3 +73,25 @@ variable "api_v2_image_tag" {
   type        = string
   default     = null
 }
+
+variable "chat_provider" {
+  description = "チャットの自由入力の AI の提供元。anthropic（Claude API。Secret anthropic-api-key）か gemini_api（Gemini API。Secret gemini-api-key）。戻すときは、これを gemini_api にして apply する（API の新しいリビジョンが、環境変数だけ替えて立ち上がる）"
+  type        = string
+  default     = "anthropic"
+
+  validation {
+    condition     = contains(["anthropic", "gemini_api"], var.chat_provider)
+    error_message = "chat_provider は anthropic か gemini_api。"
+  }
+}
+
+variable "anthropic_model" {
+  description = "chat_provider が anthropic のときのモデル。形は英小文字・数字・. _ - だけで、-latest の別名は使えない（版が黙って変わるため）。小さいモデルから始め、評価（evals/）が通らなければ claude-sonnet-5-5 に替える"
+  type        = string
+  default     = "claude-haiku-5-5"
+
+  validation {
+    condition     = can(regex("^[a-z0-9][a-z0-9._-]{0,63}$", var.anthropic_model)) && !endswith(var.anthropic_model, "-latest")
+    error_message = "anthropic_model は英小文字・数字・. _ - だけ（64 文字まで）で、-latest の別名は使えない。"
+  }
+}

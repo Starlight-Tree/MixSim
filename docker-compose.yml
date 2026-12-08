@@ -84,6 +84,8 @@ services:
       MATERIAL_REGISTER_EMAILS: "${MATERIAL_REGISTER_EMAILS:-}"
       # チャットの自由入力（AI）。値は .env か環境変数に書く（ここには書かない）。CHAT_PROVIDER が空なら、自由入力だけ 503（ボタンの操作は使える）。説明は .env.example
       CHAT_PROVIDER: "${CHAT_PROVIDER:-}"
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
+      ANTHROPIC_MODEL: "${ANTHROPIC_MODEL:-}"
       GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
       GEMINI_MODEL: "${GEMINI_MODEL:-}"
       CHAT_DAILY_LIMIT_USER: "${CHAT_DAILY_LIMIT_USER:-}"

@@ -59,23 +59,27 @@ Google Cloud のプロジェクトを `ops/terraform/` で作ります（`identi
 - ログインの小窓は、Google が `<プロジェクト ID>.firebaseapp.com` に置く画面を開きます。公開の画面の URL は、Identity Platform の「承認済みドメイン」に入れてあります（`identity_platform.tf`）。
 - 開発コンテナからはリポジトリがそのまま見えるので、`.env` の値も読めます。
 
-## チャットの AI（Gemini API）
+## チャットの AI（Claude API・Gemini API）
 
-チャットの自由入力は、API（Go）が Gemini API を呼んで、発話を操作に翻訳します（経路と誤りは [api.md](api.md#チャット)）。ボタンの操作は AI を使わないので、設定がなくても動きます。設定が足りない間は、自由入力だけが 503 `chat_disabled` です（API は起動します。理由はログに出ます。キーの値は出ません）。
+チャットの自由入力は、API（Go）が Claude API（本番）か Gemini API を呼んで、発話を操作に翻訳します（経路と誤りは [api.md](api.md#チャット)）。ボタンの操作は AI を使わないので、設定がなくても動きます。設定が足りない間は、自由入力だけが 503 `chat_disabled` です（API は起動します。理由はログに出ます。キーの値は出ません）。
 
 環境変数は `api` のコンテナに渡ります（`docker-compose.yml` は名前だけを書き、値は持ちません）。値は `.env` か、シェルの環境変数に書きます（見本は `.env.example`。**値をリポジトリ・チャット・Issue に書かない**）。
 
 | 名前 | 意味 |
 |---|---|
-| `CHAT_PROVIDER` | `gemini_api`（今はこれだけ）。空なら使わない |
-| `GEMINI_API_KEY` | Gemini API のキー。空白・改行・全角が混ざっていると使えない |
+| `CHAT_PROVIDER` | `anthropic`（Claude API）か `gemini_api`（Gemini API）。空なら使わない |
+| `ANTHROPIC_API_KEY` | Claude API のキー（`CHAT_PROVIDER=anthropic`）。空白・改行・全角が混ざっていると使えない |
+| `ANTHROPIC_MODEL` | 空なら `claude-haiku-5-5`。`-latest` の別名は使えない |
+| `GEMINI_API_KEY` | Gemini API のキー（`CHAT_PROVIDER=gemini_api`）。空白・改行・全角が混ざっていると使えない |
 | `GEMINI_MODEL` | 空なら `gemini-3.5-flash-lite`。`-latest` の別名は使えない |
 | `CHAT_DAILY_LIMIT_USER` / `CHAT_DAILY_LIMIT_ALL` | 1 日（日本時間）の自由入力の上限。1 人 50・全体 300 が既定 |
 | `CHAT_MAX_OUTPUT_TOKENS` | 1 回の出力の上限（思考を含む）。既定 1024 |
 
-キーは、請求を付けていない、このアプリ専用の Google のプロジェクトで作ります（請求を付けると有料の扱いになり、無料の枠の保証がなくなります）。無料のキーに送った入力は、製品の改善に使われ、人が読むことがあります。送るのは架空のデータと試しの発話だけにします。
+Claude API は有料です（使ったトークンの分だけ。無料枠はありません）。Anthropic の Console で、このアプリ専用のワークスペースを作ってキーを作り、組織の月間支出上限（Spend limits）を小さい額に決めてから使います。Claude の Max プランには、毎月の API クレジットが付きます（Console の組織を紐づけて使う。Claude Code には使えない）。
 
-反映は `docker compose up -d api`（`CHAT_PROVIDER` などを変えたとき）です。DB に `chat_usage_daily` の表が要るので、初めては `docker compose run --rm --build migrate`（0003）も流します。テストは偽の HTTP サーバーだけを使い、実際の Gemini は呼びません。
+Gemini のキーは、請求を付けていない、このアプリ専用の Google のプロジェクトで作ります（請求を付けると有料の扱いになり、無料の枠の保証がなくなります）。無料のキーに送った入力は、製品の改善に使われ、人が読むことがあります。どちらの提供元でも、送るのは架空のデータと試しの発話だけにします。
+
+反映は `docker compose up -d api`（`CHAT_PROVIDER` などを変えたとき）です。DB に `chat_usage_daily` の表が要るので、初めては `docker compose run --rm --build migrate`（0003）も流します。テストは偽の HTTP サーバーだけを使い、実際の Claude・Gemini は呼びません。
 
 ## ガイドモードの画面
 
@@ -93,7 +97,7 @@ DB のテストは、`mixsim_test_*` のデータベースを作っては消し�
 
 ### ガイドモードの回答の録り直し
 
-画面のテスト（`cd frontend && npm test`）は、API の実際の回答（`frontend/src/legacy/fixtures/guide-*.json`）を使います。API の回答の形や文を変えたら、録り直します。実際の AI（Gemini）は呼びません。ホストで、使い捨ての DB と API を別のポート（18600）に起動して流します（開発用の DB と API は使いません。Go は、イメージの中で動くので、ホストに要りません）。リポジトリの直下で:
+画面のテスト（`cd frontend && npm test`）は、API の実際の回答（`frontend/src/legacy/fixtures/guide-*.json`）を使います。API の回答の形や文を変えたら、録り直します。実際の AI（Claude・Gemini）は呼びません。ホストで、使い捨ての DB と API を別のポート（18600）に起動して流します（開発用の DB と API は使いません。Go は、イメージの中で動くので、ホストに要りません）。リポジトリの直下で:
 
 ```bash
 docker network create mixsim-rec

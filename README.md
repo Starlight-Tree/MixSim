@@ -30,7 +30,7 @@ StarlightDemo2026
 
 ## Features
 
-- **Chat:** ask about materials and mixes in plain language (no sign-in needed; signed-out visitors share a daily limit). The AI (Gemini) only turns the question into a fixed operation; the API (Go) computes every number and table. Daily limits apply.
+- **Chat:** ask about materials and mixes in plain language (no sign-in needed; signed-out visitors share a daily limit). The AI (Claude API) only turns the question into a fixed operation; the API (Go) computes every number and table. Daily limits apply.
 - **Guide mode:** pick the performance you need to get candidate mixes and material amounts (concrete only). It ends with an A3 landscape simulation report (cost, mix per m³, thermal conductivity and strength charts) that you can save as a PDF or reopen from the Report tab (kept in your browser only). The Go API does the calculation, with no AI and no sign-in.
 - **Mix and material masters:** lists and details.
 - **Property data:** compare concrete and thermal insulation in tables and charts.

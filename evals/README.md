@@ -11,7 +11,7 @@
 
 ```bash
 python3 evals/run_chat_ops.py              # 何も送らず、件数と所要時間だけを出す
-python3 evals/run_chat_ops.py --run        # 実 Gemini に送る（無料のキー。送るのは架空のデータと試しの発話だけ）
+python3 evals/run_chat_ops.py --run        # 実際の AI に送る（Claude API は有料。送るのは架空のデータと試しの発話だけ）
 python3 evals/run_chat_ops.py --run --only oos-report --show-replies   # 1 問だけ、返事の見出しも出す
 ```
 

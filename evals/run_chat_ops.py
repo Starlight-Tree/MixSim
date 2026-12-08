@@ -5,7 +5,7 @@
 判定するのは、返事の種類（`reply.kind`）・読み取った条件の見出し（`understood`）・例のボタンの数（3 つまで）だけ。
 返事の本文は判定しない（固定の文は `backend/chat_copy_test.go` が規則で点検する。人が読むときは --show-replies）。
 
-何も付けないと、送らずに件数だけを出す。送るのは --run。API は実 Gemini を呼ぶので、
+何も付けないと、送らずに件数だけを出す。送るのは --run。API は実際の AI（CHAT_PROVIDER の提供元）を呼ぶので、
 質問文が Google へ送られる（無料のキー。送るのは架空のデータと試しの発話だけ）。標準ライブラリだけで動く。
 """
 
@@ -80,7 +80,7 @@ def post(url: str, body: dict) -> tuple[int, dict]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--run", action="store_true", help="API へ質問を送る（実 Gemini を呼ぶ）")
+    parser.add_argument("--run", action="store_true", help="API へ質問を送る（実際の AI を呼ぶ）")
     parser.add_argument("--base", default="http://127.0.0.1:8600", help="手元の API の URL")
     parser.add_argument("--interval", type=float, default=DEFAULT_INTERVAL, help="質問の間隔（秒）")
     parser.add_argument("--only", nargs="+", metavar="ID", help="この id の質問だけ")
@@ -116,7 +116,7 @@ def main() -> int:
                 body["state"] = done_state
             status, data = post(f"{args.base}/api/chat/turn", body)
             if status == 503 and data.get("code") == "chat_disabled":
-                print("API の自由入力が無効です（CHAT_PROVIDER・GEMINI_API_KEY を確かめてください）。", file=sys.stderr)
+                print("API の自由入力が無効です（CHAT_PROVIDER と、その提供元のキーを確かめてください）。", file=sys.stderr)
                 return 2
             if status == 200:
                 problems = judge(case, data)

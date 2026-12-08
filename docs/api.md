@@ -29,7 +29,7 @@ DB への問い合わせを減らすため、`GET` の結果は API のプロセ
 
 ## 環境変数と起動
 
-API のプロセス（`api`）が読む環境変数です。値はリポジトリに書きません（Cloud Run では Secret Manager から渡します）。チャットの変数は、[下の表](#ai-の提供元gemini-api)にあります。
+API のプロセス（`api`）が読む環境変数です。値はリポジトリに書きません（Cloud Run では Secret Manager から渡します）。チャットの変数は、[下の表](#環境変数)にあります。
 
 | 名前 | 既定 | 意味 |
 |---|---|---|
@@ -48,7 +48,7 @@ API のプロセス（`api`）が読む環境変数です。値はリポジト�
 | `AUTH_ISSUER` | `https://session.firebase.google.com/<プロジェクト ID>`（セッション Cookie の発行元） |
 | `AUTH_KEYS_URL` | `https://www.googleapis.com/identitytoolkit/v3/relyingparty/publicKeys`（Google が配る、署名の公開鍵（X.509 証明書）の一覧） |
 | `AUTH_AUDIENCE` | `<プロジェクト ID>` |
-| `CHAT_PROVIDER`・`GEMINI_API_KEY` | `gemini_api`・Secret `gemini-api-key` |
+| `CHAT_PROVIDER`・`ANTHROPIC_MODEL`・`ANTHROPIC_API_KEY` | `anthropic`・`claude-haiku-5-5`・Secret `anthropic-api-key`（`GEMINI_API_KEY`〔Secret `gemini-api-key`〕も渡してあり、`CHAT_PROVIDER` を `gemini_api` にすると Gemini に戻る） |
 
 **起動のときの DB 待ち:** 本番の DB（AlloyDB Express）は、使わないあいだ止まり、再開に 20 秒ほどかかることがあります。API は、起動のときの接続を 1 回で諦めず、最長 60 秒まで、間隔をあけて（1 秒から倍にして、5 秒まで）再試行します。待っているあいだは、まだ待ち受けません（Cloud Run の起動の確認は、待ち受けが始まるまで通りません）。ログに出すのは、何回目かとエラーの型だけです（接続文字列・パスワードは出しません）。認証の失敗（パスワードの誤り）と、DB がないときは、待っても直らないので、すぐに止まります。60 秒でも繋がらなければ、API は終了します。`GET /health` は DB を読まないので、死活確認が止まった DB を起こし続けることはありません。
 
@@ -82,7 +82,7 @@ curl -i http://localhost:8600/api/materials \
 
 `POST /api/chat/turn`。発話（自由入力）を AI で操作に翻訳し、計算・結論・表は Go が作ります。AI は「発話 → 操作」の翻訳を 1 回するだけで、結論を書く欄がありません。ボタンの操作は、AI も回数も使いません。操作は、通常の会話の 3 操作（登録の配合を答える・比べる／熱伝導率・強度で絞る／材料を答える・比べる）と、ガイドの操作（9 つ。下の「[ガイドモード](#ガイドモード)」）です。ガイドの数値・結論・表・文も Go が作ります（AI は、ガイドの流れに関わりません）。
 
-AI の提供元は、Gemini API（キー認証）だけ実装しています（`CHAT_PROVIDER=gemini_api`。Agent Platform は未実装）。`CHAT_PROVIDER` が空、または `GEMINI_API_KEY`・`GEMINI_MODEL` の形が正しくないと、自由入力は 503 `chat_disabled` で、ボタンの操作だけ使えます（起動は止まらず、理由がログに出ます。キーの値は出ません）。
+AI の提供元は、Claude API（`CHAT_PROVIDER=anthropic`。本番）と Gemini API（`CHAT_PROVIDER=gemini_api`。キー認証。Agent Platform は未実装）を実装しています。`CHAT_PROVIDER` が空、または選んだ提供元のキー・モデル（`ANTHROPIC_API_KEY`・`ANTHROPIC_MODEL`、または `GEMINI_API_KEY`・`GEMINI_MODEL`）の形が正しくないと、自由入力は 503 `chat_disabled` で、ボタンの操作だけ使えます（起動は止まらず、理由がログに出ます。キーの値は出ません）。
 
 ```jsonc
 // 要求（Content-Type: application/json。16 KB まで）
@@ -156,7 +156,25 @@ AI を呼ぶ自由入力だけを数えます。値は仮で、環境変数で�
 
 ログに残すのは、種類・操作・モデル・ミリ秒・トークン数（入力・出力・思考）・落とした理由の固定語だけです（本文・キー・提供元のエラー本文は出しません）。時間は、AI の呼び出し 15 秒・Go 全体 22 秒で、画面の Route Handler（25 秒）と `WriteTimeout`（30 秒）より短くしています。
 
-### AI の提供元（Gemini API）
+### AI の提供元
+
+`CHAT_PROVIDER` で、Claude API と Gemini API から選びます（どちらも、1 発話 = 呼び出し 1 回・再試行なし・リダイレクトを追わない・応答の大きさを制限、の同じ守りです）。
+
+#### Claude API
+
+公式の Go SDK（`github.com/anthropics/anthropic-sdk-go/v2` v2.19.0。版は固定）の Messages API（`POST /v1/messages`）を、1 発話につき 1 回だけ呼びます（`backend/chat_anthropic.go`）。
+
+- 構造化出力（`output_config.format` の `json_schema`）で、操作の JSON を 1 回返させます。schema は、Claude が受けられる形に直して送ります（すべての object に `additionalProperties: false` を付け、配列の `maxItems`・`minItems` を外す。件数の上限は Go の検証が見るので、守りは変わりません）。システムの指示は `system`、カタログ・状態・発話は 1 つの JSON のデータとして `user` に入れます。
+- 思考は、`output_config.effort` を `low` にして最小にします。`thinking` の無効化は送りません（Claude Sonnet 5.5 と Claude Opus 5.5 は 400 にするため、モデルを替えても同じ要求で通ります）。`temperature` など、モデルによって 400 になる設定も送りません。出力の上限（`max_tokens`）は `CHAT_MAX_OUTPUT_TOKENS`（既定 1024）です。
+- 再試行はしません。SDK の再試行は既定で 2 回なので、0 にしています。失敗しても、回数は予約済みで戻しません。
+- キーは SDK が付けるヘッダーだけで送ります（URL・本文に出ません）。接続先・認証は、SDK が読む環境変数（`ANTHROPIC_BASE_URL`・`ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN`・プロファイルなど）に左右されないよう、`WithoutEnvironmentDefaults` と、コードで固定した接続先（`https://api.anthropic.com/`）で切っています。
+- HTTP クライアントは、リダイレクトを追わず、応答の大きさを 256 KB に制限し、1 回 15 秒で切ります（Gemini と同じ部品。`backend/chat_provider.go`）。
+- 失敗は 4 つに分けます。HTTP 429（レート・層の上限）・402（支払い）は `ErrLimited`（503 `llm_limited`）、それ以外の HTTP の誤り（400・401・403・404・5xx・529）・時間切れ・接続の失敗は `ErrUnavailable`（502 `llm_unavailable`）、`stop_reason` が `refusal` は `ErrBlocked`（502 `llm_unavailable`）、`max_tokens`・本文が空・JSON が壊れている・応答が大きすぎるは `ErrBadOutput`（200 `unreadable`）です。`stop_reason` が `end_turn` 以外は、本文があっても使いません。思考のブロックは読みません。残高切れと、自分で決めた月間支出上限の停止は、400 で返ることがあり、ログの `reason=http_400` で区別はつきません（Console の請求ページで見ます）。
+- ログに出るのは、種類・操作・モデル・ミリ秒・トークン数（入力・思考を除いた出力・思考）に加えて、失敗の理由の固定語（`reason=http_429`・`timeout`・`max_tokens`・`refusal` など）です。本文・キー・提供元のエラー本文は出しません。
+- モデルは `ANTHROPIC_MODEL`（既定 `claude-haiku-5-5`）。形は英小文字・数字・`.`・`_`・`-` だけで、`-latest` の別名は使えません（版が黙って変わるため）。
+- 費用は、使った分のトークンで決まります（Haiku 5.5 は、入力 100 万トークンあたり $0.10・出力 $0.50）。上の 3 つの回数の上限が、使いすぎを止めます。Anthropic の Console では、組織の月間支出上限（Spend limits）を設定します。
+
+#### Gemini API
 
 公式の Go SDK（`google.golang.org/genai` v1.79.1。版は固定）の `generateContent` を、1 発話につき 1 回だけ呼びます。
 
@@ -168,13 +186,15 @@ AI を呼ぶ自由入力だけを数えます。値は仮で、環境変数で�
 - ログに出るのは、種類・操作・モデル・ミリ秒・トークン数に加えて、失敗の理由の固定語（`reason=http_429`・`timeout`・`max_tokens`・`safety` など）です。本文・キー・提供元のエラー本文は出しません。
 - モデルは `GEMINI_MODEL`（既定 `gemini-3.5-flash-lite`）。形は英小文字・数字・`.`・`_`・`-` だけで、`-latest` の別名は使えません（版が黙って変わるため）。
 
-環境変数:
+#### 環境変数
 
 | 名前 | 既定 | 意味 |
 |---|---|---|
-| `CHAT_PROVIDER` | 空 | `gemini_api` だけ。空は、自由入力だけ 503（起動は止めない） |
-| `GEMINI_API_KEY` | 空 | Gemini API のキー。空・空白・改行・全角を含むときは、理由をログに出して自由入力だけ 503 |
-| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | モデル |
+| `CHAT_PROVIDER` | 空 | `anthropic`（Claude API）か `gemini_api`。空は、自由入力だけ 503（起動は止めない） |
+| `ANTHROPIC_API_KEY` | 空 | Claude API のキー。空・空白・改行・全角を含むときは、理由をログに出して自由入力だけ 503 |
+| `ANTHROPIC_MODEL` | `claude-haiku-5-5` | モデル（`CHAT_PROVIDER=anthropic` のとき） |
+| `GEMINI_API_KEY` | 空 | Gemini API のキー（`CHAT_PROVIDER=gemini_api` のとき）。空・空白・改行・全角を含むときは、理由をログに出して自由入力だけ 503 |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | モデル（`CHAT_PROVIDER=gemini_api` のとき） |
 | `CHAT_DAILY_LIMIT_USER` | 50 | 1 人の 1 日（日本時間）の上限。0 は全員が断られる |
 | `CHAT_DAILY_LIMIT_ANON` | 100 | 未ログインの人たち全員で分ける 1 日の枠（全体の上限とは別に数える） |
 | `CHAT_DAILY_LIMIT_ALL` | 300 | 全体の 1 日の上限 |

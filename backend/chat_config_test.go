@@ -64,6 +64,58 @@ func TestChatConfigProvider(t *testing.T) {
 	}
 }
 
+func TestChatConfigAnthropicProvider(t *testing.T) {
+	const key = "sk-ant-api03-FAKE-KEY_0123456789abcdefghijk"
+	cases := []struct {
+		name      string
+		env       map[string]string
+		ready     bool
+		logPart   string // ログに出る理由の一部（空なら見ない）
+		wantModel string
+	}{
+		{"提供元だけ（キーがない）", map[string]string{"CHAT_PROVIDER": "anthropic"}, false, "ANTHROPIC_API_KEY が空", ""},
+		{"キーに空白", map[string]string{"CHAT_PROVIDER": "anthropic", "ANTHROPIC_API_KEY": "sk-ant abc"}, false, "使えない文字", ""},
+		{"キーの末尾に改行", map[string]string{"CHAT_PROVIDER": "anthropic", "ANTHROPIC_API_KEY": key + "\n"}, false, "使えない文字", ""},
+		{"キーに全角", map[string]string{"CHAT_PROVIDER": "anthropic", "ANTHROPIC_API_KEY": "ｓｋ" + key}, false, "使えない文字", ""},
+		{"Gemini のキーだけ（Claude のキーがない）", map[string]string{"CHAT_PROVIDER": "anthropic", "GEMINI_API_KEY": "AIzaSy-FAKE"}, false, "ANTHROPIC_API_KEY が空", ""},
+		{"-latest の別名", map[string]string{"CHAT_PROVIDER": "anthropic", "ANTHROPIC_API_KEY": key, "ANTHROPIC_MODEL": "claude-haiku-latest"}, false, "-latest", ""},
+		{"形が違うモデル", map[string]string{"CHAT_PROVIDER": "anthropic", "ANTHROPIC_API_KEY": key, "ANTHROPIC_MODEL": "models/x"}, false, "ANTHROPIC_MODEL", ""},
+		{"キーがあっても、提供元が空なら使わない", map[string]string{"ANTHROPIC_API_KEY": key}, false, "未設定", ""},
+		{"既定のモデル", map[string]string{"CHAT_PROVIDER": "anthropic", "ANTHROPIC_API_KEY": key}, true, "", defaultAnthropicModel},
+		{"モデルを指定", map[string]string{"CHAT_PROVIDER": "anthropic", "ANTHROPIC_API_KEY": key, "ANTHROPIC_MODEL": "claude-sonnet-5-5"}, true, "", "claude-sonnet-5-5"},
+		{"モデルが空白だけ（既定）", map[string]string{"CHAT_PROVIDER": "anthropic", "ANTHROPIC_API_KEY": key, "ANTHROPIC_MODEL": "  "}, true, "", defaultAnthropicModel},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			logs := &logBuffer{}
+			service, err := newChatFromEnv(envOf(tc.env), newMemoryUsage(), logs.logf)
+			if err != nil {
+				t.Fatalf("起動を止める誤りではありません: %v", err)
+			}
+			if service.ready() != tc.ready {
+				t.Fatalf("ready = %v、期待 %v。ログ: %s", service.ready(), tc.ready, logs.text())
+			}
+			text := logs.text()
+			if tc.logPart != "" && !strings.Contains(text, tc.logPart) {
+				t.Errorf("ログに %q がありません: %s", tc.logPart, text)
+			}
+			if tc.wantModel != "" {
+				if a, ok := service.interpreter.(*anthropicInterpreter); !ok || a.model != tc.wantModel || !strings.Contains(text, tc.wantModel) {
+					t.Errorf("モデル: %v、ログ: %s", service.interpreter, text)
+				}
+			}
+			// キーの値は、どの場合も、ログに出ない（形が不正なキーの一部も）
+			for _, value := range tc.env {
+				if strings.HasPrefix(value, "sk-ant") || strings.Contains(value, "FAKE-KEY") {
+					if strings.Contains(text, strings.TrimSpace(value)) || strings.Contains(text, "FAKE-KEY") {
+						t.Errorf("キーの値がログに出ています: %s", text)
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestChatConfigLimits(t *testing.T) {
 	service, err := newChatFromEnv(envOf(nil), newMemoryUsage(), t.Logf)
 	if err != nil || service.userLimit != 50 || service.allLimit != 300 || service.maxOutputTokens != 1024 {

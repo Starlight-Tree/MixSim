@@ -2,7 +2,9 @@ package main
 
 // チャットの設定（環境変数）。値は、どれも空なら既定。
 //
-//	CHAT_PROVIDER           AI の提供元。gemini_api だけ使える。空は、自由入力だけ 503（起動は止めない。ボタンの操作は使える）
+//	CHAT_PROVIDER           AI の提供元。anthropic（Claude API）か gemini_api（Gemini API）。空は、自由入力だけ 503（起動は止めない。ボタンの操作は使える）
+//	ANTHROPIC_API_KEY       Claude API のキー（CHAT_PROVIDER=anthropic のとき）。空・形が不正（空白・改行・全角を含む）なら、理由を出して自由入力だけ 503
+//	ANTHROPIC_MODEL         モデル。既定 claude-haiku-5-5。-latest の別名は使えない
 //	GEMINI_API_KEY          Gemini API のキー（CHAT_PROVIDER=gemini_api のとき）。空・形が不正（空白・改行・全角を含む）なら、理由を出して自由入力だけ 503
 //	GEMINI_MODEL            モデル。既定 gemini-3.5-flash-lite。-latest の別名は使えない
 //	CHAT_DAILY_LIMIT_USER   1 人の 1 日（日本時間）の自由入力の上限。既定 50。0 は、全員が断られる
@@ -74,16 +76,45 @@ func newChatFromEnv(get func(string) string, usage chatUsageStore, logf func(str
 
 // newInterpreterFromEnv は、提供元を作る。作れないときは nil（理由を、キーの値を出さずにログへ）。
 func newInterpreterFromEnv(get func(string) string, logf func(string, ...any)) Interpreter {
-	provider := strings.TrimSpace(get("CHAT_PROVIDER"))
-	switch provider {
+	switch provider := strings.TrimSpace(get("CHAT_PROVIDER")); provider {
 	case "":
 		logf("チャットの提供元が未設定です（自由入力は 503）")
 		return nil
+	case providerAnthropic:
+		return anthropicFromEnv(get, logf)
 	case providerGeminiAPI:
+		return geminiFromEnv(get, logf)
 	default:
-		logf("CHAT_PROVIDER が正しくありません（使えるのは %s だけ）。チャットの自由入力は 503 です", providerGeminiAPI)
+		logf("CHAT_PROVIDER が正しくありません（使えるのは %s・%s だけ）。チャットの自由入力は 503 です", providerAnthropic, providerGeminiAPI)
 		return nil
 	}
+}
+
+func anthropicFromEnv(get func(string) string, logf func(string, ...any)) Interpreter {
+	model := strings.TrimSpace(get("ANTHROPIC_MODEL"))
+	if model == "" {
+		model = defaultAnthropicModel
+	}
+	// キーは、前後の空白も含めて見る（空白・改行が混ざったキーは、貼り付けの誤りなので、直させる）
+	key := get("ANTHROPIC_API_KEY")
+	if problem := anthropicKeyProblem(key); problem != "" {
+		logf("%s。チャットの自由入力は 503 です", problem)
+		return nil
+	}
+	if problem := anthropicModelProblem(model); problem != "" {
+		logf("%s。チャットの自由入力は 503 です", problem)
+		return nil
+	}
+	interpreter, err := newAnthropicInterpreter(anthropicConfig{APIKey: key, Model: model})
+	if err != nil {
+		logf("Claude API の設定を使えません: %v。チャットの自由入力は 503 です", err)
+		return nil
+	}
+	logf("チャットの提供元: %s（モデル %s）", providerAnthropic, model)
+	return interpreter
+}
+
+func geminiFromEnv(get func(string) string, logf func(string, ...any)) Interpreter {
 	model := strings.TrimSpace(get("GEMINI_MODEL"))
 	if model == "" {
 		model = defaultGeminiModel

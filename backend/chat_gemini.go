@@ -13,15 +13,12 @@ package main
 //   - 構造化出力の schema の指定名（ResponseJsonSchema）は、geminiGenerateConfig の 1 か所だけ。実 API で通らなければ、ここを直す。
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
-	"regexp"
 	"strings"
 	"time"
 
@@ -35,61 +32,13 @@ const (
 	geminiAPIVersion   = "v1"
 	// 応答の大きさの上限（構造化出力の JSON と使用量だけ。出力は 1024 トークン前後）
 	geminiMaxResponseBytes = 256 * 1024
-	geminiMaxKeyBytes      = 256
 )
 
-var errResponseTooLarge = errors.New("提供元の応答が大きすぎます")
+// geminiModelProblem は、GEMINI_MODEL の誤り（なければ空）。
+func geminiModelProblem(model string) string { return modelProblem("GEMINI_MODEL", model) }
 
-// providerError は、分類（ErrLimited など）に、ログ用の固定語（reason）を添える。reason に、本文・キー・提供元のエラー本文は入れない。
-type providerError struct {
-	kind   error
-	reason string
-}
-
-func (e *providerError) Error() string { return e.kind.Error() }
-func (e *providerError) Unwrap() error { return e.kind }
-
-func providerFailure(kind error, reason string) error {
-	return &providerError{kind: kind, reason: reason}
-}
-
-// providerReason は、ログ用の固定語（分類できなかったときは other）。
-func providerReason(err error) string {
-	var pe *providerError
-	if errors.As(err, &pe) {
-		return pe.reason
-	}
-	return "other"
-}
-
-var geminiModelPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
-
-// geminiModelProblem は、GEMINI_MODEL の誤り（なければ空）。URL の一部になるので、形を絞る。-latest の別名は使わない（版が黙って変わる）。
-func geminiModelProblem(model string) string {
-	switch {
-	case !geminiModelPattern.MatchString(model):
-		return "GEMINI_MODEL の形が正しくありません（英小文字・数字・. _ - だけ。64 文字まで）"
-	case strings.HasSuffix(model, "-latest"):
-		return "GEMINI_MODEL に -latest の別名は使えません（版を固定してください）"
-	}
-	return ""
-}
-
-// geminiKeyProblem は、GEMINI_API_KEY の誤り（なければ空）。値は含めない。空白・改行・全角など、ヘッダーに載せられない文字を拒む。
-func geminiKeyProblem(key string) string {
-	if key == "" {
-		return "GEMINI_API_KEY が空です"
-	}
-	if len(key) > geminiMaxKeyBytes {
-		return "GEMINI_API_KEY が長すぎます"
-	}
-	for i := 0; i < len(key); i++ {
-		if c := key[i]; c <= 0x20 || c >= 0x7f {
-			return "GEMINI_API_KEY に、空白・改行・全角などの使えない文字が含まれています"
-		}
-	}
-	return ""
-}
+// geminiKeyProblem は、GEMINI_API_KEY の誤り（なければ空）。値は含めない。
+func geminiKeyProblem(key string) string { return keyProblem("GEMINI_API_KEY", key) }
 
 type geminiConfig struct {
 	APIKey string
@@ -126,7 +75,7 @@ func newGeminiInterpreter(ctx context.Context, cfg geminiConfig) (*geminiInterpr
 	client, err := genai.NewClient(ctx, &genai.ClientConfig{
 		APIKey:     cfg.APIKey,
 		Backend:    genai.BackendGeminiAPI,
-		HTTPClient: newGeminiHTTPClient(cfg.Transport, timeout),
+		HTTPClient: newProviderHTTPClient(cfg.Transport, timeout, geminiMaxResponseBytes),
 		HTTPOptions: genai.HTTPOptions{
 			BaseURL:    baseURL,
 			APIVersion: geminiAPIVersion,
@@ -137,90 +86,6 @@ func newGeminiInterpreter(ctx context.Context, cfg geminiConfig) (*geminiInterpr
 		return nil, fmt.Errorf("Gemini API のクライアントを作れません (%T)", err)
 	}
 	return &geminiInterpreter{client: client, model: cfg.Model}, nil
-}
-
-// newGeminiHTTPClient は、リダイレクトを追わず（キーのヘッダーを別の場所へ送らない）、応答の大きさを制限し、時間切れを持つ。
-func newGeminiHTTPClient(base http.RoundTripper, timeout time.Duration) *http.Client {
-	if base == nil {
-		base = http.DefaultTransport
-	}
-	return &http.Client{
-		Transport:     &limitedTransport{base: base, max: geminiMaxResponseBytes},
-		Timeout:       timeout,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
-}
-
-// limitedTransport は、応答の本文を max バイトまでにする（超えたら errResponseTooLarge）。
-type limitedTransport struct {
-	base http.RoundTripper
-	max  int64
-}
-
-func (t *limitedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	resp, err := t.base.RoundTrip(req)
-	if err != nil {
-		return nil, err
-	}
-	if resp.ContentLength > t.max {
-		_ = resp.Body.Close()
-		return nil, errResponseTooLarge
-	}
-	resp.Body = &limitedBody{rc: resp.Body, left: t.max}
-	return resp, nil
-}
-
-type limitedBody struct {
-	rc   io.ReadCloser
-	left int64
-	err  error
-}
-
-func (b *limitedBody) Read(p []byte) (int, error) {
-	if b.err != nil {
-		return 0, b.err
-	}
-	if len(p) == 0 {
-		return 0, nil
-	}
-	// 1 バイト余分に読んで、上限を超えたことを知る（http.MaxBytesReader と同じ）
-	if int64(len(p))-1 > b.left {
-		p = p[:b.left+1]
-	}
-	n, err := b.rc.Read(p)
-	if int64(n) <= b.left {
-		b.left -= int64(n)
-		b.err = err
-		return n, err
-	}
-	n = int(b.left)
-	b.left = 0
-	b.err = errResponseTooLarge
-	return n, b.err
-}
-
-func (b *limitedBody) Close() error { return b.rc.Close() }
-
-// geminiUserMessage は、利用者の側の 1 件。カタログ・状態・発話を、1 つの JSON のデータとして渡す（発話は、文字列として引用符で囲まれ、指示の文に混ざらない）。
-func geminiUserMessage(in InterpretRequest) (string, error) {
-	orNull := func(raw json.RawMessage) json.RawMessage {
-		if len(bytes.TrimSpace(raw)) == 0 {
-			return json.RawMessage("null")
-		}
-		return raw
-	}
-	var out bytes.Buffer
-	encoder := json.NewEncoder(&out)
-	encoder.SetEscapeHTML(false) // 発話の < > & を、そのまま渡す（quote の照合は、発話の文字のまま行う）
-	err := encoder.Encode(struct {
-		Catalog   json.RawMessage `json:"catalog"`
-		State     json.RawMessage `json:"state"`
-		Utterance string          `json:"utterance"`
-	}{orNull(in.Catalog), orNull(in.State), in.Utterance})
-	if err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(out.String()), nil
 }
 
 // geminiGenerateConfig は、生成の設定。構造化出力の指定名は、ここだけ（ResponseJsonSchema に JSON Schema をそのまま渡す。
@@ -244,7 +109,7 @@ func geminiGenerateConfig(in InterpretRequest) (*genai.GenerateContentConfig, er
 
 // Interpret は、generateContent を 1 回だけ呼ぶ。
 func (g *geminiInterpreter) Interpret(ctx context.Context, in InterpretRequest) (InterpretResult, error) {
-	message, err := geminiUserMessage(in)
+	message, err := interpretUserMessage(in)
 	if err != nil {
 		return InterpretResult{}, providerFailure(ErrBadOutput, "request")
 	}

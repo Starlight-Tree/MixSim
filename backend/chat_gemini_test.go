@@ -459,7 +459,7 @@ func TestGeminiIgnoresSDKEnvironment(t *testing.T) {
 func TestGeminiRejectsBadSettings(t *testing.T) {
 	for name, key := range map[string]string{
 		"空": "", "空白": "AIza abc", "前後の空白": " AIzaabc", "末尾の改行": "AIzaabc\n", "全角": "ＡＩｚａabc", "日本語": "キーabc",
-		"タブ": "AIza\tabc", "DEL": "AIza\x7fabc", "長すぎる": strings.Repeat("a", geminiMaxKeyBytes+1),
+		"タブ": "AIza\tabc", "DEL": "AIza\x7fabc", "長すぎる": strings.Repeat("a", maxKeyBytes+1),
 	} {
 		t.Run("キー "+name, func(t *testing.T) {
 			_, err := newGeminiInterpreter(context.Background(), geminiConfig{APIKey: key, Model: defaultGeminiModel})

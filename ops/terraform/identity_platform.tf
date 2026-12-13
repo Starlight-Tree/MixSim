@@ -5,6 +5,13 @@
 # ここで作る: Identity Platform の設定（ログインを許す画面の URL）・Web 用の API キー・セッション Cookie を作る権限（画面のサービスアカウントだけ）。
 # ここで作らない: Google のログインの設定（OAuth クライアントの ID とシークレット）。シークレットを状態ファイルに入れないよう、ops/identity-platform/set-google-idp.sh で本人が入れる。
 
+# StoreChat（同じ GCP プロジェクトの、別の repo・別の Terraform の状態）の画面。StoreChat も Identity Platform の
+# ログインを使う（StoreChat の docs/adr/0029-identity-platform-login.md）。StoreChat 側からは変えられないので、ここで読む。
+data "google_cloud_run_v2_service" "storechat_web" {
+  name     = "storechat-web"
+  location = local.region
+}
+
 # ログインを許す画面の URL（authorized domains）。ここに無い画面からは、Google のログインの小窓が開いても、結果を受け取れない。
 # localhost は手元の開発用。*.firebaseapp.com は、Google がログインの途中の画面を置く場所。
 resource "google_identity_platform_config" "default" {
@@ -13,6 +20,7 @@ resource "google_identity_platform_config" "default" {
     "${local.project_id}.firebaseapp.com",
     "${local.project_id}.web.app",
     trimprefix(local.web_run_origin, "https://"),
+    trimprefix(data.google_cloud_run_v2_service.storechat_web.uri, "https://"),
   ]
 
   # 電話・匿名のログインは使わない（既定で無効。書いておいて、足されたら plan に出す）。

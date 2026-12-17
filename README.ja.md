@@ -6,7 +6,7 @@
 
 材料の配合と物性を見るアプリです（Next.js・Go の REST API・PostgreSQL）。題材は断熱コンクリート（パーライトコンクリート）です。
 
-**[Live demo](https://mixsim-927523822591.asia-northeast1.run.app)**（画面と Go の API は Cloud Run、データは Google Cloud の AlloyDB Express で動いています。しばらく使われていないあとの最初のアクセスは、数秒かかることがあります）。ログインなしで、自由入力のチャットまで試せます（ログインしていない人たちで、1 日の回数を分け合います）。
+**[Live demo](https://mixsim-927523822591.asia-northeast1.run.app)**（画面と Go の API は Cloud Run、データは Google Cloud の AlloyDB Express で動いています。しばらくアクセスがないと、最初の表示に数秒かかることがあります）。ログインなしで、自由入力のチャットまで試せます（ログインしていない人たちで、1 日の回数を分け合います）。
 
 **デモ用アカウント**（メールアドレス / パスワード）
 

@@ -8,8 +8,8 @@ run-name: Database (${{ inputs.action }})
 # ・認証は、GitHub の OIDC で GCP の Workload Identity Federation に入る（鍵のファイルは置かない）。
 #   入るのは、サービスアカウント mixsim-db-actions。WIF の条件は、リポジトリと environment production-db（Terraform: ops/terraform/workload_identity.tf）。
 #   プロバイダーの名前と、サービスアカウントは、リポジトリの変数（Settings → Secrets and variables → Actions → Variables）で受ける:
-#     GCP_WIF_PROVIDER     projects/927523822591/locations/global/workloadIdentityPools/github/providers/mixsim-github
-#     GCP_SERVICE_ACCOUNT  mixsim-db-actions@mixsim-app.iam.gserviceaccount.com
+#     GCP_WIF_PROVIDER     projects/475891118498/locations/global/workloadIdentityPools/github/providers/mixsim-github
+#     GCP_SERVICE_ACCOUNT  mixsim-db-actions@portfolio-apps-2026.iam.gserviceaccount.com
 # ・DB のパスワードは、Secret Manager から、実行のときに読む（GitHub には置かない）。
 #   status・migrate・seed は alloydb-migrator-password だけ。bootstrap は、alloydb-postgres-password と alloydb-app-password も読む。
 # ・DB へは、AlloyDB Auth Proxy を 127.0.0.1 で起動して繋ぐ（scripts/db-alloydb.sh。プロキシは SHA-256 を照合して使う）。
@@ -72,7 +72,7 @@ jobs:
         uses: google-github-actions/get-secretmanager-secrets@bc9c54b29fdffb8a47776820a7d26e77b379d262 # v3.0.0
         with:
           secrets: |-
-            password:mixsim-app/alloydb-migrator-password
+            password:portfolio-apps-2026/alloydb-migrator-password
       # bootstrap だけが、管理者（postgres）と、実行用ロール（mixsim_app）のパスワードを使う
       - name: Read the admin and app passwords (Secret Manager, bootstrap only)
         id: bootstrap
@@ -80,8 +80,8 @@ jobs:
         uses: google-github-actions/get-secretmanager-secrets@bc9c54b29fdffb8a47776820a7d26e77b379d262 # v3.0.0
         with:
           secrets: |-
-            admin_password:mixsim-app/alloydb-postgres-password
-            app_password:mixsim-app/alloydb-app-password
+            admin_password:portfolio-apps-2026/alloydb-postgres-password
+            app_password:portfolio-apps-2026/alloydb-app-password
       - name: Run the database tool through the AlloyDB Auth Proxy
         env:
           DB_ACTION: ${{ inputs.action }}

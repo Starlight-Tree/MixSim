@@ -1,6 +1,13 @@
+# プロジェクト番号は、ID から読む（プロジェクトを移しても、ここを書き換えない）。
+# 新しいプロジェクトでは、最初の apply の前に Cloud Resource Manager API が無効なことがあるので、認証情報の側のプロジェクトで呼ぶ（providers.tf）。
+data "google_project" "this" {
+  provider   = google.credential_project
+  project_id = var.project_id
+}
+
 locals {
   project_id     = var.project_id
-  project_number = "927523822591"
+  project_number = data.google_project.this.number
   region         = "asia-northeast1"
   # 公開 URL（GCP 集約後）。
   # Cloud Run の決まった形（サービス名・プロジェクト番号・リージョン）で、サービスを作る前から分かる。
@@ -12,7 +19,7 @@ locals {
   session_cookie_keys_url = "https://www.googleapis.com/identitytoolkit/v3/relyingparty/publicKeys"
 }
 
-# 下の 3 つは、リポジトリに書かない（terraform.tfvars か環境変数 TF_VAR_… で渡す。例は terraform.tfvars.example）。
+# 下の 2 つは、リポジトリに書かない（terraform.tfvars か環境変数 TF_VAR_… で渡す。例は terraform.tfvars.example）。
 
 variable "project_id" {
   description = "本番の Google Cloud のプロジェクト ID"
@@ -35,14 +42,10 @@ variable "billing_account_id" {
   }
 }
 
-variable "budget_id" {
-  description = "予算 mixsim の ID（名前の budgets/ より後ろ）。取り込みにだけ使う"
-  type        = string
-
-  validation {
-    condition     = can(regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", var.budget_id))
-    error_message = "予算の ID（UUID の形）を渡す。"
-  }
+variable "storechat_web_deployed" {
+  description = "StoreChat の画面（Cloud Run storechat-web）が、同じプロジェクトにもうあるか。新しいプロジェクトで最初に作るときだけ false にする（StoreChat は MixSim の後に作るため）。StoreChat を配備したら true に戻して apply し、ログインを許す画面の URL に足す"
+  type        = bool
+  default     = true
 }
 
 variable "budget_amount_jpy" {

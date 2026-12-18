@@ -24,8 +24,8 @@ resource "google_project_service" "enabled" {
 }
 
 # GCP 集約（AlloyDB Express・Cloud Run の web と API v2・GitHub Actions の Workload Identity Federation）で足す API。
-# 上の enabled とは分ける。すでに有効な 4 つ（alloydb・cloudresourcemanager・iam・iamcredentials）は、imports.tf で取り込む。
-# sts だけが未有効で、apply が有効にする（plan は add と出る）。
+# 上の enabled とは分ける。
+# 2026-12-19 に portfolio-apps-2026 へ移したとき、取り込みの定義（imports.tf）は外した。新しいプロジェクトでは、apply が API・入れ物を作る。
 locals {
   enabled_apis_gcp = toset([
     "alloydb.googleapis.com",

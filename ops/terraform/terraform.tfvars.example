@@ -1,7 +1,6 @@
 # terraform.tfvars に写して、実際の値を入れる（*.tfvars はコミットしない）。下はダミー。
 project_id         = "example-project-id"
 billing_account_id = "000000-000000-000000"
-budget_id          = "00000000-0000-0000-0000-000000000000"
 
 # 予算の月額（円）。省くと 1000（今までの額）。AlloyDB を使い始めるときに上げるなら、ここで決める
 # budget_amount_jpy = 1000

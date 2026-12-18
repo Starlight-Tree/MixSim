@@ -7,7 +7,9 @@
 
 # StoreChat（同じ GCP プロジェクトの、別の repo・別の Terraform の状態）の画面。StoreChat も Identity Platform の
 # ログインを使う（StoreChat の docs/adr/0029-identity-platform-login.md）。StoreChat 側からは変えられないので、ここで読む。
+# 新しいプロジェクトで最初に作るときは、StoreChat の画面がまだ無いので読まない（var.storechat_web_deployed = false）。
 data "google_cloud_run_v2_service" "storechat_web" {
+  count    = var.storechat_web_deployed ? 1 : 0
   name     = "storechat-web"
   location = local.region
 }
@@ -15,13 +17,15 @@ data "google_cloud_run_v2_service" "storechat_web" {
 # ログインを許す画面の URL（authorized domains）。ここに無い画面からは、Google のログインの小窓が開いても、結果を受け取れない。
 # localhost は手元の開発用。*.firebaseapp.com は、Google がログインの途中の画面を置く場所。
 resource "google_identity_platform_config" "default" {
-  authorized_domains = [
-    "localhost",
-    "${local.project_id}.firebaseapp.com",
-    "${local.project_id}.web.app",
-    trimprefix(local.web_run_origin, "https://"),
-    trimprefix(data.google_cloud_run_v2_service.storechat_web.uri, "https://"),
-  ]
+  authorized_domains = concat(
+    [
+      "localhost",
+      "${local.project_id}.firebaseapp.com",
+      "${local.project_id}.web.app",
+      trimprefix(local.web_run_origin, "https://"),
+    ],
+    [for service in data.google_cloud_run_v2_service.storechat_web : trimprefix(service.uri, "https://")],
+  )
 
   # 電話・匿名のログインは使わない（既定で無効。書いておいて、足されたら plan に出す）。
   # メール・パスワードは、デモ用の共有アカウントのために有効にする（docs/adr-0002-identity-platform.md の追記）。

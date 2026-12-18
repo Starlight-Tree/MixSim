@@ -17,7 +17,7 @@
 # 本番に書き込む。実行の前に、中身を読むこと。--dry-run は、読み取りだけを行い、何をするかを表示して終わる。
 set -euo pipefail
 
-PROJECT=mixsim-app
+PROJECT=portfolio-apps-2026
 APP_PASSWORD_SECRET=alloydb-app-password
 MIGRATOR_PASSWORD_SECRET=alloydb-migrator-password
 URL_SECRET=database-url-alloydb

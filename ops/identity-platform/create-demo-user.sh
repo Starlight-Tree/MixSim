@@ -12,7 +12,7 @@
 # 本番に書き込む。実行の前に、中身を読むこと。--dry-run は、読み取りだけを行い、何をするかを表示して終わる（値は聞かない）。
 set -euo pipefail
 
-PROJECT=mixsim-app
+PROJECT=portfolio-apps-2026
 export PROJECT
 
 die() {

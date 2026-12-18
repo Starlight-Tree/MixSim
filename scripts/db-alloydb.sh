@@ -40,7 +40,7 @@ esac
 
 port="${ALLOYDB_PROXY_PORT:-15432}"
 [[ "$port" =~ ^[0-9]{4,5}$ ]] && ((port >= 1024 && port <= 65535)) || die "ALLOYDB_PROXY_PORT は 1024〜65535 の数にしてください"
-instance="${ALLOYDB_INSTANCE_URI:-projects/mixsim-app/locations/asia-northeast1/clusters/mixsim-express/instances/mixsim-express-primary}"
+instance="${ALLOYDB_INSTANCE_URI:-projects/portfolio-apps-2026/locations/asia-northeast1/clusters/mixsim-express/instances/mixsim-express-primary}"
 [[ "$instance" =~ ^projects/[a-z][a-z0-9-]+/locations/[a-z0-9-]+/clusters/[a-z][a-z0-9-]+/instances/[a-z][a-z0-9-]+$ ]] ||
   die "ALLOYDB_INSTANCE_URI の形が違います"
 

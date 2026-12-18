@@ -2,7 +2,7 @@
 # secret.tf と同じく、版（値）は管理しない（状態ファイルに入れない）。
 # 版を入れるのは、DB の 3 つ（database-url-alloydb・alloydb-migrator-password・alloydb-app-password）が ops/alloydb/bootstrap.sh、
 # 画面のログインの better-auth-secret が利用者（gcloud secrets versions add）。
-# google-client-id・google-client-secret は、版つきで作成済み（imports.tf で取り込む）。
+# google-client-id・google-client-secret は、OAuth クライアントを作ったあとに、利用者が版を入れる。
 # Cloud Run が最新の版を読むには、版が先に要る（cloud_run_web.tf・cloud_run_api_v2.tf は、イメージのタグを渡したときだけ作る）。
 #
 # Secret alloydb-postgres-password（postgres の管理用のパスワード）は、ops/alloydb/create-express.sh が作る。Terraform の管理外。
@@ -57,7 +57,7 @@ resource "google_secret_manager_secret" "alloydb_app_password" {
 # 画面のログインが Identity Platform になる前の Secret（Better Auth・Google）。画面（mixsim）は、もう読まない（読む権限も外した）。
 # better-auth-secret は、使われていない。google-client-id・google-client-secret は、Identity Platform の Google の設定に入れる値の元（ops/identity-platform/）。
 # 使われなくなった入れ物の削除は、承認を得てから別に行う（prevent_destroy を外すところから）。
-# google-client-id・google-client-secret は、作成済みの入れ物を取り込む（imports.tf）。
+# google-client-id・google-client-secret の入れ物も、ここで作る。
 resource "google_secret_manager_secret" "better_auth_secret" {
   secret_id = "better-auth-secret"
 

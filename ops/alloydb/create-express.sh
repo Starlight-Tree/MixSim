@@ -16,7 +16,7 @@
 # 流している数分のあいだ、同じ端末の他の利用者には、プロセス一覧で見える。ほかの利用者がいない端末で流すこと。
 set -euo pipefail
 
-PROJECT=mixsim-app
+PROJECT=portfolio-apps-2026
 REGION=asia-northeast1
 CLUSTER=mixsim-express
 INSTANCE=mixsim-express-primary

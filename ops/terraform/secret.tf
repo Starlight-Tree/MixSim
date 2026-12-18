@@ -2,7 +2,7 @@
 # 値を入れる・替えるのは、利用者が gcloud secrets versions add で行う。
 
 # チャットの自由入力で使う Gemini API のキー（全プロジェクト共通の無料キー）。
-# 入れ物は、先に gcloud secrets create で版つきで作り、取り込む（imports.tf）。Cloud Run が最新の版を読むには、版が先に要る。
+# 入れ物は Terraform が作り、値（版）は、Cloud Run を作る前に gcloud secrets versions add で入れる。Cloud Run が最新の版を読むには、版が先に要る。
 resource "google_secret_manager_secret" "gemini_api_key" {
   secret_id = "gemini-api-key"
 
@@ -28,7 +28,7 @@ resource "google_secret_manager_secret_iam_member" "gemini_api_key_api" {
 }
 
 # チャットの自由入力で使う Claude API のキー（課題用。Max プランに付く毎月の API クレジットから引かれる。月間支出上限は Console で設定する）。
-# 入れ物は、先に gcloud secrets create で版つきで作り（値は利用者が端末で貼る）、取り込む（imports.tf）。Cloud Run が最新の版を読むには、版が先に要る。
+# 入れ物は Terraform が作り、値（版）は、Cloud Run を作る前に利用者が端末で貼る。Cloud Run が最新の版を読むには、版が先に要る。
 resource "google_secret_manager_secret" "anthropic_api_key" {
   secret_id = "anthropic-api-key"
 

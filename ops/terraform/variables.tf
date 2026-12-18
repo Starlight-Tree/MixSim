@@ -49,9 +49,9 @@ variable "storechat_web_deployed" {
 }
 
 variable "budget_amount_jpy" {
-  description = "予算 mixsim の月額（円）。値は呼び出し側（terraform.tfvars）で決める。未指定なら、今までの 1000"
+  description = "予算 mixsim の月額（円）。プロジェクト全体（StoreChat も同居）が対象。未指定なら 2000（2026-12-19 から。前のプロジェクトと同じ額）"
   type        = number
-  default     = 1000
+  default     = 2000
 
   validation {
     condition     = var.budget_amount_jpy >= 1 && var.budget_amount_jpy == floor(var.budget_amount_jpy)

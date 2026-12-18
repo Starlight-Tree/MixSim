@@ -1,4 +1,5 @@
-# 通知だけの予算（超えても利用は止まらない）。月額は変数 budget_amount_jpy で決める（既定は今までの ¥1,000）。
+# 通知だけの予算（超えても利用は止まらない）。月額は変数 budget_amount_jpy で決める（既定は ¥2,000）。
+# 対象はプロジェクト全体なので、同じプロジェクトにある StoreChat の費用も入る。
 # Cloud Run を止めるスペンドキャップ mixsim-run-cap は、ここでは管理しない（versions.tf）。取り込みもしない。
 resource "google_billing_budget" "mixsim" {
   billing_account = var.billing_account_id

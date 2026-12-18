@@ -97,12 +97,10 @@ resource "google_cloud_run_v2_service" "web" {
     ]
   }
 
-  # 作るときに、Secret を読む権限と、AlloyDB へ繋ぐ権限が先に要る
+  # 作るときに、セッション Cookie を作る権限が先に要る
   depends_on = [
     google_project_service.enabled,
     google_project_service.gcp,
-    google_project_iam_member.web,
-    google_secret_manager_secret_iam_member.database_url_alloydb_web,
     google_project_iam_member.web_session_cookie,
   ]
 }

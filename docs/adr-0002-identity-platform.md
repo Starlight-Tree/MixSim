@@ -34,7 +34,7 @@
 - **ログアウトしても、取ってあるセッション Cookie は期限（最長 14 日）まで有効。** サーバーに状態を持たないため、Cookie を消すだけでは、盗まれた写しを止められない（Better Auth は、DB のセッションを消せた）。漏れたときは、Identity Platform の利用者のセッションを失効（`revokeRefreshTokens`）させ、画面のサーバーの確認を `verifySessionCookie(…, true)`（失効の確認つき）に替える。API 側は失効を見ない。今は、材料を登録できる人が 0 人で、チャットの自由入力は回数の上限で守っている。この範囲では、許容する。
 - **手元ではログインまで確かめにくい:** セッション Cookie を作るには Google Cloud の資格情報が要る。手元の標準の作業（ログインなしの画面と API）には影響しない。
 - **Better Auth の表（`auth_user`・`auth_session`・`auth_account`・`auth_verification`・`auth_jwks`）は、DB に残っている（使わない）。** 消す migration は、データの削除なので、別に承認を得てから足す。
-- **画面のサーバーは DB を使わなくなった。** DB 接続の Secret・AlloyDB のサイドカーも、画面には不要になった。2026-12-19 に、画面の Cloud Run から、サイドカーと `DATABASE_URL` の参照を外した（画面のサービスアカウントの AlloyDB の役割と、Secret を読む権限は残っている）。
+- **画面のサーバーは DB を使わなくなった。** DB 接続の Secret・AlloyDB のサイドカーも、画面には不要になった。2026-12-19 に、画面の Cloud Run から、サイドカーと `DATABASE_URL` の参照を外した。同じ日に、画面のサービスアカウント（`mixsim-web`）から、AlloyDB の役割 2 つ（`roles/alloydb.client`・`roles/serviceusage.serviceUsageConsumer`）と、`database-url-alloydb` を読む権限も外した。
 - **依存が増えた:** `firebase-admin`（サーバー）と `@firebase/app`・`@firebase/auth`（ブラウザー）。インストールのスクリプトは流さない（`npm ci --ignore-scripts`）。
 - **料金:** Identity Platform は、月間の利用者数に応じた従量制で、無料の枠がある（枠の大きさは、公式の料金表で未確認）。このアプリの規模では、ほぼ 0 円の見込み。
 

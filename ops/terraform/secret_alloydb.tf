@@ -101,16 +101,7 @@ resource "google_secret_manager_secret" "google_client_secret" {
 }
 
 # 読む権限（secretAccessor）。必要なサービスアカウントだけ。
-
-resource "google_secret_manager_secret_iam_member" "database_url_alloydb_web" {
-  secret_id = google_secret_manager_secret.database_url_alloydb.secret_id
-  role      = "roles/secretmanager.secretAccessor"
-  member    = google_service_account.web.member
-
-  lifecycle {
-    prevent_destroy = true
-  }
-}
+# 画面（mixsim-web）は DB を使わないので、database-url-alloydb を読まない（2026-12-19 に外した）。
 
 # mixsim-api は、今の API と API v2 が使う。
 resource "google_secret_manager_secret_iam_member" "database_url_alloydb_api" {

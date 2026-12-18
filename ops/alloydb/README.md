@@ -52,10 +52,10 @@ terraform plan      # 下の「想定」と見比べる
 terraform apply     # 承認を得てから
 ```
 
-想定: `6 to import, 24 to add, 0 to change, 0 to destroy`（terraform が無い環境で、定義から数えた値。違ったら、apply せずに原因を読む）。
+想定（空のプロジェクト。2026-12-19 に `portfolio-apps-2026` で実測）: `45 to add, 0 to change, 0 to destroy`。違ったら、apply せずに原因を読む。
+StoreChat の画面がまだ同じプロジェクトに無いときは、`storechat_web_deployed = false` で流し、StoreChat を配備したあとで `true` に戻してもう一度 apply する（ログインを許す画面に、StoreChat の URL が足される）。
 
-- import の 6: すでに有効な API 4 つ（`alloydb`・`cloudresourcemanager`・`iam`・`iamcredentials`）と、作成済みの Secret `google-client-id`・`google-client-secret`（`imports.tf`）。
-- add の 24: API `sts` ・サービスアカウント 2（`mixsim-web`・`mixsim-db-actions`）・プロジェクトの役割 6・Secret の入れ物 4・Secret の読む権限 8・Workload Identity Federation 3。
+- 取り込みの定義（`imports.tf`）は、2026-12-19 に `portfolio-apps-2026` へ移したときに外した。新しいプロジェクトでは、apply が API と入れ物を作る。
 - Cloud Run（`mixsim`・`mixsim-api-v2`）は、`web_image_tag`・`api_v2_image_tag` が `null` のあいだは作らない（手順 6 で作る）。
 
 apply のあと、GitHub の Settings の Variables に、次の 2 つを入れる（秘密ではない）。`terraform output` で読める。
@@ -90,15 +90,15 @@ ops/alloydb/bootstrap.sh     # mixsim_app・mixsim_migrator のパスワード�
 
 Cloud Run は `linux/amd64` で動く。Apple シリコンでは `--platform linux/amd64` を付ける。置き場は、今の API と同じ `mixsim`。
 
-- 画面: `asia-northeast1-docker.pkg.dev/mixsim-app/mixsim/web:<タグ>`（`frontend/Dockerfile`）
-- API v2: `asia-northeast1-docker.pkg.dev/mixsim-app/mixsim/api:<タグ>`（`backend/Dockerfile`）
+- 画面: `asia-northeast1-docker.pkg.dev/portfolio-apps-2026/mixsim/web:<タグ>`（`frontend/Dockerfile`）
+- API v2: `asia-northeast1-docker.pkg.dev/portfolio-apps-2026/mixsim/api:<タグ>`（`backend/Dockerfile`）
 
 サイドカーのイメージ `alloydb-auth-proxy:1.18.0` は、取り込み済み。消えたときだけ、取り込み直す。
 
 ```sh
 docker pull --platform linux/amd64 gcr.io/alloydb-connectors/alloydb-auth-proxy:1.18.0
-docker tag gcr.io/alloydb-connectors/alloydb-auth-proxy:1.18.0 asia-northeast1-docker.pkg.dev/mixsim-app/mixsim/alloydb-auth-proxy:1.18.0
-docker push asia-northeast1-docker.pkg.dev/mixsim-app/mixsim/alloydb-auth-proxy:1.18.0
+docker tag gcr.io/alloydb-connectors/alloydb-auth-proxy:1.18.0 asia-northeast1-docker.pkg.dev/portfolio-apps-2026/mixsim/alloydb-auth-proxy:1.18.0
+docker push asia-northeast1-docker.pkg.dev/portfolio-apps-2026/mixsim/alloydb-auth-proxy:1.18.0
 ```
 
 ### 6. Cloud Run を作る
@@ -115,16 +115,16 @@ Secret の版（`database-url-alloydb`・`gemini-api-key`・`anthropic-api-key`�
 
 ### 7. 確かめる
 
-- 画面: `https://mixsim-927523822591.asia-northeast1.run.app/login`・`/privacy` が 200。
-- API v2: `https://mixsim-api-v2-927523822591.asia-northeast1.run.app/health` が 200。
+- 画面: `https://mixsim-475891118498.asia-northeast1.run.app/login`・`/privacy` が 200。
+- API v2: `https://mixsim-api-v2-475891118498.asia-northeast1.run.app/health` が 200。
 - 止まっていた DB の再開は約 20 秒かかりうる。最初の 1 回だけ遅いのは、想定のうち。
 
 以後の配備は、イメージだけを替える。コンテナが 2 つあるので、`--container` で、アプリ側を指す
 （コンテナごとでないフラグ（`--region` など）は、`--container` より前に書く）。設定のフラグは付けない（次の apply が戻そうとする）。
 
 ```sh
-gcloud run deploy mixsim --region=asia-northeast1 --container=web --image=asia-northeast1-docker.pkg.dev/mixsim-app/mixsim/web:<タグ>
-gcloud run deploy mixsim-api-v2 --region=asia-northeast1 --container=api --image=asia-northeast1-docker.pkg.dev/mixsim-app/mixsim/api:<タグ>
+gcloud run deploy mixsim --region=asia-northeast1 --container=web --image=asia-northeast1-docker.pkg.dev/portfolio-apps-2026/mixsim/web:<タグ>
+gcloud run deploy mixsim-api-v2 --region=asia-northeast1 --container=api --image=asia-northeast1-docker.pkg.dev/portfolio-apps-2026/mixsim/api:<タグ>
 ```
 
 ## 戻し方

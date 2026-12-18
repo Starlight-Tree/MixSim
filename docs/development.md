@@ -184,7 +184,7 @@ gh workflow run db.yml --ref main -f action=status
 ```
 
 - 止まっていた DB の再開には 20 秒ほどかかります。最初の実行が接続のエラーで失敗したときは、もう 1 度流します（API の起動は、自分で最長 60 秒まで待ちます）。
-- GitHub の environment `production-db`（`main` だけ・承認者あり）と、リポジトリの変数 `GCP_WIF_PROVIDER`（`projects/927523822591/locations/global/workloadIdentityPools/github/providers/mixsim-github`）・`GCP_SERVICE_ACCOUNT`（`mixsim-db-actions@mixsim-app.iam.gserviceaccount.com`）が要ります。WIF の条件（リポジトリと environment）は Terraform（`ops/terraform/workload_identity.tf`）にあります。プールとプロバイダーの名前は、仮の値です（Terraform の出力で確かめます）。
+- GitHub の environment `production-db`（`main` だけ・承認者あり）と、リポジトリの変数 `GCP_WIF_PROVIDER`（`projects/475891118498/locations/global/workloadIdentityPools/github/providers/mixsim-github`）・`GCP_SERVICE_ACCOUNT`（`mixsim-db-actions@portfolio-apps-2026.iam.gserviceaccount.com`）が要ります。WIF の条件（リポジトリと environment）は Terraform（`ops/terraform/workload_identity.tf`）にあります。プールとプロバイダーの名前は、仮の値です（Terraform の出力で確かめます）。
 - アクションは、コミット SHA で固定しています（`db.yml` のコメントが、対応するタグ）。
 - プロキシ（AlloyDB Auth Proxy v1.18.0。Linux の amd64）は、`scripts/db-alloydb.sh` が実行のたびに取得し、スクリプトに固定した SHA-256 と合わなければ、実行せずに止まります。SHA-256 は、リリースノートの表（`gh api repos/GoogleCloudPlatform/alloydb-auth-proxy/releases/tags/<版> --jq .body` の `alloydb-auth-proxy.linux.amd64` の行）で確かめます。版を上げるときは、スクリプトの版と SHA-256 を一緒に直します。
 - プロキシは `127.0.0.1:15432` で受け、接続先の形は `?sslmode=disable` の 127.0.0.1 だけを受け付けます。接続文字列・パスワードは表示せず、ログの伏せ字にも登録します（公開リポジトリなので、実行のログはだれでも読めます）。

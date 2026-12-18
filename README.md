@@ -6,7 +6,7 @@ English | [日本語](README.ja.md)
 
 A web app (UI in Japanese) for browsing material mixes and their properties, built with Next.js, a Go REST API, and PostgreSQL. The sample subject is insulating concrete (perlite concrete).
 
-**[Live demo](https://mixsim-927523822591.asia-northeast1.run.app)** (the first request after a quiet period can take a few seconds)
+**[Live demo](https://mixsim-475891118498.asia-northeast1.run.app)** (the first request after a quiet period can take a few seconds)
 
 You can try everything without signing in, including the free-text chat (signed-out visitors share a daily limit).
 

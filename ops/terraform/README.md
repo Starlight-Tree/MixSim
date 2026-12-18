@@ -53,7 +53,6 @@ flowchart LR
 | `alloydb_sidecar.tf` | AlloyDB へ繋ぐための役割と名前 |
 | `workload_identity.tf` | GitHub Actions が、鍵ファイルなしで Google Cloud に入るための設定（OIDC） |
 | `artifact_registry.tf`・`budget.tf` | イメージの置き場と、月額の予算の通知 |
-| `imports.tf` | 先に手で作った資源を、変えずに管理へ取り込む定義 |
 
 ## 管理しないもの
 

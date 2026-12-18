@@ -16,6 +16,12 @@ provider "google" {
 
   add_terraform_attribution_label = false
   deletion_policy                 = "PREVENT"
+
+  # 同じプロジェクトに StoreChat も同居するので、どのアプリの部品かを示す（StoreChat の ADR-0043）。
+  # 共用の AlloyDB（gcloud で作った）には、gcloud で app=shared を付けた（2026-12-19）。
+  default_labels = {
+    app = "mixsim"
+  }
 }
 
 # google_project_service の読み取りは、Cloud Resource Manager API も呼ぶ。この API は本番のプロジェクトで無効だった

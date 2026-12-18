@@ -10,7 +10,8 @@
 # 管理しないもの:
 # - Secret の版（DB の接続文字列）: Terraform で作ると、値が状態ファイルに入る。
 # - プロジェクト・フォルダー・請求先のひも付け: 誤って消すと全部が止まる。
-# - Cloud Run のスペンドキャップ mixsim-run-cap: この版の google_billing_budget に spendCap が無い。Console で扱う。
+# - Cloud Run のスペンドキャップ portfolio-run-cap（¥1,000。StoreChat と共用。2026-12-19 に Budget API で作った）:
+#   この版の google_billing_budget に spendCap が無い。Budget API か Console で扱う。
 # - Google が自動で作ったサービスアカウントと、依存や既定で有効になった API。
 # - イメージの中身と、API の配備（docker build → docker push → gcloud run deploy）。
 # - Cloudflare: 画面の Worker は wrangler.jsonc と wrangler で配備する。

@@ -161,6 +161,6 @@ unset PW
 3. `terraform plan`: 想定は上の 2 のとおり。次を確かめる。
    - `google_cloud_run_v2_service.api`（今の API）・`google_cloud_run_v2_service_iam_member.api_public`・予算 `google_billing_budget.mixsim` に、change が無い。
    - 古い資源に destroy が無い。
-   - `google_service_account_iam_member.db_actions_github` の `member` が、`principal://…/subject/repo:Starlight-Tree/MixSim:environment:production-db` になっている。
+   - `google_service_account_iam_member.db_actions_github_immutable` の `member` が、`principal://…/subject/repo:Starlight-Tree@154563471/MixSim@1477830710:environment:production-db` になっている（名前の形の `db_actions_github` は、今のトークンに当たらないので 2026-12-19 に外した）。
 4. Cloud Run を作る plan（手順 6）では、サイドカーの設定（`startup_probe`・`depends_on`・`args`）が、検証済みの定義
    （コンテナ 2 つ・`--address=0.0.0.0`・TCP 5432 の起動確認）と同じであることを見る。

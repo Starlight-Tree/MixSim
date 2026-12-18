@@ -33,7 +33,7 @@ resource "google_iam_workload_identity_pool_provider" "github" {
   attribute_condition = "assertion.repository == '${local.github_repository}' && assertion.environment == '${local.github_environment}'"
 
   attribute_mapping = {
-    # sub は repo:<リポジトリ>:environment:<environment>（environment を指定したジョブのとき）
+    # sub は repo:<持ち主>@<ID>/<リポジトリ>@<ID>:environment:<environment>（environment を指定したジョブのとき。local.github_subject）
     "google.subject"        = "assertion.sub"
     "attribute.repository"  = "assertion.repository"
     "attribute.environment" = "assertion.environment"
@@ -49,19 +49,9 @@ resource "google_iam_workload_identity_pool_provider" "github" {
 }
 
 # mixsim-db-actions になりすませるのは、その主体（リポジトリと environment が決まった 1 つの sub）だけ。
-resource "google_service_account_iam_member" "db_actions_github" {
-  service_account_id = google_service_account.db_actions.name
-  role               = "roles/iam.workloadIdentityUser"
-  member             = "principal://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/subject/repo:${local.github_repository}:environment:${local.github_environment}"
-
-  lifecycle {
-    prevent_destroy = true
-  }
-}
-
-# 上の db_actions_github は、名前の形の sub（repo:Starlight-Tree/MixSim:…）で付けていたため、今のトークンには当たらない
-# （2026-12-19 に、Database の実行が iam.serviceAccounts.getAccessToken の拒否で失敗して分かった）。
-# prevent_destroy を外さずに直すため、変わらない形の sub の許可を足す。古い許可を消すかは、別に決める。
+# sub は、持ち主とリポジトリの ID を含む変わらない形（local.github_subject）。
+# 名前の形の sub（repo:Starlight-Tree/MixSim:…）の許可 db_actions_github は、今のトークンに当たらないので 2026-12-19 に外した
+# （その日に、Database の実行が iam.serviceAccounts.getAccessToken の拒否で失敗して分かった）。
 resource "google_service_account_iam_member" "db_actions_github_immutable" {
   service_account_id = google_service_account.db_actions.name
   role               = "roles/iam.workloadIdentityUser"

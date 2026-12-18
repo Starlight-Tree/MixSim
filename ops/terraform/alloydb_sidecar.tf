@@ -1,6 +1,6 @@
-# AlloyDB Express への接続。Cloud Run の web と API v2 に、同じ AlloyDB Auth Proxy のサイドカーを足す。
+# AlloyDB Express への接続。Cloud Run の API v2 に、AlloyDB Auth Proxy のサイドカーを足す（画面 web は DB を使わないので持たない）。
 # アプリは 127.0.0.1:5432 に、普通の PostgreSQL として繋ぐ（sslmode=disable。同じインスタンスの中だけの通信）。
-# サイドカーのコンテナの定義は cloud_run_web.tf と cloud_run_api_v2.tf に 2 つあり、同じにする。ここは、その値だけを持つ。
+# サイドカーのコンテナの定義は cloud_run_api_v2.tf にある。ここは、その値だけを持つ。
 #
 # Express のクラスター（mixsim-express）とインスタンス（mixsim-express-primary）は、Terraform で作れない
 # （公式の Express の概要にある、標準版との比較表が、Express の操作手段を Console・gcloud・REST API とし、Terraform と

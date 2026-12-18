@@ -1,14 +1,12 @@
-# 画面（Next.js ＋ Identity Platform のログイン）。GCP 集約後の公開の入口。DB へは、AlloyDB Auth Proxy のサイドカー経由（127.0.0.1:5432）で繋ぐ。
-# 今の画面（Cloudflare Worker mixsim）は、切り替えまで変えない。
+# 画面（Next.js ＋ Identity Platform のログイン）。GCP 集約後の公開の入口。
+# 画面のサーバーは DB を使わない（docs/adr-0002-identity-platform.md）。DB の Secret も AlloyDB Auth Proxy のサイドカーも持たない。
 #
-# 作るのは、イメージのタグ（変数 web_image_tag）を渡したときだけ。先に要るもの（順は ops/alloydb/README.md）:
+# 作るのは、イメージのタグ（変数 web_image_tag）を渡したときだけ。先に要るもの:
 # - イメージ: mixsim/web:<タグ> を build して push しておく。
-# - Secret の版: database-url-alloydb（ops/alloydb/bootstrap.sh）。版が無いと、Cloud Run の作成が失敗する。
 # - ログインの設定: identity_platform.tf（Identity Platform の設定・API キー・セッション Cookie を作る権限）。
 #
-# 設定（環境変数・Secret の参照・台数・CPU とメモリ・時間切れ・サイドカー）は、ここで変える。
+# 設定（環境変数・台数・CPU とメモリ・時間切れ）は、ここで変える。
 # 配備は、イメージだけ gcloud run deploy mixsim --container=web --image=… で替える。
-# コンテナが 2 つあるので、--container=web を付けて、アプリ側だけを指す（プロキシのイメージは Terraform が持つ）。
 # --region などコンテナごとでないフラグは、--container より前に書く。
 # それ以外の設定のフラグは付けない（付けると、次の apply が戻そうとする）。
 
@@ -31,14 +29,10 @@ resource "google_cloud_run_v2_service" "web" {
       max_instance_count = 2
     }
 
-    # アプリ。ポートを持つ（入口になる）のは、このコンテナだけ。
     containers {
       name = "web"
       # 新しく作るときだけ使う（ignore_changes）
       image = "${local.region}-docker.pkg.dev/${local.project_id}/${google_artifact_registry_repository.api.repository_id}/web:${var.web_image_tag}"
-
-      # プロキシの起動の確認が通ってから、アプリを起動する
-      depends_on = ["proxy"]
 
       ports {
         container_port = 8080
@@ -84,43 +78,6 @@ resource "google_cloud_run_v2_service" "web" {
       env {
         name  = "API_BASE_URL"
         value = local.api_v2_run_origin
-      }
-      env {
-        name = "DATABASE_URL"
-        value_source {
-          secret_key_ref {
-            secret  = google_secret_manager_secret.database_url_alloydb.secret_id
-            version = "latest"
-          }
-        }
-      }
-    }
-
-    # AlloyDB Auth Proxy のサイドカー（値は alloydb_sidecar.tf。cloud_run_api_v2.tf と同じにする）
-    containers {
-      name    = "proxy"
-      image   = local.alloydb_proxy_image
-      command = ["/alloydb-auth-proxy"]
-      args    = local.alloydb_proxy_args
-
-      resources {
-        limits = {
-          cpu    = "1"
-          memory = "128Mi"
-        }
-        cpu_idle          = true
-        startup_cpu_boost = true
-      }
-
-      # 5432 が開くまで待つ（2 秒おきに最大 15 回）
-      startup_probe {
-        period_seconds    = 2
-        timeout_seconds   = 1
-        failure_threshold = 15
-
-        tcp_socket {
-          port = 5432
-        }
       }
     }
   }

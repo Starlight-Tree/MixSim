@@ -162,13 +162,13 @@ npx wrangler deploy --config wrangler.jsonc --dry-run --outdir /tmp/mixsim-dry  
 
 ### AlloyDB Express
 
-DB は `mixsim`、ユーザーは 3 つです。web（Next.js）と API v2 の Cloud Run は、どちらも AlloyDB Auth Proxy をサイドカー（同じサービスの 2 つ目のコンテナ）にして、`127.0.0.1:5432` に普通の Postgres として繋ぎます（`sslmode=disable`。127.0.0.1 の中だけ）。
+DB は `mixsim`、ユーザーは 3 つです。DB に繋ぐのは API v2 だけです（web〔Next.js〕は DB を使いません）。API v2 の Cloud Run は、AlloyDB Auth Proxy をサイドカー（同じサービスの 2 つ目のコンテナ）にして、`127.0.0.1:5432` に普通の Postgres として繋ぎます（`sslmode=disable`。127.0.0.1 の中だけ）。
 
 | ユーザー | 使うもの | 権限 |
 |---|---|---|
 | `postgres` | `bootstrap` だけ。初期パスワードは Secret `alloydb-postgres-password` | 管理者（superuser ではない） |
 | `mixsim_migrator` | `migrate`・`seed`。パスワードは Secret `alloydb-migrator-password` | DB と表の持ち主 |
-| `mixsim_app` | API v2 と web の実行（Secret `database-url-alloydb`）。パスワードは Secret `alloydb-app-password` | `SELECT`・`INSERT`・`UPDATE`・`DELETE` だけ（表の作成・削除はできない） |
+| `mixsim_app` | API v2 の実行（Secret `database-url-alloydb`）。パスワードは Secret `alloydb-app-password` | `SELECT`・`INSERT`・`UPDATE`・`DELETE` だけ（表の作成・削除はできない） |
 
 **順番（最初の 1 回）:** ① Express の作成と Secret の用意（手元で、`ops/alloydb/` の手順）→ ② `bootstrap` → ③ `migrate` →（④ `seed`。架空のサンプルデータを入れるとき）。② と ③ は、どちらも何度流しても同じ結果になります。
 

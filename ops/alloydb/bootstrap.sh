@@ -6,7 +6,7 @@
 # 入れる Secret（Terraform は入れ物と権限だけを作る。先に terraform apply で入れ物を作っておく。ops/alloydb/README.md の 2）:
 #   alloydb-app-password       mixsim_app のパスワード
 #   alloydb-migrator-password  mixsim_migrator のパスワード（GitHub Actions の DB 作業が読む）
-#   database-url-alloydb       postgres://mixsim_app:<パスワード>@127.0.0.1:5432/mixsim?sslmode=disable（web と API v2 が読む）
+#   database-url-alloydb       postgres://mixsim_app:<パスワード>@127.0.0.1:5432/mixsim?sslmode=disable（API v2 が読む）
 #
 # 3 つともに有効な版があるときは、何もしない（冪等）。--rotate は、3 つとも新しい版に替える。
 # 1 つでも欠けているときは、3 つとも新しく生成する（欠けるのは、前回が途中で止まったときだけ）。

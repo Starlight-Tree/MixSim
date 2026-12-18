@@ -38,7 +38,7 @@ resource "google_secret_manager_secret" "alloydb_migrator_password" {
   depends_on = [google_project_service.enabled]
 }
 
-# mixsim_app（API と web が使う DB のユーザー）のパスワード。database-url-alloydb を組み立てるとき（bootstrap.sh）と、
+# mixsim_app（API が使う DB のユーザー）のパスワード。database-url-alloydb を組み立てるとき（bootstrap.sh）と、
 # GitHub Actions の bootstrap 操作（ロールにこのパスワードを設定する）が読む。Cloud Run のサービスアカウントは読まない。
 resource "google_secret_manager_secret" "alloydb_app_password" {
   secret_id = "alloydb-app-password"

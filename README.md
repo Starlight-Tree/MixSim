@@ -72,7 +72,7 @@ Docker Compose runs the database, the API and the screen (see Quick start).
 flowchart LR
     B[Browser] --> W
     subgraph CW["Cloud Run: web"]
-        W["Next.js server<br/>(session cookie)"] --> PW["AlloyDB Auth Proxy<br/>(sidecar)"]
+        W["Next.js server<br/>(session cookie)"]
     end
     subgraph CA["Cloud Run: api"]
         A["Go API"] --> PA["AlloyDB Auth Proxy<br/>(sidecar)"]
@@ -85,7 +85,7 @@ flowchart LR
     T["api bootstrap / migrate / seed<br/>GitHub Actions (manual)<br/>via Workload Identity Federation"] -->|"roles, tables and<br/>sample data"| D
 ```
 
-Each Cloud Run service reaches the database as plain PostgreSQL on `127.0.0.1` through its own AlloyDB Auth Proxy sidecar, which authorizes with IAM and connects over mTLS to the public DNS name (no VPC, no private endpoint). GitHub Actions signs in to Google Cloud with OIDC (no key files), and the infrastructure is described in Terraform (`ops/terraform/`). AlloyDB Express is in preview and has no backups, so the database holds only the fictional sample data.
+Only the API talks to the database. Its Cloud Run service reaches it as plain PostgreSQL on `127.0.0.1` through an AlloyDB Auth Proxy sidecar, which authorizes with IAM and connects over mTLS to the public DNS name (no VPC, no private endpoint). GitHub Actions signs in to Google Cloud with OIDC (no key files), and the infrastructure is described in Terraform (`ops/terraform/`). AlloyDB Express is in preview and has no backups, so the database holds only the fictional sample data.
 
 The Next.js server reads the data from the API each time the page is opened. The API's only write is material registration, where an allowed user calls the API directly with a JWT (the UI has no form for it).
 

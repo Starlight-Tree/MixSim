@@ -109,7 +109,7 @@ resource "google_cloud_run_v2_service" "api_v2" {
       }
     }
 
-    # AlloyDB Auth Proxy のサイドカー（値は alloydb_sidecar.tf。cloud_run_web.tf と同じにする）
+    # AlloyDB Auth Proxy のサイドカー（値は alloydb_sidecar.tf）
     containers {
       name    = "proxy"
       image   = local.alloydb_proxy_image

@@ -1,7 +1,7 @@
 # ops/alloydb（AlloyDB Express の作成と準備）
 
-本番の DB を、Prisma Postgres から AlloyDB Express に移すための手順。画面（Cloud Run `mixsim`）と API v2（Cloud Run `mixsim-api-v2`）は、
-AlloyDB Auth Proxy のサイドカー経由で、`127.0.0.1:5432` に普通の PostgreSQL として繋ぐ。
+本番の DB を、Prisma Postgres から AlloyDB Express に移すための手順。API v2（Cloud Run `mixsim-api-v2`）は、
+AlloyDB Auth Proxy のサイドカー経由で、`127.0.0.1:5432` に普通の PostgreSQL として繋ぐ。画面（Cloud Run `mixsim`）は DB を使わない（`docs/adr-0002-identity-platform.md`）。
 今の本番（Worker `mixsim`・Cloud Run `mixsim-api`・Prisma）は、切り替えまで一切変えない。ここの手順は、別の名前の資源を足すだけ。
 
 | ファイル | 役割 |

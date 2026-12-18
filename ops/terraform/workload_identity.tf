@@ -7,6 +7,9 @@
 locals {
   github_repository  = "Starlight-Tree/MixSim"
   github_environment = "production-db"
+  # GitHub の OIDC トークンの sub は、持ち主とリポジトリの ID を含む、変わらない形（use_immutable_subject）。
+  # `gh api repos/Starlight-Tree/MixSim/actions/oidc/customization/sub` の sub_claim_prefix に合わせる（2026-12-19 に確かめた）。
+  github_subject = "repo:Starlight-Tree@154563471/MixSim@1477830710:environment:${local.github_environment}"
 }
 
 resource "google_iam_workload_identity_pool" "github" {
@@ -50,6 +53,19 @@ resource "google_service_account_iam_member" "db_actions_github" {
   service_account_id = google_service_account.db_actions.name
   role               = "roles/iam.workloadIdentityUser"
   member             = "principal://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/subject/repo:${local.github_repository}:environment:${local.github_environment}"
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+# 上の db_actions_github は、名前の形の sub（repo:Starlight-Tree/MixSim:…）で付けていたため、今のトークンには当たらない
+# （2026-12-19 に、Database の実行が iam.serviceAccounts.getAccessToken の拒否で失敗して分かった）。
+# prevent_destroy を外さずに直すため、変わらない形の sub の許可を足す。古い許可を消すかは、別に決める。
+resource "google_service_account_iam_member" "db_actions_github_immutable" {
+  service_account_id = google_service_account.db_actions.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "principal://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/subject/${local.github_subject}"
 
   lifecycle {
     prevent_destroy = true

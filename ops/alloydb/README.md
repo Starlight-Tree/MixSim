@@ -74,7 +74,7 @@ ops/alloydb/bootstrap.sh     # mixsim_app・mixsim_migrator のパスワード�
 
 続けて、GitHub Actions の `Database` workflow（environment `production-db`）で、次の順に流す。
 
-1. `bootstrap`（`api bootstrap`）: DB `mixsim` と、ロール `mixsim_migrator`・`mixsim_app` を作り、パスワードを `bootstrap.sh` の版に合わせる。
+1. `bootstrap`（`api bootstrap`）: DB `mixsim` と、ロール `mixsim_migrator`・`mixsim_app` を作り、パスワードを `bootstrap.sh` の版に合わせる。同じインスタンスのほかのロールは、`mixsim` につなげないようにする（`PUBLIC` の `CONNECT` を外す）。
 2. `migrate`: 表を作り、`mixsim_app` に表と連番の権限を付ける。
 3. `seed`: 空の DB に、架空のサンプルデータを入れる。
 

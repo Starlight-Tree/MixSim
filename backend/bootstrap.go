@@ -11,6 +11,7 @@ package main
 //   - DB: なければ、持ち主を mixsim_migrator にして作る。あって持ち主が違うときは、持ち主を移す
 //   - mixsim_app: DB への CONNECT と、スキーマ public の USAGE だけ（表の権限は api migrate の MIGRATE_APP_ROLE が付ける）
 //   - mixsim_migrator: DB の持ち主。スキーマ public の持ち主の権限（USAGE・CREATE）を持つ
+//   - ほかのロール: DB につなげない（PUBLIC の CONNECT を外す。同じインスタンスに、ほかのアプリのロールがいる）
 //   - 管理者が本物の superuser でなくても動く（AlloyDB の postgres は superuser ではない）。そのため、DB の持ち主にする前に、
 //     管理者が migrator に SET ROLE できるようにし、DB の中の権限の付与は、持ち主（migrator）として流す
 //   - 出力に、パスワード・接続文字列・サーバーのエラーの本文は出さない（手順の名前・エラーの型・SQLSTATE だけ）
@@ -221,7 +222,7 @@ func runBootstrap(ctx context.Context, cfg bootstrapConfig, out io.Writer) error
 	if err := atStep("権限の付与", grantInDatabase(ctx, target, cfg)); err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "権限: %s に CONNECT（DB）と USAGE（スキーマ public）。%s にスキーマ public の持ち主の権限\n", cfg.app, cfg.migrator)
+	fmt.Fprintf(out, "権限: %s に CONNECT（DB）と USAGE（スキーマ public）。%s にスキーマ public の持ち主の権限。ほかのロールは DB につなげない\n", cfg.app, cfg.migrator)
 
 	// 4. 結果の確認（付けた権限が、本当に効いているか）
 	problems, err := checkBootstrap(ctx, target, cfg)
@@ -251,7 +252,7 @@ func ensurePublicSchemaOwner(ctx context.Context, conn *pgx.Conn, migrator strin
 	return execFormatted(ctx, conn, "ALTER SCHEMA public OWNER TO %I", migrator)
 }
 
-// grantInDatabase は、migrator として、app に CONNECT と USAGE を付ける（DB とスキーマの持ち主だけが付けられる）。
+// grantInDatabase は、migrator として、app に CONNECT と USAGE を付け、PUBLIC の CONNECT を外す（DB とスキーマの持ち主だけができる）。
 func grantInDatabase(ctx context.Context, conn *pgx.Conn, cfg bootstrapConfig) (err error) {
 	if _, err := conn.Exec(ctx, "SET ROLE "+quoteIdent(cfg.migrator)); err != nil {
 		return err
@@ -262,6 +263,9 @@ func grantInDatabase(ctx context.Context, conn *pgx.Conn, cfg bootstrapConfig) (
 		}
 	}()
 	if _, err := conn.Exec(ctx, "GRANT CONNECT ON DATABASE "+quoteIdent(cfg.database)+" TO "+quoteIdent(cfg.app)); err != nil {
+		return err
+	}
+	if _, err := conn.Exec(ctx, "REVOKE CONNECT ON DATABASE "+quoteIdent(cfg.database)+" FROM PUBLIC"); err != nil {
 		return err
 	}
 	_, err = conn.Exec(ctx, "GRANT USAGE ON SCHEMA public TO "+quoteIdent(cfg.app))
@@ -296,6 +300,9 @@ func checkBootstrap(ctx context.Context, conn *pgx.Conn, cfg bootstrapConfig) ([
 			"SELECT has_schema_privilege($1::name, 'public', 'CREATE')", []any{cfg.migrator}},
 		{cfg.app + " が DB に CONNECT できません",
 			"SELECT has_database_privilege($1::name, current_database(), 'CONNECT')", []any{cfg.app}},
+		{"DB " + cfg.database + " に、どのロールもつなげてしまいます（PUBLIC の CONNECT を外してください）",
+			"SELECT NOT EXISTS (SELECT 1 FROM pg_database d, aclexplode(coalesce(d.datacl, acldefault('d', d.datdba))) a " +
+				"WHERE d.datname = current_database() AND a.grantee = 0 AND a.privilege_type = 'CONNECT')", nil},
 		{cfg.app + " がスキーマ public を使えません（USAGE がありません）",
 			"SELECT has_schema_privilege($1::name, 'public', 'USAGE')", []any{cfg.app}},
 		{cfg.app + " がスキーマ public に表を作れてしまいます（CREATE を外してください）",

@@ -380,6 +380,29 @@ func TestBootstrapAsNonSuperuserAdmin(t *testing.T) {
 	connect(t, cfg.appURL(t))
 }
 
+// 同じインスタンスにいる、ほかのアプリのユーザーは、DB につなげない。
+func TestBootstrapClosesDatabaseToOtherRoles(t *testing.T) {
+	other := fmt.Sprintf("mixsim_test_other_%d_%d", os.Getpid(), bootstrapCounter.Add(1))
+	cfg := newBootstrapConfig(t, other)
+	ctx := t.Context()
+	super := connect(t, cfg.adminURL)
+	if _, err := super.Exec(ctx, "CREATE ROLE "+quoteIdent(other)+" WITH LOGIN PASSWORD 'x'"); err != nil {
+		t.Fatal(err)
+	}
+
+	mustBootstrap(t, cfg)
+
+	conn, err := pgx.Connect(ctx, userURL(t, cfg.adminURL, other, "x", cfg.database))
+	if err == nil {
+		conn.Close(ctx)
+	}
+	if sqlState(err) != "42501" {
+		t.Errorf("ほかのロールが DB につなげる（want 42501）: %v", err)
+	}
+	connect(t, cfg.migratorURL(t))
+	connect(t, cfg.appURL(t))
+}
+
 func TestBootstrapStopsOnExtraRoleAttributes(t *testing.T) {
 	cfg := newBootstrapConfig(t)
 	ctx := t.Context()

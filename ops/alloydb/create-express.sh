@@ -10,6 +10,8 @@
 #   - API alloydb.googleapis.com の有効化（Terraform の apis.tf も、同じ API を管理する。有効なら変わらない）
 #   - Secret alloydb-postgres-password（postgres の管理用のパスワード。Terraform の管理外）
 #   - クラスター mixsim-express・インスタンス mixsim-express-primary
+#   - インスタンスの DB のフラグと許可 IP（StoreChat の変更の写しに要る分が足りないときだけ。今ある値は残す。
+#     alloydb.logical_decoding が変わると、DB が再起動する）
 #
 # postgres のパスワードは、生成して Secret に入れるだけ。画面・ログ・ファイルには出さない。
 # ただし、クラスターを作る gcloud の --password は、引数で渡すしかない（標準入力で渡せない）。
@@ -22,6 +24,10 @@ CLUSTER=mixsim-express
 INSTANCE=mixsim-express-primary
 PASSWORD_SECRET=alloydb-postgres-password
 INSTANCE_URI="projects/${PROJECT}/locations/${REGION}/clusters/${CLUSTER}/instances/${INSTANCE}"
+# StoreChat が、同じクラスターの DB の変更を Datastream で写すのに要る設定（README の「StoreChat の変更の写し」）
+WANTED_FLAGS="alloydb.logical_decoding=on idle_replication_slot_timeout=172800"
+# Datastream の東京の IP
+DATASTREAM_IPS="34.146.177.122/32 35.189.147.253/32 35.194.107.163/32 34.84.33.5/32 34.146.175.7/32"
 
 die() {
   printf '%s\n' "$1" >&2
@@ -141,7 +147,43 @@ else
     --instance-type=PRIMARY --cpu-count=1 --enable-public-dns
 fi
 
-step "6. 確認"
+step "6. StoreChat の変更の写しに要る設定"
+if ((instance_exists)) || ((!dry_run)); then
+  current="$(g beta alloydb instances describe "$INSTANCE" --cluster="$CLUSTER" --region="$REGION" --format=json)"
+  # フラグも許可 IP も、指定した一覧で置き換わる。今の値に足した一覧を作り、1 行目にフラグ、2 行目に IP を出す（足りていれば -）
+  wanted="$(WANTED_FLAGS="$WANTED_FLAGS" DATASTREAM_IPS="$DATASTREAM_IPS" python3 -c '
+import json, os, sys
+instance = json.load(sys.stdin)
+flags = dict(instance.get("databaseFlags") or {})
+need = dict(pair.split("=", 1) for pair in os.environ["WANTED_FLAGS"].split())
+ips = [n["cidrRange"] for n in (instance.get("networkConfig") or {}).get("authorizedExternalNetworks") or []]
+missing = [ip for ip in os.environ["DATASTREAM_IPS"].split() if ip not in ips]
+print(";".join(f"{k}={v}" for k, v in {**flags, **need}.items()) if any(flags.get(k) != v for k, v in need.items()) else "-")
+print(",".join(ips + missing) if missing else "-")
+' <<<"$current")"
+  flags="$(sed -n 1p <<<"$wanted")"
+  ips="$(sed -n 2p <<<"$wanted")"
+  if [[ "$flags" == - ]]; then
+    say "DB のフラグは、足りています。"
+  elif ((dry_run)); then
+    say "（dry-run）DB のフラグを ${flags} にします（alloydb.logical_decoding が変わると、DB が再起動します）。"
+  else
+    say "DB のフラグを ${flags} にします。alloydb.logical_decoding が変わると、DB が再起動します。"
+    # 区切りを ; にする（値にカンマを含むフラグがあっても、切れないように）
+    gw beta alloydb instances update "$INSTANCE" --cluster="$CLUSTER" --region="$REGION" --database-flags="^;^${flags}"
+  fi
+  if [[ "$ips" == - ]]; then
+    say "許可 IP は、足りています。"
+  elif ((dry_run)); then
+    say "（dry-run）許可 IP を ${ips} にします。"
+  else
+    gw beta alloydb instances update "$INSTANCE" --cluster="$CLUSTER" --region="$REGION" --authorized-external-networks="$ips"
+  fi
+else
+  say "（dry-run）インスタンスを作った後に、DB のフラグと許可 IP を足します。"
+fi
+
+step "7. 確認"
 if ((instance_exists)) || ((!dry_run)); then
   state="$(g beta alloydb instances describe "$INSTANCE" --cluster="$CLUSTER" --region="$REGION" --format='value(state)')"
   say "インスタンスの状態: ${state}"

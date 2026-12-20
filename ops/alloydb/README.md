@@ -6,7 +6,7 @@ AlloyDB Auth Proxy のサイドカー経由で、`127.0.0.1:5432` に普通の P
 
 | ファイル | 役割 |
 |---|---|
-| `create-express.sh` | Express のクラスター `mixsim-express` とインスタンス `mixsim-express-primary` を作る（冪等） |
+| `create-express.sh` | Express のクラスター `mixsim-express` とインスタンス `mixsim-express-primary` を作り、DB のフラグと許可 IP をそろえる（冪等） |
 | `bootstrap.sh` | DB のユーザー 2 つのパスワードを生成して Secret に入れ、接続文字列 `database-url-alloydb` の版を組み立てる（冪等） |
 | `../terraform/` | サービスアカウント・Secret の入れ物と権限・Cloud Run・Workload Identity Federation（Express 以外の全部） |
 
@@ -126,6 +126,19 @@ Secret の版（`database-url-alloydb`・`gemini-api-key`・`anthropic-api-key`�
 gcloud run deploy mixsim --region=asia-northeast1 --container=web --image=asia-northeast1-docker.pkg.dev/portfolio-apps-2026/mixsim/web:<タグ>
 gcloud run deploy mixsim-api-v2 --region=asia-northeast1 --container=api --image=asia-northeast1-docker.pkg.dev/portfolio-apps-2026/mixsim/api:<タグ>
 ```
+
+## StoreChat の変更の写し（Datastream）の設定
+
+StoreChat は、同じクラスターの DB `storechat_source` の変更を、Datastream で BigQuery に写す（StoreChat の ADR-0047）。インスタンスに要る次の 2 つは、`create-express.sh` が、足りないときだけ足す（今ある値は残す）。承認を得てから、先に `--dry-run` で見る。
+
+| 設定 | 値 |
+|---|---|
+| DB のフラグ | `alloydb.logical_decoding=on`・`idle_replication_slot_timeout=172800`（2 日） |
+| 公開 DNS で直接つなげる IP | Datastream の東京の 5 つ |
+
+- `alloydb.logical_decoding` が変わると DB が再起動する（その間は MixSim も使えない）。
+- `idle_replication_slot_timeout` は、読まれないスロットを無効にする。無いと、変更の記録がたまり続けてディスクが埋まり、MixSim も書けなくなる。
+- この IP は Datastream の利用者で共通で、許可すると、そこからパスワードでつなげるようになる。DB の利用者のパスワードは、生成した長い値のままにする。
 
 ## 戻し方
 

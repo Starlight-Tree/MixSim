@@ -401,6 +401,10 @@ func (d *chatData) interpret(output []byte, utterance string, state chatState) (
 	case opSearchMixes:
 		op.TypeID = typeID
 		op.ConductivityMax, op.ConductivityMin = number("conductivity_max"), number("conductivity_min")
+		// 断熱の程度の言葉は、ガイドの選択肢と同じ熱伝導率の上限にする。数値もあれば、数値を使う
+		if op.ConductivityMax == nil {
+			op.ConductivityMax = conductivityOfLevel(raw.Level)
+		}
 		op.StrengthMin, op.StrengthMax = number("strength_min"), number("strength_max")
 		if raw.SortBy != "none" {
 			op.SortBy, op.Order = raw.SortBy, raw.Order
@@ -430,6 +434,16 @@ func (d *chatData) interpret(output []byte, utterance string, state chatState) (
 	}
 	result.op = &op
 	return result, nil
+}
+
+// conductivityOfLevel は、断熱の程度の語（level）に当たる、ガイドの選択肢の熱伝導率の上限。上限のない語（断熱は不要・none）は nil。
+func conductivityOfLevel(level string) *float64 {
+	for _, c := range guideInsulationChoices {
+		if c.level == level && c.conductivity != nil {
+			return ptrFloat(*c.conductivity)
+		}
+	}
+	return nil
 }
 
 func clarifyOf(r interpretation) interpretation {

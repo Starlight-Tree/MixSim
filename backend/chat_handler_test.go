@@ -53,6 +53,27 @@ func TestChatTextEndToEnd(t *testing.T) {
 		}
 	})
 
+	t.Run("断熱の程度を言葉で書いても、熱伝導率で絞り、読み取った条件に出す", func(t *testing.T) {
+		output := aiOutput(t, map[string]any{
+			"action": "search_mixes", "level": "insulation_high", "numbers": []any{aiNumber("strength_min", 1, "none", "強度 1 以上")},
+		})
+		env := newChatEnv(t, scripted(output), 20, 100)
+		response := decodeChat(t, env.post(t, "u1", textTurn("断熱性が高くて、強度 1 以上の配合は？")))
+		if response.Reply.Headline != "条件を満たす登録の配合は 1 件です。" {
+			t.Errorf("結論: %q", response.Reply.Headline)
+		}
+		if got := response.State.RecentMixIDs; len(got) != 1 || got[0] != 1 {
+			t.Errorf("直前の配合: %v", got)
+		}
+		var labels []string
+		for _, u := range response.Understood {
+			labels = append(labels, u.Label+"="+u.Text)
+		}
+		if got, want := strings.Join(labels, "|"), "熱伝導率=0.1 以下|圧縮強度=1 以上|養生・材齢=水中・材齢 28 日"; got != want {
+			t.Errorf("読み取った条件: %s、期待 %s", got, want)
+		}
+	})
+
 	t.Run("配合の材料を聞く", func(t *testing.T) {
 		output := aiOutput(t, map[string]any{"action": "lookup_mixes", "mix_keys": []string{"m1"}, "asked": "materials"})
 		env := newChatEnv(t, scripted(output), 20, 100)

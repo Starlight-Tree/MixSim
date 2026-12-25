@@ -57,6 +57,32 @@ func TestInterpretAccepts(t *testing.T) {
 		}
 	})
 
+	t.Run("絞り込み: 断熱の程度の言葉は、ガイドの選択肢と同じ熱伝導率の上限にする", func(t *testing.T) {
+		strength := aiNumber("strength_min", 1, "none", "強度 1 以上")
+		high, some := guideInsulationChoices[0].conductivity, guideInsulationChoices[1].conductivity
+		for name, c := range map[string]struct {
+			utterance, level string
+			numbers          []any
+			want             *float64
+		}{
+			"高い断熱":     {"断熱性が高くて、強度 1 以上", "insulation_high", []any{strength}, high},
+			"ある程度の断熱":  {"ある程度の断熱で、強度 1 以上", "insulation_some", []any{strength}, some},
+			"言葉だけ":     {"断熱性が高い配合は？", "insulation_high", []any{}, high},
+			"数値が優先":    {"断熱性が高い、熱伝導率0.15以下", "insulation_high", []any{aiNumber("conductivity_max", 0.15, "none", "熱伝導率0.15以下")}, fp(0.15)},
+			"断熱は不要":    {"断熱は不要で、強度 1 以上", "insulation_not_needed", []any{strength}, nil},
+			"断熱の言葉がない": {"強度 1 以上", "none", []any{strength}, nil},
+		} {
+			got, err := interpretWith(t, d, c.utterance, map[string]any{"action": "search_mixes", "level": c.level, "numbers": c.numbers})
+			if err != nil || got.op == nil {
+				t.Errorf("%s: %+v %v", name, got, err)
+				continue
+			}
+			if limit := got.op.ConductivityMax; (limit == nil) != (c.want == nil) || (limit != nil && *limit != *c.want) {
+				t.Errorf("%s: %s", name, mustJSON(t, got.op))
+			}
+		}
+	})
+
 	t.Run("配合・材料の key は、重なりを 1 つにまとめる", func(t *testing.T) {
 		got, err := interpretWith(t, d, "a", map[string]any{"action": "lookup_mixes", "mix_keys": []string{"m2", "m3", "m2"}, "asked": "price"})
 		if err != nil || got.op == nil || len(got.op.MixIDs) != 2 || got.op.Asked != askedCost {
@@ -72,6 +98,7 @@ func TestInterpretAccepts(t *testing.T) {
 		for name, over := range map[string]map[string]any{
 			"配合なし":     {"action": "lookup_mixes"},
 			"条件なし":     {"action": "search_mixes", "type_key": "t1"},
+			"断熱は不要だけ":  {"action": "search_mixes", "level": "insulation_not_needed"},
 			"材料なし":     {"action": "lookup_materials"},
 			"聞き返し":     {"action": "clarify"},
 			"聞き返し + 数": {"action": "clarify", "numbers": []any{aiNumber("strength_min", 1, "none", "強度1以上")}},

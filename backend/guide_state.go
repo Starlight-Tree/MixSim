@@ -36,17 +36,19 @@ type guideField struct {
 
 var guideFields = []guideField{{guideFieldConcrete, true}, {"ポリウレタンフォーム", false}, {"その他", false}}
 
-// 質問の選択肢。conductivity は熱伝導率の上限（nil は条件なし）、strength は圧縮強度の下限の候補
+// 質問の選択肢。level は、自由入力の AI が選ぶ断熱の程度の語（chat_interpreter.go の levels）、conductivity は熱伝導率の上限（nil は条件なし）、
+// strength は圧縮強度の下限の候補
 type guideInsulationChoice struct {
 	label        string
+	level        string
 	conductivity *float64
 	strength     []float64
 }
 
 var guideInsulationChoices = []guideInsulationChoice{
-	{"高い断熱がほしい", ptrFloat(0.1), []float64{0.5, 1, 1.5}},
-	{"ある程度の断熱がほしい", ptrFloat(0.2), []float64{1, 2, 5}},
-	{"断熱は不要", nil, []float64{24, 30, 50}},
+	{"高い断熱がほしい", "insulation_high", ptrFloat(0.1), []float64{0.5, 1, 1.5}},
+	{"ある程度の断熱がほしい", "insulation_some", ptrFloat(0.2), []float64{1, 2, 5}},
+	{"断熱は不要", "insulation_not_needed", nil, []float64{24, 30, 50}},
 }
 
 var (

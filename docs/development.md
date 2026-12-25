@@ -61,7 +61,7 @@ Google Cloud のプロジェクトを `ops/terraform/` で作ります（`identi
 
 ## チャットの AI（Claude API・Gemini API）
 
-チャットの自由入力は、API（Go）が Claude API（本番）か Gemini API を呼んで、発話を操作に翻訳します（経路と誤りは [api.md](api.md#チャット)）。ボタンの操作は AI を使わないので、設定がなくても動きます。設定が足りない間は、自由入力だけが 503 `chat_disabled` です（API は起動します。理由はログに出ます。キーの値は出ません）。
+チャットの自由入力は、API（Go）が Claude API（本番）か Gemini API を呼んで、発話を操作に翻訳します（経路と誤りは [api.md](api.md#チャット)）。ボタンの操作は AI を使わないので、設定がなくても動きます。設定が足りない間は、自由入力だけが使えません（[api.md](api.md#環境変数)）。
 
 環境変数は `api` のコンテナに渡ります（`docker-compose.yml` は名前だけを書き、値は持ちません）。値は `.env` か、シェルの環境変数に書きます（見本は `.env.example`。**値をリポジトリ・チャット・Issue に書かない**）。
 

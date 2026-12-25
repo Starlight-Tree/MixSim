@@ -83,7 +83,7 @@ curl -i http://localhost:8600/api/materials \
 
 `POST /api/chat/turn`。発話（自由入力）を AI で操作に翻訳し、計算・結論・表は Go が作ります。AI は「発話 → 操作」の翻訳を 1 回するだけで、結論を書く欄がありません。ボタンの操作は、AI も回数も使いません。操作は、通常の会話の 3 操作（登録の配合を答える・比べる／熱伝導率・強度で絞る／材料を答える・比べる）と、ガイドの操作（ボタン専用の 10 と、AI も選ぶ `show_result`。下の「[ガイドモード](#ガイドモード)」）です。ガイドの数値・結論・表・文も Go が作ります（AI は、ガイドの流れに関わりません）。
 
-AI の提供元は、Claude API（`CHAT_PROVIDER=anthropic`。本番）と Gemini API（`CHAT_PROVIDER=gemini_api`。キー認証。Agent Platform は未実装）を実装しています。`CHAT_PROVIDER` が空、または選んだ提供元のキー・モデル（`ANTHROPIC_API_KEY`・`ANTHROPIC_MODEL`、または `GEMINI_API_KEY`・`GEMINI_MODEL`）の形が正しくないと、自由入力は 503 `chat_disabled` で、ボタンの操作だけ使えます（起動は止まらず、理由がログに出ます。キーの値は出ません）。
+AI の提供元は、Claude API（`CHAT_PROVIDER=anthropic`。本番）と Gemini API（`CHAT_PROVIDER=gemini_api`。キー認証。Agent Platform は未実装）を実装しています。設定が足りない間は、ボタンの操作だけ使えます（[環境変数](#環境変数)）。
 
 ```jsonc
 // 要求（Content-Type: application/json。16 KB まで）
@@ -147,7 +147,7 @@ AI を呼ぶ自由入力だけを数えます。値は仮で、環境変数で�
 |---|---|---|
 | 発話 / 要求の本文 | 200 文字 / 16 KB | Go |
 | AI に送る全体（指示・カタログ・schema・状態・発話） | 12 KB（超えたら呼ばない。503 `chat_disabled`） | Go（バイト数） |
-| 出力 `maxOutputTokens`（思考を含む） | 1024（`CHAT_MAX_OUTPUT_TOKENS` で変える） | 提供元の設定 |
+| 出力（思考を含む） | 1024（`CHAT_MAX_OUTPUT_TOKENS` で変える） | 提供元の設定 |
 | 同じ人の同時 / 1 分、全体の同時 | 1 / 6、4 | Go のメモリー（補助） |
 | 1 人 / 未ログインの全員 / 全体の 1 日（日本時間） | 50 / 100 / 300 | DB（`chat_usage_daily`。マイグレーション 0003） |
 
@@ -215,17 +215,18 @@ AI を呼ぶ自由入力だけを数えます。値は仮で、環境変数で�
 
 | 名前 | 既定 | 意味 |
 |---|---|---|
-| `CHAT_PROVIDER` | 空 | `anthropic`（Claude API）か `gemini_api`。空は、自由入力だけ 503（起動は止めない） |
-| `ANTHROPIC_API_KEY` | 空 | Claude API のキー。空・空白・改行・全角を含むときは、理由をログに出して自由入力だけ 503 |
+| `CHAT_PROVIDER` | 空 | `anthropic`（Claude API）か `gemini_api`（Gemini API） |
+| `ANTHROPIC_API_KEY` | 空 | Claude API のキー（`CHAT_PROVIDER=anthropic` のとき）。空白・改行・全角を含む値は使えない |
 | `ANTHROPIC_MODEL` | `claude-haiku-5-5` | モデル（`CHAT_PROVIDER=anthropic` のとき） |
-| `GEMINI_API_KEY` | 空 | Gemini API のキー（`CHAT_PROVIDER=gemini_api` のとき）。空・空白・改行・全角を含むときは、理由をログに出して自由入力だけ 503 |
+| `GEMINI_API_KEY` | 空 | Gemini API のキー（`CHAT_PROVIDER=gemini_api` のとき）。空白・改行・全角を含む値は使えない |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | モデル（`CHAT_PROVIDER=gemini_api` のとき） |
 | `CHAT_DAILY_LIMIT_USER` | 50 | 1 人の 1 日（日本時間）の上限。0 は全員が断られる |
 | `CHAT_DAILY_LIMIT_ANON` | 100 | 未ログインの人たち全員で分ける 1 日の枠（全体の上限とは別に数える） |
 | `CHAT_DAILY_LIMIT_ALL` | 300 | 全体の 1 日の上限 |
 | `CHAT_MAX_OUTPUT_TOKENS` | 1024 | 1 回の出力の上限（思考を含む。64〜8192） |
 
-回数・出力の上限の値が正しくないときは、API は起動しません。キー・モデル・提供元の名前が正しくないときは、起動したままチャットの自由入力だけを使えなくします。
+- 回数・出力の上限の値が正しくないときは、API は起動しません。
+- 提供元の名前・キーが空か、提供元の名前・キー・モデルが正しくないときは、API は起動し、チャットの自由入力だけが 503 `chat_disabled` になります（ボタンの操作は使えます）。理由はログに出ます（キーの値は出ません）。
 
 ## ガイドモード
 

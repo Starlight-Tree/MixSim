@@ -17,13 +17,16 @@
 - `apply` は、手元でだけ流す。CI や GitHub Actions からは流さない。認証情報は、短時間のトークンを実行のときだけ環境変数で渡し、鍵ファイルは作らない。
 - 削除は止める。プロバイダーの `deletion_policy = "PREVENT"` と、資源の `prevent_destroy` を併せて付ける。
 - Cloud Run のイメージのタグは、作るときだけ Terraform が渡す。配備は `docker build` → `docker push` → `gcloud run deploy` で行い、配備のたびに変わる項目は `ignore_changes` で戻さない。
-- 次のものは、Terraform で管理しない（理由は下）。
-  - Secret の値（版）
-  - AlloyDB Express のクラスターとインスタンス
-  - Google ログインの OAuth クライアントの設定と、デモ用の利用者
-  - プロジェクトと請求先のひも付け
-  - Cloud Run のスペンドキャップ
-  - Cloudflare、Prisma Postgres、GitHub、Infisical
+- 次の表のものは、Terraform で管理しない。
+
+| 管理しないもの | 理由 |
+|---|---|
+| Secret の値（版） | 状態に入るため |
+| AlloyDB Express のクラスターとインスタンス | 公式の概要が、Express の操作手段に Terraform を挙げていない（確かめた日: 2026-12-05）。`ops/alloydb/create-express.sh` で作る |
+| Google ログインの OAuth クライアントの ID とシークレット、デモ用の利用者 | シークレットが状態に入るため。`ops/identity-platform/set-google-idp.sh`（利用者は `create-demo-user.sh`）で入れる |
+| プロジェクト・フォルダー・請求先のひも付け | 誤って消すと、全部が止まる |
+| Cloud Run のスペンドキャップ | 使っているプロバイダーの版の `google_billing_budget` に、`spendCap` が無い。Console で扱う |
+| Cloudflare・Prisma Postgres・GitHub・Infisical | 資源が少ない、または、接続情報が状態に入る、または、管理用の認証情報が別に要る |
 
 ## 理由
 
@@ -32,17 +35,6 @@
 - **秘密を状態に入れない:** Secret の値を Terraform で作ると、値が状態ファイルに入る。入れ物と読む権限だけを管理し、値は `ops/alloydb/bootstrap.sh` など、画面にもログにも出さない手順で入れる。
 - **取り込みで、事故を起こさない:** 既にある資源を、コードの側から作り直すと、止まる。本番に合わせてコードを書き、差分が 0 件であることを確かめてから取り込む。
 - **削除を二重に止める:** `prevent_destroy` を外す・定義を消すといった操作が単独で起きても、`deletion_policy` が削除で止める。
-
-## 管理しない理由
-
-| 管理しないもの | 理由 |
-|---|---|
-| Secret の値 | 状態に入るため |
-| AlloyDB Express のクラスターとインスタンス | 公式の概要が、Express の操作手段に Terraform を挙げていない（確かめた日: 2026-12-05）。`ops/alloydb/create-express.sh` で作る |
-| Google ログインの OAuth クライアントの ID とシークレット | シークレットが状態に入るため。`ops/identity-platform/set-google-idp.sh` で入れる |
-| プロジェクト・フォルダー・請求先のひも付け | 誤って消すと、全部が止まる |
-| Cloud Run のスペンドキャップ | 使っているプロバイダーの版の `google_billing_budget` に、`spendCap` が無い。Console で扱う |
-| Cloudflare・Prisma Postgres・GitHub・Infisical | 資源が少ない、または、接続情報が状態に入る、または、管理用の認証情報が別に要る |
 
 ## 結果
 

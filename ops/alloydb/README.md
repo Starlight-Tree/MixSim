@@ -1,8 +1,7 @@
 # ops/alloydb（AlloyDB Express の作成と準備）
 
-本番の DB を、Prisma Postgres から AlloyDB Express に移すための手順。API v2（Cloud Run `mixsim-api-v2`）は、
+本番の DB（AlloyDB Express）を作り、準備する手順。API v2（Cloud Run `mixsim-api-v2`）は、
 AlloyDB Auth Proxy のサイドカー経由で、`127.0.0.1:5432` に普通の PostgreSQL として繋ぐ。画面（Cloud Run `mixsim`）は DB を使わない（`docs/adr-0002-identity-platform.md`）。
-今の本番（Worker `mixsim`・Cloud Run `mixsim-api`・Prisma）は、切り替えまで一切変えない。ここの手順は、別の名前の資源を足すだけ。
 
 | ファイル | 役割 |
 |---|---|
@@ -41,16 +40,16 @@ ops/alloydb/create-express.sh             # 数分かかる
 ```
 
 API の有効化・postgres のパスワードの Secret（`alloydb-postgres-password`。Terraform の管理外）・クラスター・インスタンスを、無いものだけ作る。
-2026-12-05 の時点では、検証で 4 つとも作成済みで、`--dry-run` は「何も作らない」と出る。
 
 ### 2. Terraform で、入れ物と権限を作る
 
 ```sh
 cd ops/terraform
 terraform init -backend-config=backend.hcl
-terraform validate
-terraform plan      # 下の「想定」と見比べる
-terraform apply     # 承認を得てから
+terraform fmt -check -recursive   # 整形
+terraform validate                # 構文と参照
+terraform plan                    # 下の「想定」と見比べる
+terraform apply                   # 承認を得てから
 ```
 
 想定（空のプロジェクト。2026-12-19 に `portfolio-apps-2026` で実測）: `45 to add, 0 to change, 0 to destroy`。違ったら、apply せずに原因を読む。
@@ -58,6 +57,8 @@ StoreChat の画面がまだ同じプロジェクトに無いときは、`storec
 
 - 取り込みの定義（`imports.tf`）は、2026-12-19 に `portfolio-apps-2026` へ移したときに外した。新しいプロジェクトでは、apply が API と入れ物を作る。
 - Cloud Run（`mixsim`・`mixsim-api-v2`）は、`web_image_tag`・`api_v2_image_tag` が `null` のあいだは作らない（手順 6 で作る）。
+- `plan` では、`google_service_account_iam_member.db_actions_github_immutable` の `member` が、`principal://…/subject/repo:Starlight-Tree@154563471/MixSim@1477830710:environment:production-db` になっていることを確かめる（名前の形の `db_actions_github` は、今のトークンに当たらないので 2026-12-19 に外した）。
+- もうある資源に `plan` を流すときは、Cloud Run（`google_cloud_run_v2_service.web`・`google_cloud_run_v2_service.api_v2`）と公開の呼び出し権限・予算 `google_billing_budget.mixsim` に意図しない change が無いこと、destroy が無いことを確かめる。
 
 apply のあと、GitHub の Settings の Variables に、次の 2 つを入れる（秘密ではない）。`terraform output` で読める。
 
@@ -111,7 +112,7 @@ web_image_tag    = "<web のタグ>"
 api_v2_image_tag = "<api のタグ>"
 ```
 
-`terraform plan` が `4 to add`（Cloud Run 2・公開の呼び出し権限 2）になることを確かめてから、承認を得て apply する。
+`terraform plan` が `4 to add`（Cloud Run 2・公開の呼び出し権限 2）になることと、サイドカーの設定（`startup_probe`・`depends_on`・`args`）が、検証済みの定義（コンテナ 2 つ・`--address=0.0.0.0`・TCP 5432 の起動確認）と同じであることを確かめてから、承認を得て apply する。
 Secret の版（`database-url-alloydb`・`gemini-api-key`・`anthropic-api-key`）が無いと、作成が失敗する。
 
 ### 7. 確かめる
@@ -143,7 +144,6 @@ StoreChat は、同じクラスターの DB `storechat_source` の変更を、Da
 
 ## 戻し方
 
-- **切り替えの前**: 今の本番は変えていないので、戻す操作は要らない。新しい資源を使わないだけ。
 - **配備を 1 つ前に戻す**: `gcloud run services update-traffic mixsim --to-revisions=<前のリビジョン>=100 --region=asia-northeast1`（`mixsim-api-v2` も同じ）。
 - **Cloud Run を消す**: Terraform の `prevent_destroy` と `deletion_protection` が止める。承認を得て、その 2 つを外す差分を作ってから消す。
 - **Express を消す**（Express にはバックアップが無い。消すとデータは戻らない。今は架空のサンプルデータだけ）:
@@ -165,16 +165,3 @@ unset PW
 ```
 
 `--password` は引数で渡すので、同じ端末の他の利用者に、流している間は見える。
-
-## Terraform の変更を確かめる（apply の前）
-
-`../terraform/` の変更は、`terraform validate` と `plan` を流していない（流せない環境で書いた）。apply の前に、次を流す。
-
-1. `terraform fmt -check -recursive`（整形）。
-2. `terraform init -backend-config=backend.hcl` → `terraform validate`（構文と参照）。
-3. `terraform plan`: 想定は上の 2 のとおり。次を確かめる。
-   - `google_cloud_run_v2_service.api`（今の API）・`google_cloud_run_v2_service_iam_member.api_public`・予算 `google_billing_budget.mixsim` に、change が無い。
-   - 古い資源に destroy が無い。
-   - `google_service_account_iam_member.db_actions_github_immutable` の `member` が、`principal://…/subject/repo:Starlight-Tree@154563471/MixSim@1477830710:environment:production-db` になっている（名前の形の `db_actions_github` は、今のトークンに当たらないので 2026-12-19 に外した）。
-4. Cloud Run を作る plan（手順 6）では、サイドカーの設定（`startup_probe`・`depends_on`・`args`）が、検証済みの定義
-   （コンテナ 2 つ・`--address=0.0.0.0`・TCP 5432 の起動確認）と同じであることを見る。

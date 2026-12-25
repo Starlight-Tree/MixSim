@@ -1,4 +1,4 @@
-# チャットの評価
+# チャットの評価の流し方
 
 自由入力が、質問ごとに期待した種類の返事になるかを測ります。質問と期待は [chat_op_cases.json](chat_op_cases.json)、実行するのは [run_chat_ops.py](run_chat_ops.py) です。なぜこう測るか、限界は何かは [docs/chat-eval.md](../docs/chat-eval.md) にあります。
 

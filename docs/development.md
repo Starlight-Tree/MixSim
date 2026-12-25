@@ -19,7 +19,7 @@ API が同時に張る DB の接続は、既定で 5 本までです。API の�
 
 ## 開発コンテナ
 
-VS Code の「Reopen in Container」で開きます。Node と Go が入ります。Docker は操作できません（`docker compose` はホストで流します）。開発用の DB には届かず、テストは使い捨ての `test-db` を使います。`docker-compose.yml`、`.devcontainer/`、`.claude/`（`.claude/handoff/` を除く）、`.git/hooks`、`.git/config` は、コンテナの中からは読み取り専用です（変えるときはホストで）。そのため、コンテナの中では、上流ブランチの設定など git の設定を書く操作と、Claude Code の「常に許可」のプロジェクトへの保存はできません。コミットはできます。
+VS Code の「Reopen in Container」で開きます。Node と Go が入ります。Docker は操作できません（`docker compose` はホストで流します）。開発用の DB には届かず、テストは使い捨ての `test-db` を使います。`docker-compose.yml`、`.devcontainer/`、`.claude/`（`.claude/handoff/` を除く）、`.git/hooks`、`.git/config` は、コンテナの中からは読み取り専用です（変えるときはホストで）。そのため、コンテナの中では、上流ブランチの設定など git の設定を書く操作と、Claude Code の「常に許可」のプロジェクトへの保存はできません。コミットはできます。道具と資格情報の置き方は [.devcontainer/README.md](../.devcontainer/README.md) にあります。
 
 開発コンテナでは、最初に `cd frontend && npm ci` を流します。
 
@@ -65,25 +65,22 @@ Google Cloud のプロジェクトを `ops/terraform/` で作ります（`identi
 
 環境変数は `api` のコンテナに渡ります（`docker-compose.yml` は名前だけを書き、値は持ちません）。値は `.env` か、シェルの環境変数に書きます（見本は `.env.example`。**値をリポジトリ・チャット・Issue に書かない**）。
 
-| 名前 | 意味 |
-|---|---|
-| `CHAT_PROVIDER` | `anthropic`（Claude API）か `gemini_api`（Gemini API）。空なら使わない |
-| `ANTHROPIC_API_KEY` | Claude API のキー（`CHAT_PROVIDER=anthropic`）。空白・改行・全角が混ざっていると使えない |
-| `ANTHROPIC_MODEL` | 空なら `claude-haiku-5-5`。`-latest` の別名は使えない |
-| `GEMINI_API_KEY` | Gemini API のキー（`CHAT_PROVIDER=gemini_api`）。空白・改行・全角が混ざっていると使えない |
-| `GEMINI_MODEL` | 空なら `gemini-3.5-flash-lite`。`-latest` の別名は使えない |
-| `CHAT_DAILY_LIMIT_USER` / `CHAT_DAILY_LIMIT_ANON` / `CHAT_DAILY_LIMIT_ALL` | 1 日（日本時間）の自由入力の上限。1 人 50・未ログインの人たち全員で 100・全体 300 が既定 |
-| `CHAT_MAX_OUTPUT_TOKENS` | 1 回の出力の上限（思考を含む）。既定 1024 |
+変数の一覧と既定は [api.md](api.md#環境変数) にあります。
 
 Claude API は有料です（使ったトークンの分だけ。無料枠はありません）。Anthropic の Console で、このアプリ専用のワークスペースを作ってキーを作り、組織の月間支出上限（Spend limits）を小さい額に決めてから使います。Claude の Max プランには、毎月の API クレジットが付きます（Console の組織を紐づけて使う。Claude Code には使えない）。
 
 Gemini のキーは、請求を付けていない、このアプリ専用の Google のプロジェクトで作ります（請求を付けると有料の扱いになり、無料の枠の保証がなくなります）。無料のキーに送った入力は、製品の改善に使われ、人が読むことがあります。どちらの提供元でも、送るのは架空のデータと試しの発話だけにします。
 
-反映は `docker compose up -d api`（`CHAT_PROVIDER` などを変えたとき）です。DB に `chat_usage_daily` の表が要るので、初めては `docker compose run --rm --build migrate`（0003）も流します。テストは偽の HTTP サーバーだけを使い、実際の Claude・Gemini は呼びません。
+反映は `docker compose up -d api`（`CHAT_PROVIDER` などを変えたとき）です。DB に `chat_usage_daily` の表が要るので、初めては `docker compose run --rm --build migrate`（0003）も流します。テストは偽の HTTP サーバーだけを使い、実際の Claude・Gemini は呼びません。評価の流し方は [evals/README.md](../evals/README.md)、測り方の理由は [chat-eval.md](chat-eval.md) にあります。
 
 ## ガイドモードの画面
 
-ガイドモードと、完了後の会話は、API（`POST /api/chat/turn`。[api.md](api.md#ガイドモード)）で動きます。画面（`frontend/src/legacy/guide-view.ts`・`chat-api.ts`）は、返事の数値（`v`）と表示の文字（`t`）をそのまま描き、計算しません。ボタンの操作（`actions[].op`・`trail[].op`）は、そのまま送り返します（AI も回数もログインも使いません）。画面が自分で作る操作は、`start_guide`（最初の 1 回）と、数値だけの入力から作る `guide_apply`（`guide-input.ts`）だけで、それ以外の自由入力は AI（`type:"text"`。ログインが要る）に送ります。会話の履歴は、API の回答をブラウザーの `localStorage` に保存し、開き直すときは API を呼ばずに、保存した回答を出します（古い形の履歴は、作り直せるところまで）。旧モックの計算は、2026-12-02 に消しました（残るのは、通常の会話の入口 `search-chat.ts` と、発話から作る相談を読み取る `request-parser.ts` です）。テストは、使い捨ての DB と API から録った実際の回答（`frontend/src/legacy/fixtures/`。録り直す手順は「検査」の「ガイドモードの回答の録り直し」）を、jsdom の画面に流します（`cd frontend && npm test`）。
+ガイドモードと、完了後の会話は、API（`POST /api/chat/turn`。[api.md](api.md#ガイドモード)）で動きます。
+
+- **描くファイル:** `frontend/src/legacy/guide-view.ts`・`chat-api.ts`。返事の数値（`v`）と表示の文字（`t`）をそのまま描き、計算しません。通常の会話の入口は `search-chat.ts`、発話から作る相談を読み取るのは `request-parser.ts` です。
+- **操作:** 画面が送る操作の決まりは [api.md](api.md#操作) にあります。数値だけの入力は `guide-input.ts` が `guide_apply` にし、それ以外の自由入力は AI（`type:"text"`）に送ります。
+- **会話の履歴:** API の回答をブラウザーの `localStorage` に保存し、開き直すときは API を呼ばずに、保存した回答を出します（古い形の履歴は、作り直せるところまで）。
+- **テスト:** 使い捨ての DB と API から録った実際の回答（`frontend/src/legacy/fixtures/`。録り直す手順は「検査」の「ガイドモードの回答の録り直し」）を、jsdom の画面に流します（`cd frontend && npm test`）。
 
 ## 検査
 
@@ -117,7 +114,7 @@ API を変えていなければ、`git status frontend/src/legacy/fixtures` に�
 
 ## 公開中の構成
 
-画面はログインなしで使えます。配備はどれも手動で、CI（`ci.yml`）は配備しません。
+画面はログインなしで使えます。配備はどれも手動で、CI（`ci.yml`）は配備しません。この構成にした理由は [adr-0001](adr-0001-gcp-alloydb-express.md)・[adr-0003](adr-0003-terraform.md) にあります。
 
 | 部分 | 動かす場所 | 配備と操作 |
 |---|---|---|
@@ -129,23 +126,8 @@ API を変えていなければ、`git status frontend/src/legacy/fixtures` に�
 - API の接続文字列は Git に入れず、Secret Manager から Cloud Run に渡します。
 - ログインはできますが、API の `MATERIAL_REGISTER_EMAILS` を設定していないので、材料はだれも登録できません。
 - 回数の制限は、画面のサーバーの入口（`frontend/proxy.ts`）で、同じ接続元から 60 秒に 60 回までにしています（数は Cloud Run の 1 台ごとの、おおよその値）。API（Cloud Run）を直接呼ぶ分の制限と、DB の定期バックアップは、まだ入れていません。
-
-## Cloudflare Workers 向けのビルドと配備
-
-> **旧構成（切り替えまでの記録）。** Google Cloud への切り替えで、Worker のコード（`wrangler.jsonc`・`worker.ts`・`open-next.config.ts`・`build:cf`）は削除しました。旧 Worker を作り直すときは、切り替えの前のコミット `6561d3d` を取り出して、この手順を流します。稼働中の Worker を前の版へ戻すだけなら、Cloudflare の版の一覧から戻せます（コードは要りません）。
-
-画面は、OpenNext で Cloudflare Workers に載せます（`frontend/wrangler.jsonc`・`frontend/open-next.config.ts`）。次の 2 つは手元で完結し、Cloudflare には何も送りません。
-
-```bash
-cd frontend && npm run build:cf                                                 # .open-next/ を作る
-npx wrangler deploy --config wrangler.jsonc --dry-run --outdir /tmp/mixsim-dry  # Worker の大きさを見る
-```
-
-- 配備は、Cloudflare にログインした手元の端末で行います（公開中の画面が変わります）。手元だけのファイルが混ざらないように、Git で追跡しているファイルだけを別のフォルダーに写し、そこの `frontend` で `npm ci --ignore-scripts` → `npm run build:cf` → `npx wrangler deploy --config wrangler.jsonc` の順に流します。
-- `--config` は外しません。外して配備すると、wrangler（4.158.0）は `opennextjs-cloudflare deploy` を呼びます。`--dry-run` では呼ばないので、この違いは dry-run では分かりません。
-- `wrangler.jsonc` の `vars`（`BETTER_AUTH_URL`・`API_BASE_URL`）は公開の値です。ログインには、ログインの表の DB への Hyperdrive の binding（名前 `HYPERDRIVE`。クエリのキャッシュは無効。`wrangler.jsonc` にあります）と、Worker の Secret（`BETTER_AUTH_SECRET`・`GOOGLE_CLIENT_ID`・`GOOGLE_CLIENT_SECRET`）が要ります。Secret は Git に入れず、Cloudflare に直接登録します（配備しても残ります）。
-- Workers では、ログインの DB 接続を要求ごとに作って閉じます（接続は 1 本。接続先は Hyperdrive で、`DATABASE_URL` は使いません）。手元の Node は、1 つの接続プールを使い回します（`frontend/src/lib/auth.ts`）。
 - プライバシーポリシー（`/privacy`）は、受け取る情報・ブラウザーに保存するもの・使うサービスを変えたら直します。
+- 旧構成（Cloudflare Workers）のコードは、切り替えの前のコミット `6561d3d` にあります。
 
 ## データを変える
 

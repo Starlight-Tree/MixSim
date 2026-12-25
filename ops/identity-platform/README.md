@@ -16,10 +16,9 @@
 順番どおりに進めます。
 
 1. **Terraform を apply する**（Identity Platform の API を有効にし、設定・API キー・権限を作る）。Cloud Run の環境変数は、同じ apply で替わります。
-   **手順 1 と 4（イメージの配備）は、続けて行います。** 間は、旧い画面が `BETTER_AUTH_*` を失ってログインできず、API は新しい発行元しか受け付けません（ログインとチャットの自由入力だけが止まる。画面の表示は止まらない）。
    小窓の画面（`<プロジェクト ID>.firebaseapp.com/__/auth/handler`）は、Google が `*.firebaseapp.com` の全ホストに配っている（2026-12-06 に、存在しない名前でも 200 を返すのを確認）ので、作る手順は要りません。
 2. **Google の OAuth クライアントに、戻り先を足す**（Google Cloud Console の Google Auth Platform → クライアント → `MixSim`。本人の操作）。
-   承認済みのリダイレクト URI に `https://<プロジェクト ID>.firebaseapp.com/__/auth/handler` を足します。今ある `…/api/auth/callback/google`（旧ログインの戻り先）は、新しい画面が動いたあとで消せます。
+   承認済みのリダイレクト URI に `https://<プロジェクト ID>.firebaseapp.com/__/auth/handler` を足します。
 3. **Google の設定を入れる**:
    ```sh
    ops/identity-platform/set-google-idp.sh --dry-run   # 読み取りだけ
@@ -34,8 +33,3 @@
 2. **利用者を作る**: `ops/identity-platform/create-demo-user.sh --dry-run` のあと、`ops/identity-platform/create-demo-user.sh`（メールアドレスとパスワードを端末で入れる）。
 3. **画面のサーバーにメールを渡す**: 環境変数 `DEMO_LOGIN_EMAIL`（公開してよい値。パスワードは渡さない）。あると `/login` にメールとパスワードの入力欄が出て、サーバーがそのメールのメールログインだけを通す。
 4. `/login` の入力欄に、メールとパスワード（README の値）を入れてログインする（本人の操作でも、ブラウザーの確認でもよい）。
-
-## 戻し方
-
-Cloud Run の画面と API を前のリビジョン（Better Auth の版）へ戻せば、旧ログインに戻ります（`BETTER_AUTH_SECRET` などの環境変数は、リビジョンごとに残っています）。
-ただし Terraform で外した Secret の権限（`better-auth-secret`・`google-client-*` を画面が読む権限）は戻らないので、戻すなら先に、その権限を足し直します。

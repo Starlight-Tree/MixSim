@@ -1,6 +1,6 @@
 # ADR 0001: 画面・API・DB を Google Cloud にまとめ、DB は AlloyDB Express にする
 
-状態: 採用（2026-12-05）
+状態: 採用（2026-12-05）。ログインは [adr-0002](adr-0002-identity-platform.md) で Identity Platform に替え、画面は DB に繋がなくなった。
 
 ## 背景
 

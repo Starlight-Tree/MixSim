@@ -123,11 +123,25 @@ AI の提供元は、Claude API（`CHAT_PROVIDER=anthropic`。本番）と Gemin
 
 ### AI の出力の検証
 
-AI の出力は schema を信用せず、Go が検証します（未知の項目・後ろの余り・全項目の有無・enum・件数・key の有無・今の状態で許す操作）。数値は、発話（NFKC で全角を半角にし、桁区切りを除く）の中の抜き出し（`quote`）と照合します。`quote` が発話の部分文字列で、数の途中で切れていないこと（「0.15」の「0.1」・「0.1」の「1」・「12」の「1」・「16:1」の「6:1」・「.5」の「5」は通しません。「.5」は 0.5 と読みます）、中の数字が `value` と一致すること（数字は 1 つ）、役割ごとの単位と範囲に入ること。単位（`none` 以外）は、発話の数の直後に書かれた単位の語（`日`・`週間`・`m3`・`立米`・`L`・`リットル`・`m2`・`平米`・`mm`・`cm`・`m`・`センチ`・`%` など。長い語を優先し、`mm` を `m` と読みません）と一致すること。「1 週」を `days` と読んだり、単位の語がない数に単位を付けたりしたものは通しません。換算（1 週 = 7 日など）は Go がします。漢数字は照合できないので、読み取れなかったことにします。その操作で使わない役割の数値があれば、黙って捨てずに `unreadable` にします。`search_mixes` で断熱の程度が言葉だけのとき（`level` が `insulation_high`・`insulation_some`）は、ガイドの選択肢（`guideInsulationChoices`）と同じ熱伝導率の上限にして絞り、`understood` にも出します（熱伝導率の上限の数値もあるときは、数値を使います）。AI に渡すのは、固定の指示・配合と材料と種類の key・名前・分類・状態の要約・今の発話だけで、利用者の ID・メール・JWT・測定値・単価・過去の発話は渡しません。
+AI の出力は schema を信用せず、Go が検証します。
+
+- **形の検証:** 未知の項目・後ろの余り・全項目の有無・enum・件数・key の有無・今の状態で許す操作を見ます。
+- **数値の照合:** 発話（NFKC で全角を半角にし、桁区切りを除く）の中の抜き出し（`quote`）と照合します。`quote` が発話の部分文字列で、数の途中で切れていないこと（通さない例は下の表）、中の数字が `value` と一致すること（数字は 1 つ）、役割ごとの単位と範囲に入ることを確かめます。漢数字は照合できないので、読み取れなかったことにします。その操作で使わない役割の数値があれば、黙って捨てずに `unreadable` にします。
+- **単位:** 単位（`none` 以外）は、発話の数の直後に書かれた単位の語（`日`・`週間`・`m3`・`立米`・`L`・`リットル`・`m2`・`平米`・`mm`・`cm`・`m`・`センチ`・`%` など。長い語を優先し、`mm` を `m` と読みません）と一致することを確かめます。「1 週」を `days` と読んだり、単位の語がない数に単位を付けたりしたものは通しません。換算（1 週 = 7 日など）は Go がします。
+- **言葉だけの断熱の程度:** `search_mixes` で `level` が `insulation_high`・`insulation_some` のときは、ガイドの選択肢（`guideInsulationChoices`）と同じ熱伝導率の上限にして絞り、`understood` にも出します（熱伝導率の上限の数値もあるときは、数値を使います）。
+- **AI に渡す物:** 固定の指示・配合と材料と種類の key・名前・分類・状態の要約・今の発話だけです。利用者の ID・メール・JWT・測定値・単価・過去の発話は渡しません。
+
+| 発話 | 通さない抜き出し |
+|---|---|
+| 「0.15」 | 「0.1」 |
+| 「0.1」 | 「1」 |
+| 「12」 | 「1」 |
+| 「16:1」 | 「6:1」 |
+| 「.5」 | 「5」（「.5」は 0.5 と読みます） |
 
 ### 回数と上限
 
-AI を呼ぶ自由入力だけを数えます。値は仮で、環境変数で変えます（`CHAT_DAILY_LIMIT_USER`・`CHAT_DAILY_LIMIT_ALL`・`CHAT_MAX_OUTPUT_TOKENS`。下の「AI の提供元」の表）。
+AI を呼ぶ自由入力だけを数えます。値は仮で、環境変数で変えます（`CHAT_DAILY_LIMIT_USER`・`CHAT_DAILY_LIMIT_ANON`・`CHAT_DAILY_LIMIT_ALL`・`CHAT_MAX_OUTPUT_TOKENS`。下の「[環境変数](#環境変数)」の表）。
 
 | 上限 | 値 | 数える場所 |
 |---|---|---|
@@ -139,7 +153,7 @@ AI を呼ぶ自由入力だけを数えます。値は仮で、環境変数で�
 
 予約は 1 文で、本人 → 全体の順に数え、どちらの上限も超えません（順を逆にすると、本人が断られた分まで全体を使います）。全体が尽きた後は、本人の数だけが増えます。上限に達した本人・全体は、その日の分をメモリーに覚え、DB を呼ばずに 429 にします。全体の行が新しくできた回（その日の最初）に、90 日より前の行を消します。本文は保存しません（DB にあるのは、利用者の ID・日付・回数だけです）。AI が失敗しても、回数は戻しません。
 
-### 誤り
+### チャットのエラー
 
 本文は `{"detail":"固定の文","code":"…"}` です（チャットだけ `code` が付きます）。
 
@@ -155,37 +169,47 @@ AI を呼ぶ自由入力だけを数えます。値は仮で、環境変数で�
 | 応答は来たが検証を通らない | 200（`reply.kind` が `unreadable`） | — | 戻さない |
 | 読み取りに失敗した | 500 | `internal_error` | 使わない |
 
-ログに残すのは、種類・操作・モデル・ミリ秒・トークン数（入力・出力・思考）・落とした理由の固定語だけです（本文・キー・提供元のエラー本文は出しません）。時間は、AI の呼び出し 15 秒・Go 全体 22 秒で、画面の Route Handler（25 秒）と `WriteTimeout`（30 秒）より短くしています。
+時間は、AI の呼び出し 15 秒・Go 全体 22 秒で、画面の Route Handler（25 秒）と `WriteTimeout`（30 秒）より短くしています。
 
 ### AI の提供元
 
-`CHAT_PROVIDER` で、Claude API と Gemini API から選びます（どちらも、1 発話 = 呼び出し 1 回・再試行なし・リダイレクトを追わない・応答の大きさを制限、の同じ守りです）。
+`CHAT_PROVIDER` で、Claude API と Gemini API から選びます。次の決まりは、どちらも同じです。
+
+- 1 発話につき 1 回だけ呼び、再試行はしません。失敗しても、回数は予約済みで戻しません。
+- 構造化出力で、操作の JSON を 1 回返させます。出力の上限は `CHAT_MAX_OUTPUT_TOKENS`（既定 1024）です。
+- キーは、ヘッダーだけで送ります（URL・本文に出ません）。接続先は、SDK が読む環境変数に左右されないよう、コードで固定しています。
+- HTTP クライアントは、リダイレクトを追わず、応答の大きさを 256 KB に制限し、1 回 15 秒で切ります（同じ部品。`backend/chat_provider.go`）。
+- モデルの名前の形は英小文字・数字・`.`・`_`・`-` だけで、`-latest` の別名は使えません（版が黙って変わるため）。
+- ログに出すのは、種類・操作・モデル・ミリ秒・トークン数（入力・出力・思考。Claude API の出力は、思考を除いた数）と、失敗の理由の固定語（`reason=http_429`・`timeout`・`max_tokens`、Claude API の `refusal`、Gemini API の `safety` など）だけです。本文・キー・提供元のエラー本文は出しません。
+- 終了の理由が正常（Claude API の `stop_reason` は `end_turn`、Gemini API は `STOP`）以外は、本文があっても使いません。思考の部分は読みません。
+- 失敗は 4 つに分けます。
+
+| 分類 | 返し方 | Claude API | Gemini API |
+|---|---|---|---|
+| `ErrLimited` | 503 `llm_limited` | HTTP 429（レート・層の上限）・402（支払い） | HTTP 429・`RESOURCE_EXHAUSTED` |
+| `ErrUnavailable` | 502 `llm_unavailable` | それ以外の HTTP の誤り（400・401・403・404・5xx・529）・時間切れ・接続の失敗 | それ以外の HTTP の誤り（400・401・403・404・5xx・3xx）・時間切れ・接続の失敗 |
+| `ErrBlocked` | 502 `llm_unavailable` | `stop_reason` が `refusal` | 安全のための遮断（`SAFETY` など・プロンプトの遮断） |
+| `ErrBadOutput` | 200 `unreadable` | `max_tokens`・本文が空・JSON が壊れている・応答が大きすぎる | `MAX_TOKENS`・候補なし・本文が空・JSON が壊れている・応答が大きすぎる |
 
 #### Claude API
 
-公式の Go SDK（`github.com/anthropics/anthropic-sdk-go/v2` v2.19.0。版は固定）の Messages API（`POST /v1/messages`）を、1 発話につき 1 回だけ呼びます（`backend/chat_anthropic.go`）。
+公式の Go SDK（`github.com/anthropics/anthropic-sdk-go/v2` v2.19.0。版は固定）の Messages API（`POST /v1/messages`）を使います（`backend/chat_anthropic.go`）。
 
-- 構造化出力（`output_config.format` の `json_schema`）で、操作の JSON を 1 回返させます。schema は、Claude が受けられる形に直して送ります（すべての object に `additionalProperties: false` を付け、配列の `maxItems`・`minItems` を外す。件数の上限は Go の検証が見るので、守りは変わりません）。システムの指示は `system`、カタログ・状態・発話は 1 つの JSON のデータとして `user` に入れます。
-- 思考は、`output_config.effort` を `low` にして最小にします。`thinking` の無効化は送りません（Claude Sonnet 5.5 と Claude Opus 5.5 は 400 にするため、モデルを替えても同じ要求で通ります）。`temperature` など、モデルによって 400 になる設定も送りません。出力の上限（`max_tokens`）は `CHAT_MAX_OUTPUT_TOKENS`（既定 1024）です。
-- 再試行はしません。SDK の再試行は既定で 2 回なので、0 にしています。失敗しても、回数は予約済みで戻しません。
-- キーは SDK が付けるヘッダーだけで送ります（URL・本文に出ません）。接続先・認証は、SDK が読む環境変数（`ANTHROPIC_BASE_URL`・`ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN`・プロファイルなど）に左右されないよう、`WithoutEnvironmentDefaults` と、コードで固定した接続先（`https://api.anthropic.com/`）で切っています。
-- HTTP クライアントは、リダイレクトを追わず、応答の大きさを 256 KB に制限し、1 回 15 秒で切ります（Gemini と同じ部品。`backend/chat_provider.go`）。
-- 失敗は 4 つに分けます。HTTP 429（レート・層の上限）・402（支払い）は `ErrLimited`（503 `llm_limited`）、それ以外の HTTP の誤り（400・401・403・404・5xx・529）・時間切れ・接続の失敗は `ErrUnavailable`（502 `llm_unavailable`）、`stop_reason` が `refusal` は `ErrBlocked`（502 `llm_unavailable`）、`max_tokens`・本文が空・JSON が壊れている・応答が大きすぎるは `ErrBadOutput`（200 `unreadable`）です。`stop_reason` が `end_turn` 以外は、本文があっても使いません。思考のブロックは読みません。残高切れと、自分で決めた月間支出上限の停止は、400 で返ることがあり、ログの `reason=http_400` で区別はつきません（Console の請求ページで見ます）。
-- ログに出るのは、種類・操作・モデル・ミリ秒・トークン数（入力・思考を除いた出力・思考）に加えて、失敗の理由の固定語（`reason=http_429`・`timeout`・`max_tokens`・`refusal` など）です。本文・キー・提供元のエラー本文は出しません。
-- モデルは `ANTHROPIC_MODEL`（既定 `claude-haiku-5-5`）。形は英小文字・数字・`.`・`_`・`-` だけで、`-latest` の別名は使えません（版が黙って変わるため）。
+- 構造化出力は、`output_config.format` の `json_schema` です。schema は、Claude が受けられる形に直して送ります（すべての object に `additionalProperties: false` を付け、配列の `maxItems`・`minItems` を外す。件数の上限は Go の検証が見るので、守りは変わりません）。システムの指示は `system`、カタログ・状態・発話は 1 つの JSON のデータとして `user` に入れます。
+- 思考は、`output_config.effort` を `low` にして最小にします。`thinking` の無効化は送りません（Claude Sonnet 5.5 と Claude Opus 5.5 は 400 にするため、モデルを替えても同じ要求で通ります）。`temperature` など、モデルによって 400 になる設定も送りません。出力の上限の項目は `max_tokens` です。
+- SDK の再試行は既定で 2 回なので、0 にしています。
+- キーは、SDK が付けるヘッダーで送ります。SDK が読む環境変数（`ANTHROPIC_BASE_URL`・`ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN`・プロファイルなど）は、接続先も認証も `WithoutEnvironmentDefaults` で切り、接続先は `https://api.anthropic.com/` です。
+- 残高切れと、自分で決めた月間支出上限の停止は、400 で返ることがあり、ログの `reason=http_400` で区別はつきません（Console の請求ページで見ます）。
 - 費用は、使った分のトークンで決まります（Haiku 5.5 は、入力 100 万トークンあたり $0.10・出力 $0.50）。上の 3 つの回数の上限が、使いすぎを止めます。Anthropic の Console では、組織の月間支出上限（Spend limits）を設定します。
 
 #### Gemini API
 
-公式の Go SDK（`google.golang.org/genai` v1.79.1。版は固定）の `generateContent` を、1 発話につき 1 回だけ呼びます。
+公式の Go SDK（`google.golang.org/genai` v1.79.1。版は固定）の `generateContent` を使います。
 
-- 構造化出力（`responseMimeType: application/json` と `responseJsonSchema`）で、操作の JSON を 1 回返させます。`temperature` は送らず、思考は最小（`thinkingLevel: MINIMAL`）です。出力の上限（`maxOutputTokens`）は `CHAT_MAX_OUTPUT_TOKENS`（既定 1024）です。
-- 再試行はしません。SDK の「続きの自動の呼び出し」（`AutomaticContinuation`。SDK の既定は有効）も止めています。失敗しても、回数は予約済みで戻しません。
-- キーは `x-goog-api-key` のヘッダーだけで送ります（URL・本文に出ません）。接続先（`https://generativelanguage.googleapis.com/`）・版（`v1`）・背景（Gemini API）は、SDK が読む環境変数（`GOOGLE_GEMINI_BASE_URL`・`GOOGLE_GENAI_API_VERSION`・`GOOGLE_GENAI_USE_VERTEXAI` など）に左右されないよう、コードで固定しています。
-- HTTP クライアントは、リダイレクトを追わず、応答の大きさを 256 KB に制限し、1 回 15 秒で切ります。
-- 失敗は 4 つに分けます。HTTP 429・`RESOURCE_EXHAUSTED` は `ErrLimited`（503 `llm_limited`）、それ以外の HTTP の誤り（400・401・403・404・5xx・3xx）・時間切れ・接続の失敗は `ErrUnavailable`（502 `llm_unavailable`）、安全のための遮断（`SAFETY` など・プロンプトの遮断）は `ErrBlocked`（502 `llm_unavailable`）、`MAX_TOKENS`・候補なし・本文が空・JSON が壊れている・応答が大きすぎるは `ErrBadOutput`（200 `unreadable`）です。終了理由が `STOP` 以外は、本文があっても使いません。思考の部分は読みません。
-- ログに出るのは、種類・操作・モデル・ミリ秒・トークン数に加えて、失敗の理由の固定語（`reason=http_429`・`timeout`・`max_tokens`・`safety` など）です。本文・キー・提供元のエラー本文は出しません。
-- モデルは `GEMINI_MODEL`（既定 `gemini-3.5-flash-lite`）。形は英小文字・数字・`.`・`_`・`-` だけで、`-latest` の別名は使えません（版が黙って変わるため）。
+- 構造化出力は、`responseMimeType: application/json` と `responseJsonSchema` です。
+- `temperature` は送らず、思考は最小（`thinkingLevel: MINIMAL`）です。出力の上限の項目は `maxOutputTokens` です。
+- SDK の「続きの自動の呼び出し」（`AutomaticContinuation`。SDK の既定は有効）も止めています。
+- キーは、`x-goog-api-key` のヘッダーで送ります。接続先（`https://generativelanguage.googleapis.com/`）・版（`v1`）・背景（Gemini API）は、SDK が読む環境変数（`GOOGLE_GEMINI_BASE_URL`・`GOOGLE_GENAI_API_VERSION`・`GOOGLE_GENAI_USE_VERTEXAI` など）でなく、コードで決めています。
 
 #### 環境変数
 
@@ -264,17 +288,82 @@ AI を呼ぶ自由入力だけを数えます。値は仮で、環境変数で�
   "state": { "mode": "guide", "done": false, "step": "strength", "design": { … }, "recent_mix_ids": [], "shown_keys": [], "candidates": [], "last_result": null } }
 ```
 
-| `reply.kind` | 中身 |
+| `reply.kind` | 何の回答か |
 |---|---|
-| `guide_question` | 選択肢で聞く。`question` が問い、`actions`（`group` が `choice`）が選択肢（`sub` は補足）、`detail` が問いの下の注記、`prompt` が自由に答える欄の案内。緩和案では、`blocks` の先頭（`summary`）が「条件を満たす配合はありません」の理由 |
-| `guide_candidates` | 候補の表。`headline` が結論、`premise` が前提条件、`blocks` が表（`candidates`。値のマスは `v` と `t`、いちばん良い値は `best`、配合の名前のマスの `sub` は種類と主材料）と注記。`question` が「どの配合の結果を見ますか？」、`group` が `choice` の `actions` が候補（`guide_pick`）、`follow` の `actions` が「もっと断熱」「もっと安く」「もっと強く」「ほかの候補を見る」「条件を直す」 |
-| `guide_result` | 結果。`headline` が、何をどれだけ練るかと回数（例: 断熱コンクリート（P:C=4.8:1）を 1.05 m³ 練る計画ができました。150 L のミキサーで 7 回に分けて練ります。）、`detail` が目標に届かないときの文（と、聞かれたときの費用）、`premise` が前提条件、`blocks` が下の部品、`actions`（`follow`）が「作る量を変える」「ほかの候補を見る」「別の配合を考える」の 3 つ。`question` が「この配合でよいですか？」で、`group` が `choice` の `actions` が「OK」（`guide_report`）と「条件を変える」（`guide_fix`）。`state.done` が true になる（`divider` は付けません） |
-| `guide_report` | A3 横 1 枚のシミュレーションレポート（「OK」のあと）。`headline` が「シミュレーションレポート」、`detail` が「〈種類〉（〈配合〉）を 〈量〉 練る」（例: 断熱コンクリート（P:C=4.8:1）を 1.05 m³ 練る）、`premise` が前提条件、`blocks` が下の部品、`actions`（`follow`）は結果と同じ。`notices` に一言、`divider` に「シミュレーションが完了しました。ガイドモードを終了します。」が付きます。PDF は、下の「レポートの PDF」。ほかの配合との比較と根拠は入れません |
-| `guide_notice` | 選択肢のない短い案内。新しい設計を始めるかの確認（`actions`: 「新しい会話で始める」`new_design`、「今の結果を直す」`guide_apply` か「このまま会話する」`guide_resume`）と、結果のあとのボタンの出し直し |
+| `guide_question` | 選択肢で聞く質問 |
+| `guide_candidates` | 候補の表 |
+| `guide_result` | 結果（練る量・使う材料・目標との判定） |
+| `guide_report` | A3 横 1 枚のシミュレーションレポート（「OK」のあと） |
+| `guide_notice` | 選択肢のない短い案内 |
 
-`blocks` の部品（`type`）: `table`・`facts`・`notes`（チャットと同じ）と、ガイドの `summary`（`title` が太字の結論、`text` が続き）・`paragraph`・`note`（`text`）・`section`（`title` の見出しと `children`）・`strength_curve`・`conductivity_chart`。結果の `blocks` は、「使う材料と量」（`section`。量る水は、軽量骨材の吸水分を足した値。ミキサーの回数が 2 回以上なら、1 回の量の列が付く。材料名のマスの `sub` が、かさ容積・吸水分・表乾の注記）・「物性（水中養生・4週）」（`section`。表は 項目・結果・目標・判定で、目標があれば判定が ✓ か ✕）・（直したあとだけ）「変わる点」（`section`）・（2 配合の間の配合だけ）「根拠」（`section`）の順です。金額・1 m³ の配合・強度の伸び方は、レポートに出します。数値のマスは、丸める前の値（`v`）と表示の文字（`t`）の両方を返します。
+下の「選択肢」は `group` が `choice` の `actions`、「続きのボタン」は `group` が `follow` の `actions` です。
 
-レポート（`guide_report`）には、`notices` に一言（「選んだ内容を A3 横 1 枚のレポートにまとめました。…」。画面は、このレポートを「レポート」タブにも残します）が付きます。`blocks`（`id`）は、`report_info`（紙の上の情報欄。`facts`。配合・練る量・作る量・作成日（日本時間）・目標）・`weigh`（使う材料と量。結果と同じ表に「買う金額 (円)」の列と「合計」の行、買う荷姿の金額の注記が付く）・`recipe`（1 m³ の配合）・`composition`（質量の内訳。表の列は 材料・質量 (kg/m³)・割合 (%)（数値は `v`）。水は骨材の吸水分を足した量、かさ容積の材料も質量で出す。`text` が合計の質量。画面がドーナツ図にする）・`properties`（物性と目標）・`conductivity`（断熱性の図。`section`。点が 2 つに満たないときは出ません）・`strength`（強度の伸び方）・`report_note`（値がすべて架空である注記）の順です。
+**`guide_question`**
+
+- `question`: 問い。選択肢の `sub` は補足
+- `detail`: 問いの下の注記
+- `prompt`: 自由に答える欄の案内
+- `blocks`: 緩和案では、先頭（`summary`）が「条件を満たす配合はありません」の理由
+
+**`guide_candidates`**
+
+- `headline`: 結論
+- `premise`: 前提条件
+- `blocks`: 表（`candidates`）と注記。値のマスは `v` と `t`、いちばん良い値は `best`、配合の名前のマスの `sub` は種類と主材料
+- `question`: 「どの配合の結果を見ますか？」。選択肢が候補（`guide_pick`）
+- 続きのボタン: 「もっと断熱」「もっと安く」「もっと強く」「ほかの候補を見る」「条件を直す」
+
+**`guide_result`**
+
+- `headline`: 何をどれだけ練るかと回数（例: 断熱コンクリート（P:C=4.8:1）を 1.05 m³ 練る計画ができました。150 L のミキサーで 7 回に分けて練ります。）
+- `detail`: 目標に届かないときの文（と、聞かれたときの費用）
+- `premise`: 前提条件
+- `blocks`: 下の「結果の `blocks`」
+- `question`: 「この配合でよいですか？」。選択肢は「OK」（`guide_report`）と「条件を変える」（`guide_fix`）
+- 続きのボタン: 「作る量を変える」「ほかの候補を見る」「別の配合を考える」の 3 つ
+- `state.done` が true になります（`divider` は付けません）
+
+**`guide_report`**
+
+- `headline`: 「シミュレーションレポート」
+- `detail`: 「〈種類〉（〈配合〉）を 〈量〉 練る」（例: 断熱コンクリート（P:C=4.8:1）を 1.05 m³ 練る）
+- `premise`: 前提条件
+- `blocks`: 下の「レポートの `blocks`」。ほかの配合との比較と根拠は入れません
+- 続きのボタン: 結果と同じ
+- `notices`: 一言（「選んだ内容を A3 横 1 枚のレポートにまとめました。…」）。画面は、このレポートを「レポート」タブにも残します
+- `divider`: 「シミュレーションが完了しました。ガイドモードを終了します。」
+- PDF は、下の「レポートの PDF」
+
+**`guide_notice`**
+
+- 新しい設計を始めるかの確認（`actions`: 「新しい会話で始める」`new_design`、「今の結果を直す」`guide_apply` か「このまま会話する」`guide_resume`）
+- 結果のあとのボタンの出し直し
+
+`blocks` の部品（`type`）は、チャットと同じ `table`・`facts`・`notes` と、ガイドの `summary`（`title` が太字の結論、`text` が続き）・`paragraph`・`note`（`text`）・`section`（`title` の見出しと `children`）・`strength_curve`・`conductivity_chart` です。数値のマスは、丸める前の値（`v`）と表示の文字（`t`）の両方を返します。
+
+結果の `blocks`（この順。金額・1 m³ の配合・強度の伸び方は、レポートに出します）:
+
+| `id` | `type` | 中身 |
+|---|---|---|
+| `weigh` | `section` | 使う材料と量。量る水は、軽量骨材の吸水分を足した値。ミキサーの回数が 2 回以上なら、1 回の量の列が付く。材料名のマスの `sub` が、かさ容積・吸水分・表乾の注記 |
+| `properties` | `section` | 物性（水中養生・4週）。表は 項目・結果・目標・判定で、目標があれば判定が ✓ か ✕ |
+| `change` | `section` | 変わる点（直したあとだけ） |
+| `basis` | `section` | 根拠（2 配合の間の配合だけ） |
+
+レポートの `blocks`（この順）:
+
+| `id` | `type` | 中身 |
+|---|---|---|
+| `report_info` | `facts` | 紙の上の情報欄。配合・練る量・作る量・作成日（日本時間）・目標 |
+| `weigh` | `section` | 使う材料と量。結果と同じ表に「買う金額 (円)」の列と「合計」の行、買う荷姿の金額の注記が付く |
+| `recipe` | `section` | 1 m³ の配合 |
+| `composition` | `table` | 質量の内訳。列は 材料・質量 (kg/m³)・割合 (%)（数値は `v`）。水は骨材の吸水分を足した量、かさ容積の材料も質量で出す。`text` が合計の質量。画面がドーナツ図にする |
+| `properties` | `section` | 物性と目標 |
+| `conductivity` | `section` | 断熱性の図。点が 2 つに満たないときは出ません |
+| `strength` | `section` | 強度の伸び方 |
+| `report_note` | `note` | 値がすべて架空である注記 |
+
+図の部品と `steps` の中身:
 
 - `conductivity_chart`: `points`（登録の配合の点と、選んだ配合の点。`name`・`x`＝絶乾比重・`y`＝熱伝導率・`xt`・`yt`＝表示の文字・`selected`。絶乾比重の小さい順。断熱性のある配合だけ）、`x_title`・`y_title`（軸の題）、`limit`（目標の熱伝導率〔以下〕。なければ null）。
 - `strength_curve`: `known`（実測の点。材齢・`v`・`t`）、`curve`（材齢 1〜28 日の曲線と幅 `lower`・`upper`）、`band`（0.15）、`limit`（目標の強度。なければ null）。曲線は、材齢 7 日と 28 日の 2 点を通る S(t) = t / (a + b t) で、予測モデルではありません。
@@ -314,9 +403,9 @@ AI を呼ぶ自由入力だけを数えます。値は仮で、環境変数で�
 - 内容が 1 枚に収まらないときは、文字と余白を 1.5 倍から 0.7 倍の間で縮めて収めます。
 - 日本語のフォントは BIZ UDPGothic（Regular・Bold。SIL Open Font License 1.1。`backend/internal/reportpdf/fonts/`。ライセンスの全文は同じフォルダーの `OFL.txt`）を、実行ファイルに埋め込んでいます。PDF には、使った文字だけが入ります。
 
-### エラー
+### ガイドのエラー
 
-形が違う操作（知らない項目・範囲外の値・操作に合わない項目・条件が空の `guide_apply`・知らない配合や分野）と、つじつまの合わない状態は、400 `invalid_request` です（上の「誤り」）。ガイドに使う配合（P:C=4.5:1 と 6:1）が登録にないデータでは、500 `internal_error` です。回数は使いません。
+形が違う操作（知らない項目・範囲外の値・操作に合わない項目・条件が空の `guide_apply`・知らない配合や分野）と、つじつまの合わない状態は、400 `invalid_request` です（上の「チャットのエラー」）。ガイドに使う配合（P:C=4.5:1 と 6:1）が登録にないデータでは、500 `internal_error` です。回数は使いません。
 
 ### 正しさの確かめ方
 

@@ -268,7 +268,7 @@ AI を呼ぶ自由入力だけを数えます。値は仮で、環境変数で�
 |---|---|
 | `guide_question` | 選択肢で聞く。`question` が問い、`actions`（`group` が `choice`）が選択肢（`sub` は補足）、`detail` が問いの下の注記、`prompt` が自由に答える欄の案内。緩和案では、`blocks` の先頭（`summary`）が「条件を満たす配合はありません」の理由 |
 | `guide_candidates` | 候補の表。`headline` が結論、`premise` が前提条件、`blocks` が表（`candidates`。値のマスは `v` と `t`、いちばん良い値は `best`、配合の名前のマスの `sub` は種類と主材料）と注記。`question` が「どの配合の結果を見ますか？」、`group` が `choice` の `actions` が候補（`guide_pick`）、`follow` の `actions` が「もっと断熱」「もっと安く」「もっと強く」「ほかの候補を見る」「条件を直す」 |
-| `guide_result` | 結果。`headline` が練る量と回数、`detail` が目標に届かないときの文（と、聞かれたときの費用）、`premise` が前提条件、`blocks` が下の部品、`actions`（`follow`）が「作る量を変える」「ほかの候補を見る」「別の配合を考える」の 3 つ。`question` が「この配合でよいですか？」で、`group` が `choice` の `actions` が「OK」（`guide_report`）と「条件を変える」（`guide_fix`）。`state.done` が true になる（`divider` は付けません） |
+| `guide_result` | 結果。`headline` が、何をどれだけ練るかと回数（例: 断熱コンクリート（P:C=4.8:1）を 1.05 m³ 練る計画ができました。150 L のミキサーで 7 回に分けて練ります。）、`detail` が目標に届かないときの文（と、聞かれたときの費用）、`premise` が前提条件、`blocks` が下の部品、`actions`（`follow`）が「作る量を変える」「ほかの候補を見る」「別の配合を考える」の 3 つ。`question` が「この配合でよいですか？」で、`group` が `choice` の `actions` が「OK」（`guide_report`）と「条件を変える」（`guide_fix`）。`state.done` が true になる（`divider` は付けません） |
 | `guide_report` | A3 横 1 枚のシミュレーションレポート（「OK」のあと）。`headline` が「シミュレーションレポート」、`detail` が「〈種類〉（〈配合〉）を 〈量〉 練る」（例: 断熱コンクリート（P:C=4.8:1）を 1.05 m³ 練る）、`premise` が前提条件、`blocks` が下の部品、`actions`（`follow`）は結果と同じ。`notices` に一言、`divider` に「シミュレーションが完了しました。ガイドモードを終了します。」が付きます。PDF は、下の「レポートの PDF」。ほかの配合との比較と根拠は入れません |
 | `guide_notice` | 選択肢のない短い案内。新しい設計を始めるかの確認（`actions`: 「新しい会話で始める」`new_design`、「今の結果を直す」`guide_apply` か「このまま会話する」`guide_resume`）と、結果のあとのボタンの出し直し |
 

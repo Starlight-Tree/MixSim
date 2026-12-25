@@ -90,7 +90,7 @@ func TestGuideMinimalPath(t *testing.T) {
 	if turn.reply.Kind != kindGuideResult || !state.Done || state.Mode != modeSearch || state.LastResult == nil || *state.Step != stepResult {
 		t.Fatalf("結果: %+v %+v", turn.reply.Kind, state)
 	}
-	if !strings.Contains(turn.reply.Headline, "を 1.05 m³ 練る計画ができました。150 L のミキサーで 7 回に分けて練ります。") {
+	if !strings.HasPrefix(turn.reply.Headline, "断熱コンクリート（") || !strings.Contains(turn.reply.Headline, "）を 1.05 m³ 練る計画ができました。150 L のミキサーで 7 回に分けて練ります。") {
 		t.Errorf("結論: %q", turn.reply.Headline)
 	}
 	if turn.reply.Divider != "" || len(turn.trail) != 5 {
@@ -158,7 +158,7 @@ func TestGuideCarriesSearchConditions(t *testing.T) {
 	}
 	// 作る量まで書いてあれば、結果まで進む
 	turn, _ = step(t, d, newChatState(), chatOp{Type: opStartGuide, MixIDs: []int{2}, Quantity: &chatQuantity{Method: quantityVolume, Volume: fp(2)}})
-	if turn.reply.Kind != kindGuideResult || !strings.HasPrefix(turn.reply.Headline, "P:C=4.5:1 を 2.10 m³ 練る計画ができました。") {
+	if turn.reply.Kind != kindGuideResult || !strings.HasPrefix(turn.reply.Headline, "断熱コンクリート（P:C=4.5:1）を 2.10 m³ 練る計画ができました。") {
 		t.Errorf("結果まで: %q", turn.reply.Headline)
 	}
 	// ポリウレタンフォームは準備中

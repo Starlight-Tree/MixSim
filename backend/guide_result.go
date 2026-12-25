@@ -91,6 +91,15 @@ func (r *guideRun) showResult(plan *guidePlan) chatTurn {
 	return r.turn(reply, stepResult)
 }
 
+// mixingText は、何をどれだけ練るか（結果の見出しと、レポートの題）。種類の名前を入れて、何の配合かが分かるようにする: 「断熱コンクリート（P:C=4.8:1）を 1.05 m³ 練る」
+func (r *guideRun) mixingText(plan *guidePlan, total float64) string {
+	subject := plan.label
+	if name := r.d.typeName(plan.mixTypeID); name != "" {
+		subject = name + "（" + plan.label + "）"
+	}
+	return subject + "を " + volumeText(total) + " 練る"
+}
+
 // mixerSentenceOf は、結果の見出しの 2 文目（ミキサーで何回練るか）。1 回で足りるときは「分けて」と言わない。
 func mixerSentenceOf(mixerL float64, batches int) string {
 	if batches <= 1 {
@@ -158,7 +167,7 @@ func (r *guideRun) proposal(plan *guidePlan, g guideDesign, total float64, order
 	if g.WantsCost {
 		detail += "使う分の材料費は約 " + yenText(order.usedYen) + " 円です。"
 	}
-	reply := emptyReply(kindGuideResult, plan.label+" を "+volumeText(total)+" 練る計画ができました。"+mixerSentenceOf(g.MixerL, batches))
+	reply := emptyReply(kindGuideResult, r.mixingText(plan, total)+"計画ができました。"+mixerSentenceOf(g.MixerL, batches))
 	reply.Detail = detail
 	reply.Premise = resultPremiseOf(g)
 
@@ -692,12 +701,7 @@ func (r *guideRun) showReport() chatTurn {
 	t := g.targets()
 
 	reply := emptyReply(kindGuideReport, "シミュレーションレポート")
-	// 題には主語（何の配合か）を入れる: 「断熱コンクリート（P:C=4.8:1）を 1.05 m³ 練る」
-	subject := plan.label
-	if name := r.d.typeName(plan.mixTypeID); name != "" {
-		subject = name + "（" + plan.label + "）"
-	}
-	reply.Detail = subject + "を " + volumeText(total) + " 練る"
+	reply.Detail = r.mixingText(plan, total)
 	premise := resultPremiseOf(g)
 	reply.Premise = premise
 	batches := batchCount(total, g.MixerL)

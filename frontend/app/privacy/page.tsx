@@ -11,7 +11,7 @@ export default function PrivacyPage() {
   return (
     <main className="doc-main">
       <h1>MixSim のプライバシーポリシー</h1>
-      <p className="doc-date">制定日: 2026年12月1日　改定日: 2026年12月7日</p>
+      <p className="doc-date">制定日: 2026年12月1日　改定日: 2026年12月25日</p>
       <p>MixSim は、材料の配合と物性を調べるアプリです。個人が開発しています。ログインしなくても、画面も、チャットの自由入力（文を打って質問する機能）も使えます。</p>
 
       <h2>Google でログインするときに受け取る情報</h2>

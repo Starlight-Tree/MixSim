@@ -209,27 +209,40 @@ func (s *server) material(w http.ResponseWriter, r *http.Request) {
 	serveOne(s, w, r, s.store.Materials)
 }
 
-// requireRegistrant は、正しい JWT（Authorization: Bearer）があり、材料の登録を許可した人の要求だけを通す。本文を読む前に確かめる。
-// 応答は固定の文で、理由は返さない。ログに残すのは失敗の種類だけ（トークン・ヘッダーの値・メールアドレスは出さない）。
+// verifyLogin は、正しい JWT（Authorization: Bearer）の人だけを通す（材料の登録とチャットで同じ確認）。
+// 断る応答は固定の文で、理由は返さない。書くのは refuse（誤りの形が経路で違うため）。
+// ログに残すのは失敗の種類だけ（トークン・ヘッダーの値・メールアドレスは出さない）。logLabel は、その行の頭に付ける。
+func (s *server) verifyLogin(w http.ResponseWriter, r *http.Request, logLabel string, refuse func(w http.ResponseWriter, status int, code, detail string)) (auth.Identity, bool) {
+	unauthorized := func() (auth.Identity, bool) {
+		w.Header().Set("WWW-Authenticate", "Bearer")
+		refuse(w, http.StatusUnauthorized, codeLoginRequired, "ログインが必要です")
+		return auth.Identity{}, false
+	}
+	if s.authn == nil {
+		refuse(w, http.StatusServiceUnavailable, codeLoginUnavailable, "ログインが設定されていません")
+		return auth.Identity{}, false
+	}
+	token, ok := auth.BearerToken(r.Header.Get("Authorization"))
+	if !ok {
+		return unauthorized()
+	}
+	identity, err := s.authn.Verify(token)
+	if errors.Is(err, auth.ErrUnavailable) {
+		refuse(w, http.StatusServiceUnavailable, codeLoginUnavailable, "ログインを確認できません")
+		return auth.Identity{}, false
+	}
+	if err != nil {
+		s.logf("%s認証に失敗しました (reason=%s)", logLabel, auth.Reason(err))
+		return unauthorized()
+	}
+	return identity, true
+}
+
+// requireRegistrant は、ログインしていて、材料の登録を許可した人の要求だけを通す。本文を読む前に確かめる。
 func (s *server) requireRegistrant(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if s.authn == nil {
-			writeError(w, http.StatusServiceUnavailable, "ログインが設定されていません")
-			return
-		}
-		token, ok := auth.BearerToken(r.Header.Get("Authorization"))
+		identity, ok := s.verifyLogin(w, r, "", func(w http.ResponseWriter, status int, _, detail string) { writeError(w, status, detail) })
 		if !ok {
-			unauthorized(w)
-			return
-		}
-		identity, err := s.authn.Verify(token)
-		if errors.Is(err, auth.ErrUnavailable) {
-			writeError(w, http.StatusServiceUnavailable, "ログインを確認できません")
-			return
-		}
-		if err != nil {
-			s.logf("認証に失敗しました (reason=%s)", auth.Reason(err))
-			unauthorized(w)
 			return
 		}
 		if !s.allowed.allows(identity) {
@@ -239,11 +252,6 @@ func (s *server) requireRegistrant(next http.HandlerFunc) http.HandlerFunc {
 		}
 		next(w, r)
 	}
-}
-
-func unauthorized(w http.ResponseWriter) {
-	w.Header().Set("WWW-Authenticate", "Bearer")
-	writeError(w, http.StatusUnauthorized, "ログインが必要です")
 }
 
 // readNewMaterial は本文の JSON を読む。決めた 3 項目だけで、どれも空でない 100 文字までの 1 行。

@@ -124,34 +124,9 @@ func anonymousKey(r *http.Request) string {
 	return "anon:" + v
 }
 
-// requireUser は、正しい JWT（Authorization: Bearer）のログイン中の人だけを通す。認証の失敗は、固定の文だけで、理由は返さない。
-// ログに残すのは失敗の種類だけ（トークン・ヘッダーの値・メールアドレスは出さない）。
+// requireUser は、ログイン中の人だけを通す（誤りの応答は、チャットの形）。
 func (s *server) requireUser(w http.ResponseWriter, r *http.Request) (auth.Identity, bool) {
-	if s.authn == nil {
-		writeChatError(w, http.StatusServiceUnavailable, codeLoginUnavailable, "ログインが設定されていません")
-		return auth.Identity{}, false
-	}
-	token, ok := auth.BearerToken(r.Header.Get("Authorization"))
-	if !ok {
-		chatUnauthorized(w)
-		return auth.Identity{}, false
-	}
-	identity, err := s.authn.Verify(token)
-	if errors.Is(err, auth.ErrUnavailable) {
-		writeChatError(w, http.StatusServiceUnavailable, codeLoginUnavailable, "ログインを確認できません")
-		return auth.Identity{}, false
-	}
-	if err != nil {
-		s.logf("チャットの認証に失敗しました (reason=%s)", auth.Reason(err))
-		chatUnauthorized(w)
-		return auth.Identity{}, false
-	}
-	return identity, true
-}
-
-func chatUnauthorized(w http.ResponseWriter) {
-	w.Header().Set("WWW-Authenticate", "Bearer")
-	writeChatError(w, http.StatusUnauthorized, codeLoginRequired, "ログインが必要です")
+	return s.verifyLogin(w, r, "チャットの", writeChatError)
 }
 
 // readChatRequest は、本文を読む（16 KB まで。application/json だけ。未知の項目と後ろの余りは拒む）。

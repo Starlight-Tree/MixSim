@@ -3,6 +3,50 @@
 // ログインは /login の画面。ログアウトは frame.js が /api/auth/sign-out を呼び、ページを読み直す。
 import type { LoginUser } from "../lib/session.ts";
 
+// ロゴ。同じページに 2 つ置くので、mask の id は呼ぶ側が分ける
+function BrandIcon({ maskId }: { maskId: string }) {
+  return (
+    <svg className="app-brand-icon" width="24" height="24" viewBox="1 0.5 30 30" aria-hidden="true">
+      <g fill="currentColor">
+        <path d="M16 0.5 L16.87 2.53 L18.9 3.4 L16.87 4.27 L16 6.3 L15.13 4.27 L13.1 3.4 L15.13 2.53Z" />
+        <path d="M9 3.4 L9.6 4.8 L11 5.4 L9.6 6 L9 7.4 L8.4 6 L7 5.4 L8.4 4.8Z" />
+        <path d="M23 3.4 L23.6 4.8 L25 5.4 L23.6 6 L23 7.4 L22.4 6 L21 5.4 L22.4 4.8Z" />
+        <path d="M4.2 9.6 L4.62 10.58 L5.6 11 L4.62 11.42 L4.2 12.4 L3.78 11.42 L2.8 11 L3.78 10.58Z" />
+        <path d="M27.8 9.6 L28.22 10.58 L29.2 11 L28.22 11.42 L27.8 12.4 L27.38 11.42 L26.4 11 L27.38 10.58Z" />
+      </g>
+      <g transform="translate(4.16 6.3) scale(0.74)">
+        <mask id={maskId}>
+          <rect width="32" height="32" fill="white" />
+          <g fill="none" stroke="black" strokeWidth="1.5" strokeLinecap="round">
+            <path d="M16 19 V9.5" />
+            <path d="M16 16.5 L11 11.5" />
+            <path d="M16 16.5 L21 11.5" />
+          </g>
+        </mask>
+        <g fill="currentColor" mask={`url(#${maskId})`}>
+          <circle cx="16" cy="11.5" r="7.5" />
+          <circle cx="9" cy="14" r="5.5" />
+          <circle cx="23" cy="14" r="5.5" />
+          <circle cx="11.5" cy="8" r="5" />
+          <circle cx="20.5" cy="8" r="5" />
+          <path d="M14 17 H18 L19.2 28.5 H12.8Z" />
+        </g>
+      </g>
+      <path d="M7 29.4 Q16 26.6 25 29.4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+// サイドパネルの開閉のアイコン
+function PanelIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="2.5" y="3.5" width="15" height="13" rx="2" />
+      <path d="M8 3.5v13" />
+    </svg>
+  );
+}
+
 export function Markup({ user, conductivityTemperature }: { user: LoginUser | null; conductivityTemperature: number }) {
   const menuName = user ? "アカウントメニュー" : "ログイン";
   // 左下の行の中身（丸いアイコンと、表示名かメール。ログインしていなければ「ログイン」）
@@ -25,10 +69,7 @@ export function Markup({ user, conductivityTemperature }: { user: LoginUser | nu
       <div className="app">
         <div className="app-narrow-bar">
           <button type="button" className="app-icon-btn" id="drawer-open" aria-label="サイドパネルを開く" aria-expanded="false">
-            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <rect x="2.5" y="3.5" width="15" height="13" rx="2" />
-              <path d="M8 3.5v13" />
-            </svg>
+            <PanelIcon />
           </button>
           {" "}
           <span className="narrow-brand">MixSim</span>
@@ -42,80 +83,20 @@ export function Markup({ user, conductivityTemperature }: { user: LoginUser | nu
           <nav className="app-rail" aria-label="画面の分類">
             <div className="app-brand-row">
               <a href="#main" className="app-rail-btn app-rail-logo app-brand-link" data-tip="MixSim">
-                <svg className="app-brand-icon" width="24" height="24" viewBox="1 0.5 30 30" aria-hidden="true">
-                  <g fill="currentColor">
-                    <path d="M16 0.5 L16.87 2.53 L18.9 3.4 L16.87 4.27 L16 6.3 L15.13 4.27 L13.1 3.4 L15.13 2.53Z" />
-                    <path d="M9 3.4 L9.6 4.8 L11 5.4 L9.6 6 L9 7.4 L8.4 6 L7 5.4 L8.4 4.8Z" />
-                    <path d="M23 3.4 L23.6 4.8 L25 5.4 L23.6 6 L23 7.4 L22.4 6 L21 5.4 L22.4 4.8Z" />
-                    <path d="M4.2 9.6 L4.62 10.58 L5.6 11 L4.62 11.42 L4.2 12.4 L3.78 11.42 L2.8 11 L3.78 10.58Z" />
-                    <path d="M27.8 9.6 L28.22 10.58 L29.2 11 L28.22 11.42 L27.8 12.4 L27.38 11.42 L26.4 11 L27.38 10.58Z" />
-                  </g>
-                  <g transform="translate(4.16 6.3) scale(0.74)">
-                    <mask id="brand-mask-1">
-                      <rect width="32" height="32" fill="white" />
-                      <g fill="none" stroke="black" strokeWidth="1.5" strokeLinecap="round">
-                        <path d="M16 19 V9.5" />
-                        <path d="M16 16.5 L11 11.5" />
-                        <path d="M16 16.5 L21 11.5" />
-                      </g>
-                    </mask>
-                    <g fill="currentColor" mask="url(#brand-mask-1)">
-                      <circle cx="16" cy="11.5" r="7.5" />
-                      <circle cx="9" cy="14" r="5.5" />
-                      <circle cx="23" cy="14" r="5.5" />
-                      <circle cx="11.5" cy="8" r="5" />
-                      <circle cx="20.5" cy="8" r="5" />
-                      <path d="M14 17 H18 L19.2 28.5 H12.8Z" />
-                    </g>
-                  </g>
-                  <path d="M7 29.4 Q16 26.6 25 29.4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                </svg>
+                <BrandIcon maskId="brand-mask-1" />
                 {" "}
                 <span className="app-rail-label app-brand-name">MixSim</span>
               </a>
               {" "}
               <button type="button" className="app-icon-btn" id="sidebar-close" aria-label="サイドパネルを閉じる" aria-expanded="true">
-                <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <rect x="2.5" y="3.5" width="15" height="13" rx="2" />
-                  <path d="M8 3.5v13" />
-                </svg>
+                <PanelIcon />
               </button>
               {" "}
               <button type="button" className="app-rail-btn app-rail-logo app-open-btn" id="sidebar-open" aria-label="サイドパネルを開く" aria-expanded="false" data-tip="サイドパネルを開く" hidden>
-                <svg className="app-brand-icon" width="24" height="24" viewBox="1 0.5 30 30" aria-hidden="true">
-                  <g fill="currentColor">
-                    <path d="M16 0.5 L16.87 2.53 L18.9 3.4 L16.87 4.27 L16 6.3 L15.13 4.27 L13.1 3.4 L15.13 2.53Z" />
-                    <path d="M9 3.4 L9.6 4.8 L11 5.4 L9.6 6 L9 7.4 L8.4 6 L7 5.4 L8.4 4.8Z" />
-                    <path d="M23 3.4 L23.6 4.8 L25 5.4 L23.6 6 L23 7.4 L22.4 6 L21 5.4 L22.4 4.8Z" />
-                    <path d="M4.2 9.6 L4.62 10.58 L5.6 11 L4.62 11.42 L4.2 12.4 L3.78 11.42 L2.8 11 L3.78 10.58Z" />
-                    <path d="M27.8 9.6 L28.22 10.58 L29.2 11 L28.22 11.42 L27.8 12.4 L27.38 11.42 L26.4 11 L27.38 10.58Z" />
-                  </g>
-                  <g transform="translate(4.16 6.3) scale(0.74)">
-                    <mask id="brand-mask-2">
-                      <rect width="32" height="32" fill="white" />
-                      <g fill="none" stroke="black" strokeWidth="1.5" strokeLinecap="round">
-                        <path d="M16 19 V9.5" />
-                        <path d="M16 16.5 L11 11.5" />
-                        <path d="M16 16.5 L21 11.5" />
-                      </g>
-                    </mask>
-                    <g fill="currentColor" mask="url(#brand-mask-2)">
-                      <circle cx="16" cy="11.5" r="7.5" />
-                      <circle cx="9" cy="14" r="5.5" />
-                      <circle cx="23" cy="14" r="5.5" />
-                      <circle cx="11.5" cy="8" r="5" />
-                      <circle cx="20.5" cy="8" r="5" />
-                      <path d="M14 17 H18 L19.2 28.5 H12.8Z" />
-                    </g>
-                  </g>
-                  <path d="M7 29.4 Q16 26.6 25 29.4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                </svg>
+                <BrandIcon maskId="brand-mask-2" />
                 {" "}
                 <span className="app-open-icon">
-                  <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <rect x="2.5" y="3.5" width="15" height="13" rx="2" />
-                    <path d="M8 3.5v13" />
-                  </svg>
+                  <PanelIcon />
                 </span>
               </button>
             </div>

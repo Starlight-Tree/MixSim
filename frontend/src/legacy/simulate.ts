@@ -192,16 +192,21 @@ const chatConditionLabel = ({ curingId, age }: ReportCondition) =>
   `${curingLabel(required(CURINGS.get(curingId), `養生 ${curingId}`))}・材齢 ${age} 日`;
 const CHAT_ENTRY_TITLE = "何の配合を考えますか？";
 
-// 最初の画面（通常の会話）。ガイドモードの最初の画面は、API が返した分野の選択肢で出す（showFieldEntry）
-function showChatEntry(focus: boolean) {
-  const entry = createElement("div", "chat-entry");
+// 最初の画面のアイコンと見出し
+function createEntryHead(text: string): [SVGElement, HTMLElement] {
   const icon = cloneOf(find<SVGElement>(".app-brand-icon"));
   icon.setAttribute("class", "chat-entry__icon");
   icon.setAttribute("width", "32");
   icon.setAttribute("height", "32");
-  const title = createElement("h2", "chat-entry__title", SEARCH_TITLE);
+  const title = createElement("h2", "chat-entry__title", text);
   title.id = "chat-entry-title";
-  entry.append(icon, title);
+  return [icon, title];
+}
+
+// 最初の画面（通常の会話）。ガイドモードの最初の画面は、API が返した分野の選択肢で出す（showFieldEntry）
+function showChatEntry(focus: boolean) {
+  const entry = createElement("div", "chat-entry");
+  entry.append(...createEntryHead(SEARCH_TITLE));
   find("#chat-log").append(entry);
   chatPending = entry;
   chatRepeat = null;
@@ -214,12 +219,7 @@ let entryFocus = false;
 // ガイドモードの最初の画面（アイコンと見出しと、分野の選択肢）。選択肢は API の回答の actions（選ぶと、その操作をそのまま送る）
 function showFieldEntry(actions: TurnAction[]) {
   const entry = createElement("div", "chat-entry chat-entry--choose");
-  const icon = cloneOf(find<SVGElement>(".app-brand-icon"));
-  icon.setAttribute("class", "chat-entry__icon");
-  icon.setAttribute("width", "32");
-  icon.setAttribute("height", "32");
-  const title = createElement("h2", "chat-entry__title", CHAT_ENTRY_TITLE);
-  title.id = "chat-entry-title";
+  const [icon, title] = createEntryHead(CHAT_ENTRY_TITLE);
   const list = createElement("div", "chat-entry__choices");
   list.setAttribute("role", "group");
   list.setAttribute("aria-labelledby", title.id);

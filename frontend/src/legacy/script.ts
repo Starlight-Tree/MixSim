@@ -1359,7 +1359,7 @@ export {
   mixTypeName, MEASUREMENTS, curingLabel, measureOf, RESULTS, recipeOf, unitAmountOf, unitsOf, usedMixesOf,
   airDryMoistureOf, airDryGravityOf, average, differenceOf, kgPriceOf, packagesOf, PACKAGE_KEY_COLUMNS, latestPricesOf,
   priceOptions, lowestKgPriceOf, costPerM3Of, chosenPackage, costOf, formatValue, formatYen, formatKgPrice, state,
-  tabPanel, statusLine, createSvg, createIcon, fillTable, createTableBody, createSortButton, sortItems,
+  tabPanel, statusLine, createSvg, createIcon, fillTable, createTableHead, createTableBody, createSortButton, sortItems,
   keepNoteTogether, markSelectedRow, createBar, createDotName, createMixName, renderChoices, formatDensity,
   byColumnOrder, ratioOf, isCement, isLightweight, amountUnitOf, amountFromKg, batchAmountOf, formatAmount,
   materialsUsedOf, lightKindOf, LIGHT_SYMBOLS, volumeRatioOf, formatLightToCement, createGroupButton, createGroup,

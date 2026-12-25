@@ -4,8 +4,8 @@ import "./script.ts"; // 実行順: 1 つ前のファイル。必ず最初の im
 import { DB } from "./data.ts";
 import {
   BATCHES, SPECIMENS, PROPERTIES, METHODS, mixTypeName, MEASUREMENTS, curingLabel, measureOf, airDryMoistureOf,
-  airDryGravityOf, createSortButton, sortItems, keepNoteTogether, mixOrderOf, RESULTS, createGroupButton,
-  createTableBody, state, average,
+  airDryGravityOf, sortItems, keepNoteTogether, mixOrderOf, RESULTS, createGroupButton,
+  createTableHead, createTableBody, state, average,
 } from "./script.ts";
 import { metricText } from "./report.ts";
 import { createElement, find, required } from "./dom.ts";
@@ -21,16 +21,7 @@ function createWideTable(id: string, label: string, columns: HeadColumn[]) {
   const table = createElement("table", "ranking data-table");
   table.id = id;
   table.setAttribute("aria-label", label);
-  const row = createElement("tr");
-  columns.forEach((column) => {
-    const cell = createElement("th", column.className);
-    cell.scope = "col";
-    cell.append(createSortButton(cell, id, column));
-    row.append(cell);
-  });
-  const head = createElement("thead");
-  head.append(row);
-  table.append(head);
+  table.append(createTableHead(table, columns));
   return table;
 }
 

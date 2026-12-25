@@ -17,7 +17,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -127,28 +126,17 @@ func (g *geminiInterpreter) Interpret(ctx context.Context, in InterpretRequest) 
 
 // classifyGeminiError は、SDK の誤りを分類する。文字列は見ない（本文・設定の写しが入る）。
 func classifyGeminiError(err error) error {
-	var apiErr genai.APIError
-	var netErr net.Error
-	var syntaxErr *json.SyntaxError
-	var typeErr *json.UnmarshalTypeError
-	switch {
-	case errors.Is(err, errResponseTooLarge):
-		return providerFailure(ErrBadOutput, "too_large")
-	case errors.As(err, &syntaxErr) || errors.As(err, &typeErr):
-		// 200 なのに、応答が JSON ではない
-		return providerFailure(ErrBadOutput, "bad_response")
-	case errors.As(err, &apiErr):
+	return classifyProviderError(err, func(err error) error {
+		var apiErr genai.APIError
+		if !errors.As(err, &apiErr) {
+			return nil
+		}
 		if apiErr.Code == http.StatusTooManyRequests || apiErr.Status == "RESOURCE_EXHAUSTED" {
 			return providerFailure(ErrLimited, "http_429")
 		}
 		// 状態の数字だけを残す（400 の schema の拒否・401/403 のキー・404 のモデル・5xx・3xx のリダイレクト）
 		return providerFailure(ErrUnavailable, fmt.Sprintf("http_%d", apiErr.Code))
-	case errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &netErr) && netErr.Timeout()):
-		return providerFailure(ErrUnavailable, "timeout")
-	case errors.Is(err, context.Canceled):
-		return providerFailure(ErrUnavailable, "canceled")
-	}
-	return providerFailure(ErrUnavailable, "transport")
+	})
 }
 
 // geminiResult は、応答から JSON と使用量を取り出す。終了理由が正常終了（STOP）以外・候補なし・空・壊れた JSON は失敗。思考の部分は読まない。
@@ -181,12 +169,9 @@ func geminiResult(response *genai.GenerateContentResponse, model string) (Interp
 			}
 		}
 	}
-	output := []byte(strings.TrimSpace(text.String()))
-	if len(output) == 0 {
-		return InterpretResult{}, providerFailure(ErrBadOutput, "empty")
-	}
-	if !json.Valid(output) {
-		return InterpretResult{}, providerFailure(ErrBadOutput, "bad_json")
+	output, err := providerOutput(text.String())
+	if err != nil {
+		return InterpretResult{}, err
 	}
 	result := InterpretResult{JSON: output, Model: model}
 	if usage := response.UsageMetadata; usage != nil {

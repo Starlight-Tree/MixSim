@@ -6,9 +6,11 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"regexp"
 	"strings"
@@ -68,6 +70,43 @@ func providerReason(err error) string {
 		return pe.reason
 	}
 	return "other"
+}
+
+// classifyProviderError は、呼び出しの誤りを分類する。文字列は見ない（提供元の本文が入る）。
+// apiFailure は、SDK が返す HTTP の誤りの分類（HTTP の誤りでなければ nil）。
+func classifyProviderError(err error, apiFailure func(error) error) error {
+	var syntaxErr *json.SyntaxError
+	var typeErr *json.UnmarshalTypeError
+	switch {
+	case errors.Is(err, errResponseTooLarge):
+		return providerFailure(ErrBadOutput, "too_large")
+	case errors.As(err, &syntaxErr) || errors.As(err, &typeErr):
+		// 200 なのに、応答が JSON ではない
+		return providerFailure(ErrBadOutput, "bad_response")
+	}
+	if failure := apiFailure(err); failure != nil {
+		return failure
+	}
+	var netErr net.Error
+	switch {
+	case errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &netErr) && netErr.Timeout()):
+		return providerFailure(ErrUnavailable, "timeout")
+	case errors.Is(err, context.Canceled):
+		return providerFailure(ErrUnavailable, "canceled")
+	}
+	return providerFailure(ErrUnavailable, "transport")
+}
+
+// providerOutput は、応答の文字を JSON として返す。空・壊れた JSON は失敗。
+func providerOutput(text string) ([]byte, error) {
+	output := []byte(strings.TrimSpace(text))
+	if len(output) == 0 {
+		return nil, providerFailure(ErrBadOutput, "empty")
+	}
+	if !json.Valid(output) {
+		return nil, providerFailure(ErrBadOutput, "bad_json")
+	}
+	return output, nil
 }
 
 // newProviderHTTPClient は、リダイレクトを追わず（キーのヘッダーを別の場所へ送らない）、応答の大きさを制限し、時間切れを持つ。

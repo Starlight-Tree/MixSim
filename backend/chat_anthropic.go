@@ -20,7 +20,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -147,27 +146,16 @@ func (a *anthropicInterpreter) Interpret(ctx context.Context, in InterpretReques
 // 429（レート・層の上限）と 402（支払い）は ErrLimited。ほかの 4xx・5xx・529 は ErrUnavailable で、状態の数字だけを残す
 // （400 は、schema の拒否のほか、残高切れ・自分で決めた支出上限の停止でも返る。区別は Console で見る）。
 func classifyAnthropicError(err error) error {
-	var apiErr *anthropic.Error
-	var netErr net.Error
-	var syntaxErr *json.SyntaxError
-	var typeErr *json.UnmarshalTypeError
-	switch {
-	case errors.Is(err, errResponseTooLarge):
-		return providerFailure(ErrBadOutput, "too_large")
-	case errors.As(err, &syntaxErr) || errors.As(err, &typeErr):
-		// 200 なのに、応答が JSON ではない
-		return providerFailure(ErrBadOutput, "bad_response")
-	case errors.As(err, &apiErr):
+	return classifyProviderError(err, func(err error) error {
+		var apiErr *anthropic.Error
+		if !errors.As(err, &apiErr) {
+			return nil
+		}
 		if apiErr.StatusCode == http.StatusTooManyRequests || apiErr.StatusCode == http.StatusPaymentRequired {
 			return providerFailure(ErrLimited, fmt.Sprintf("http_%d", apiErr.StatusCode))
 		}
 		return providerFailure(ErrUnavailable, fmt.Sprintf("http_%d", apiErr.StatusCode))
-	case errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &netErr) && netErr.Timeout()):
-		return providerFailure(ErrUnavailable, "timeout")
-	case errors.Is(err, context.Canceled):
-		return providerFailure(ErrUnavailable, "canceled")
-	}
-	return providerFailure(ErrUnavailable, "transport")
+	})
 }
 
 // anthropicResult は、応答から JSON と使用量を取り出す。終了理由が正常終了（end_turn）以外・空・壊れた JSON は失敗。思考の部分は読まない。
@@ -190,12 +178,9 @@ func anthropicResult(response *anthropic.Message, model string) (InterpretResult
 			text.WriteString(part.Text)
 		}
 	}
-	output := []byte(strings.TrimSpace(text.String()))
-	if len(output) == 0 {
-		return InterpretResult{}, providerFailure(ErrBadOutput, "empty")
-	}
-	if !json.Valid(output) {
-		return InterpretResult{}, providerFailure(ErrBadOutput, "bad_json")
+	output, err := providerOutput(text.String())
+	if err != nil {
+		return InterpretResult{}, err
 	}
 	usage := response.Usage
 	thinking := int(usage.OutputTokensDetails.ThinkingTokens)

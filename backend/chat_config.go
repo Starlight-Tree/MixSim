@@ -81,59 +81,61 @@ func newInterpreterFromEnv(get func(string) string, logf func(string, ...any)) I
 		logf("チャットの提供元が未設定です（自由入力は 503）")
 		return nil
 	case providerAnthropic:
-		return anthropicFromEnv(get, logf)
+		return anthropicSetup.fromEnv(get, logf)
 	case providerGeminiAPI:
-		return geminiFromEnv(get, logf)
+		return geminiSetup.fromEnv(get, logf)
 	default:
 		logf("CHAT_PROVIDER が正しくありません（使えるのは %s・%s だけ）。チャットの自由入力は 503 です", providerAnthropic, providerGeminiAPI)
 		return nil
 	}
 }
 
-func anthropicFromEnv(get func(string) string, logf func(string, ...any)) Interpreter {
-	model := strings.TrimSpace(get("ANTHROPIC_MODEL"))
-	if model == "" {
-		model = defaultAnthropicModel
-	}
-	// キーは、前後の空白も含めて見る（空白・改行が混ざったキーは、貼り付けの誤りなので、直させる）
-	key := get("ANTHROPIC_API_KEY")
-	if problem := anthropicKeyProblem(key); problem != "" {
-		logf("%s。チャットの自由入力は 503 です", problem)
-		return nil
-	}
-	if problem := anthropicModelProblem(model); problem != "" {
-		logf("%s。チャットの自由入力は 503 です", problem)
-		return nil
-	}
-	interpreter, err := newAnthropicInterpreter(anthropicConfig{APIKey: key, Model: model})
-	if err != nil {
-		logf("Claude API の設定を使えません: %v。チャットの自由入力は 503 です", err)
-		return nil
-	}
-	logf("チャットの提供元: %s（モデル %s）", providerAnthropic, model)
-	return interpreter
+// providerSetup は、提供元ごとの設定（環境変数の名前・既定のモデル・作る関数）。
+type providerSetup struct {
+	provider     string // CHAT_PROVIDER の値
+	label        string // ログに出す名前
+	keyName      string
+	modelName    string
+	defaultModel string
+	build        func(key, model string) (Interpreter, error)
 }
 
-func geminiFromEnv(get func(string) string, logf func(string, ...any)) Interpreter {
-	model := strings.TrimSpace(get("GEMINI_MODEL"))
+var anthropicSetup = providerSetup{
+	provider: providerAnthropic, label: "Claude API",
+	keyName: "ANTHROPIC_API_KEY", modelName: "ANTHROPIC_MODEL", defaultModel: defaultAnthropicModel,
+	build: func(key, model string) (Interpreter, error) {
+		return newAnthropicInterpreter(anthropicConfig{APIKey: key, Model: model})
+	},
+}
+
+var geminiSetup = providerSetup{
+	provider: providerGeminiAPI, label: "Gemini API",
+	keyName: "GEMINI_API_KEY", modelName: "GEMINI_MODEL", defaultModel: defaultGeminiModel,
+	build: func(key, model string) (Interpreter, error) {
+		return newGeminiInterpreter(context.Background(), geminiConfig{APIKey: key, Model: model})
+	},
+}
+
+func (p providerSetup) fromEnv(get func(string) string, logf func(string, ...any)) Interpreter {
+	model := strings.TrimSpace(get(p.modelName))
 	if model == "" {
-		model = defaultGeminiModel
+		model = p.defaultModel
 	}
 	// キーは、前後の空白も含めて見る（空白・改行が混ざったキーは、貼り付けの誤りなので、直させる）
-	key := get("GEMINI_API_KEY")
-	if problem := geminiKeyProblem(key); problem != "" {
+	key := get(p.keyName)
+	if problem := keyProblem(p.keyName, key); problem != "" {
 		logf("%s。チャットの自由入力は 503 です", problem)
 		return nil
 	}
-	if problem := geminiModelProblem(model); problem != "" {
+	if problem := modelProblem(p.modelName, model); problem != "" {
 		logf("%s。チャットの自由入力は 503 です", problem)
 		return nil
 	}
-	interpreter, err := newGeminiInterpreter(context.Background(), geminiConfig{APIKey: key, Model: model})
+	interpreter, err := p.build(key, model)
 	if err != nil {
-		logf("Gemini API の設定を使えません: %v。チャットの自由入力は 503 です", err)
+		logf("%s の設定を使えません: %v。チャットの自由入力は 503 です", p.label, err)
 		return nil
 	}
-	logf("チャットの提供元: %s（モデル %s）", providerGeminiAPI, model)
+	logf("チャットの提供元: %s（モデル %s）", p.provider, model)
 	return interpreter
 }

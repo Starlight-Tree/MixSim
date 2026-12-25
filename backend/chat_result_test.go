@@ -44,8 +44,8 @@ func TestFixedRepliesInGuideHaveOnlyTheResumeButton(t *testing.T) {
 		turns := map[string]chatTurn{
 			"範囲外":  d.withExamples(d.fixedTurn(c.state, kindOutOfScope, textOutOfScope)),
 			"聞き返し": d.withExamples(d.fixedTurn(c.state, kindClarify, textClarify)),
-			"あいさつ": d.talkTurn(c.state, opGreeting),
-			"使い方":  d.talkTurn(c.state, opHelp),
+			"あいさつ": d.talkTurn(c.state, opGreeting, "こんにちは"),
+			"使い方":  d.talkTurn(c.state, opHelp, "使い方は？"),
 		}
 		for name, turn := range turns {
 			if len(turn.reply.Actions) != 1 || turn.reply.Actions[0].Label != c.label || turn.reply.Actions[0].Op.Type != opGuideResume {

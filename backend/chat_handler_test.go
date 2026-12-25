@@ -138,6 +138,20 @@ func TestChatTextEndToEnd(t *testing.T) {
 		}
 	})
 
+	t.Run("あいさつの返事は、発話のあいさつに合わせる（文は Go の固定の文）", func(t *testing.T) {
+		for text, want := range map[string]string{
+			"おはよう": textGreetingMorning, "おはようございます！": textGreetingMorning, "お早うございます": textGreetingMorning,
+			"こんばんは": textGreetingEvening, "こんばんわ": textGreetingEvening,
+			"こんにちは": textGreeting, "はじめまして": textGreeting,
+		} {
+			env := newChatEnv(t, scripted(aiOutput(t, map[string]any{"action": "greeting"})), 20, 100)
+			got := decodeChat(t, env.post(t, "u1", textTurn(text)))
+			if got.Reply.Kind != kindSmalltalk || got.Reply.Headline != want {
+				t.Errorf("%s: %q %q", text, got.Reply.Kind, got.Reply.Headline)
+			}
+		}
+	})
+
 	t.Run("状態を引き継ぐ", func(t *testing.T) {
 		env := newChatEnv(t, scripted(aiOutput(t, map[string]any{"action": "lookup_mixes", "mix_keys": []string{"m2", "m3"}})), 20, 100)
 		first := decodeChat(t, env.post(t, "u1", textTurn("4.5:1と3:1を比べて")))

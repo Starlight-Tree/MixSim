@@ -436,7 +436,7 @@ func (s *server) chatText(w http.ResponseWriter, r *http.Request, req chatReques
 		turn = data.withExamples(data.fixedTurn(state, kindOutOfScope, textOutOfScope))
 		s.logf("チャット op=%s %s", opOutOfScope, logTail)
 	case read.kind == opGreeting || read.kind == opThanks || read.kind == opHelp:
-		turn = data.talkTurn(state, read.kind)
+		turn = data.talkTurn(state, read.kind, text)
 		s.logf("チャット op=%s %s", read.kind, logTail)
 	default:
 		turn = data.withExamples(data.fixedTurn(state, kindClarify, textClarify))

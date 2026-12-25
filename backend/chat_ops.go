@@ -221,10 +221,14 @@ const (
 	textUnreadable = "読み取れませんでした。言い換えるか、選択肢を使ってください。"
 	textOutOfScope = "その質問には答えられません。登録した配合・材料・測定結果と、配合の計算について答えます。"
 	// あいさつ・お礼・使い方の質問への、固定の返事
-	textGreeting = "こんにちは。登録した配合・材料・測定結果について、質問できます。"
-	textThanks   = "どういたしまして。ほかに聞きたいことがあれば、どうぞ。"
-	textHelp     = "登録した配合・材料・測定結果を、探したり、比べたり、単価を調べたりできます。配合を一緒に考える、ガイドモードもあります。"
-	textHasMore  = "ほかの質問は、続けて聞いてください。"
+	textGreeting = "こんにちは。" + textGreetingRest
+	// 朝と夜のあいさつには、出だしを合わせる（greetingText）
+	textGreetingMorning = "おはようございます。" + textGreetingRest
+	textGreetingEvening = "こんばんは。" + textGreetingRest
+	textGreetingRest    = "登録した配合・材料・測定結果について、質問できます。"
+	textThanks          = "どういたしまして。ほかに聞きたいことがあれば、どうぞ。"
+	textHelp            = "登録した配合・材料・測定結果を、探したり、比べたり、単価を調べたりできます。配合を一緒に考える、ガイドモードもあります。"
+	textHasMore         = "ほかの質問は、続けて聞いてください。"
 )
 
 // chatTurn は、1 回の応答の中身。
@@ -268,9 +272,20 @@ func (d *chatData) withExamples(turn chatTurn) chatTurn {
 	return turn
 }
 
+// greetingText は、あいさつへの返事。発話の語に出だしを合わせる（おはよう・こんばんは。ほかは「こんにちは。」）。
+func greetingText(utterance string) string {
+	switch {
+	case strings.Contains(utterance, "おはよ"), strings.Contains(utterance, "お早う"):
+		return textGreetingMorning
+	case strings.Contains(utterance, "こんばん"):
+		return textGreetingEvening
+	}
+	return textGreeting
+}
+
 // talkTurn は、あいさつ・お礼・使い方の質問への固定の返事（文は AI に作らせない）。
-func (d *chatData) talkTurn(state chatState, action string) chatTurn {
-	text := map[string]string{opGreeting: textGreeting, opThanks: textThanks, opHelp: textHelp}[action]
+func (d *chatData) talkTurn(state chatState, action, utterance string) chatTurn {
+	text := map[string]string{opGreeting: greetingText(utterance), opThanks: textThanks, opHelp: textHelp}[action]
 	turn := d.fixedTurn(state, kindSmalltalk, text)
 	if action == opThanks {
 		return turn

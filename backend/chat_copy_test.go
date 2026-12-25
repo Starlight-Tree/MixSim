@@ -59,6 +59,8 @@ func TestFixedReplyCopy(t *testing.T) {
 		{"聞き返し", textClarify, "読み取れませんでした"},
 		{"読めなかった", textUnreadable, "読み取れませんでした"},
 		{"あいさつ", textGreeting, ""},
+		{"朝のあいさつ", textGreetingMorning, ""},
+		{"夜のあいさつ", textGreetingEvening, ""},
 		{"お礼", textThanks, ""},
 		{"使い方", textHelp, ""},
 		{"続きの案内", textHasMore, ""},

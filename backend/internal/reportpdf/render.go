@@ -55,15 +55,32 @@ var (
 
 // Render は、レポートを A3 横 1 枚の PDF にする。紙いっぱいに収まる最大の大きさ（1.5 倍から 0.05 刻みで下げる。下限は 0.7 倍）で描く。
 func Render(doc Doc) ([]byte, error) {
+	// フォントの解析は重いので、1 回だけにして、大きさを試す間で使い回す
+	fonts := &gopdf.FontContainer{}
+	if err := errors.Join(fonts.AddTTFFontData(familyRegular, fontRegular), fonts.AddTTFFontData(familyBold, fontBold)); err != nil {
+		return nil, fmt.Errorf("フォントを読めません: %w", err)
+	}
 	for scale := 1.5; ; scale -= 0.05 {
-		out, bottom, limit, err := draw(doc, scale)
+		pdf, bottom, limit, err := draw(doc, fonts, scale)
 		if err != nil {
 			return nil, err
 		}
 		if bottom <= limit || scale < 0.72 {
-			return out, nil
+			return encode(pdf)
 		}
 	}
+}
+
+// encode は、描いた紙を PDF のバイト列にする。
+func encode(pdf *gopdf.GoPdf) ([]byte, error) {
+	out, err := pdf.GetBytesPdfReturnErr()
+	if err != nil {
+		return nil, err
+	}
+	if len(out) == 0 || !strings.HasPrefix(string(out[:5]), "%PDF-") {
+		return nil, errors.New("PDF を作れませんでした")
+	}
+	return out, nil
 }
 
 type widthKey struct {
@@ -297,10 +314,7 @@ func (p *pen) grid(x, y float64, widths []float64, rows [][]gcell) float64 {
 		var rowH float64
 		for i, c := range row {
 			span := max(c.span, 1)
-			w := 0.0
-			for j := 0; j < span && col+j < len(widths); j++ {
-				w += widths[col+j]
-			}
+			w := spanWidth(widths, col, span)
 			inner := w - 2*p.padX()
 			p.font(c.bold, bodyPt)
 			lh := p.lineH()
@@ -325,10 +339,7 @@ func (p *pen) grid(x, y float64, widths []float64, rows [][]gcell) float64 {
 		cx := x
 		for i, c := range row {
 			span := max(c.span, 1)
-			w := 0.0
-			for j := 0; j < span && col+j < len(widths); j++ {
-				w += widths[col+j]
-			}
+			w := spanWidth(widths, col, span)
 			fill := c.fill
 			if fill == nil {
 				fill = &colWhite
@@ -693,8 +704,7 @@ func (p *pen) strength(s Strength, x, y, w float64) float64 {
 		p.rule(px, sy(v), px+pw, sy(v), colGrid, 0.15)
 		p.text(plainNumber(v), px-1.4*p.k, sy(v)+mm(p.size)*0.33, colMuted, "right")
 	}
-	p.rule(px, py, px, py+ph, colAxis, 0.25)
-	p.rule(px, py+ph, px+pw, py+ph, colAxis, 0.25)
+	p.axes(px, py, pw, ph)
 	for _, t := range []int{1, 3, 7, 14, 21, 28} {
 		p.rule(sx(float64(t)), py+ph, sx(float64(t)), py+ph+0.9*p.k, colAxis, 0.25)
 		p.text(strconv.Itoa(t), sx(float64(t)), py+ph+mm(p.size)*1.55+0.6, colMuted, "center")
@@ -719,9 +729,7 @@ func (p *pen) strength(s Strength, x, y, w float64) float64 {
 	p.polyline(curve, colLine, 0.5)
 
 	if s.Limit != nil {
-		p.pdf.SetCustomLineType([]float64{1.2, 0.9}, 0)
-		p.rule(sx(0), sy(*s.Limit), sx(28), sy(*s.Limit), colGoal, 0.35)
-		p.pdf.SetLineType("solid")
+		p.goalRule(sx(0), sx(28), sy(*s.Limit), 1.2, 0.9)
 		p.font(false, 6.5)
 		p.text("目標 "+plainNumber(*s.Limit)+" 以上", sx(0)+1.2*p.k, sy(*s.Limit)-0.9*p.k, colGoal, "left")
 	}
@@ -734,21 +742,12 @@ func (p *pen) strength(s Strength, x, y, w float64) float64 {
 
 	// 凡例
 	p.font(false, 6.8)
-	lx := x
-	key := func(label string, draw func(x, cy float64)) {
-		draw(lx, y+1.6*p.k)
-		p.text(label, lx+4.6*p.k, p.baseline(y, 3.2*p.k), colBody, "left")
-		lx += 4.6*p.k + p.width(label) + 3.5*p.k
-	}
+	key := p.legend(x, y)
 	key("配合の値", func(x, cy float64) { p.dot(x+1.5*p.k, cy, 1.1*p.k, &colLine, &colWhite, 0.3) })
 	key("曲線", func(x, cy float64) { p.rule(x, cy, x+3.4*p.k, cy, colLine, 0.5) })
 	key(fmt.Sprintf("曲線の ±%d%%", int(math.Round(s.Band*100))), func(x, cy float64) { p.box(x, cy-1.2*p.k, 3.4*p.k, 2.4*p.k, &colBand, nil, 0) })
 	if s.Limit != nil {
-		key("目標", func(x, cy float64) {
-			p.pdf.SetCustomLineType([]float64{0.9, 0.7}, 0)
-			p.rule(x, cy, x+3.4*p.k, cy, colGoal, 0.35)
-			p.pdf.SetLineType("solid")
-		})
+		key("目標", func(x, cy float64) { p.goalRule(x, x+3.4*p.k, cy, 0.9, 0.7) })
 	}
 	y += 4.2 * p.k
 	y += p.note(s.Note, x, y, w)
@@ -824,8 +823,7 @@ func (p *pen) scatter(s Scatter, x, y, w float64) float64 {
 		p.rule(px, sy(v), px+pw, sy(v), colGrid, 0.15)
 		p.text(plainNumber(v), px-1.4*p.k, sy(v)+mm(p.size)*0.33, colMuted, "right")
 	}
-	p.rule(px, py, px, py+ph, colAxis, 0.25)
-	p.rule(px, py+ph, px+pw, py+ph, colAxis, 0.25)
+	p.axes(px, py, pw, ph)
 	for i := 0; xMin+float64(i)*xStep <= xMax+xStep/2; i++ {
 		v := xMin + float64(i)*xStep
 		p.rule(sx(v), py+ph, sx(v), py+ph+0.9*p.k, colAxis, 0.25)
@@ -835,9 +833,7 @@ func (p *pen) scatter(s Scatter, x, y, w float64) float64 {
 
 	// 目標の線（以下）
 	if s.Limit != nil {
-		p.pdf.SetCustomLineType([]float64{1.2, 0.9}, 0)
-		p.rule(px, sy(*s.Limit), px+pw, sy(*s.Limit), colGoal, 0.35)
-		p.pdf.SetLineType("solid")
+		p.goalRule(px, px+pw, sy(*s.Limit), 1.2, 0.9)
 		p.font(false, 6.5)
 		p.text("目標 "+plainNumber(*s.Limit)+" 以下", px+pw-0.6*p.k, sy(*s.Limit)-0.9*p.k, colGoal, "right")
 	}
@@ -928,37 +924,52 @@ func (p *pen) scatter(s Scatter, x, y, w float64) float64 {
 
 	// 凡例
 	p.font(false, 6.8)
-	lx := x
-	key := func(label string, draw func(x, cy float64)) {
-		draw(lx, y+1.6*p.k)
-		p.text(label, lx+4.6*p.k, p.baseline(y, 3.2*p.k), colBody, "left")
-		lx += 4.6*p.k + p.width(label) + 3.5*p.k
-	}
+	key := p.legend(x, y)
 	key("登録の配合", func(x, cy float64) { p.dot(x+1.5*p.k, cy, 1.1*p.k, &colAxis, &colWhite, 0.3) })
 	key("この配合", func(x, cy float64) { p.dot(x+1.5*p.k, cy, 1.7*p.k, &colLine, &colWhite, 0.4) })
 	if s.Limit != nil {
-		key("目標", func(x, cy float64) {
-			p.pdf.SetCustomLineType([]float64{0.9, 0.7}, 0)
-			p.rule(x, cy, x+3.4*p.k, cy, colGoal, 0.35)
-			p.pdf.SetLineType("solid")
-		})
+		key("目標", func(x, cy float64) { p.goalRule(x, x+3.4*p.k, cy, 0.9, 0.7) })
 	}
 	y += 4.2 * p.k
 	y += p.note(s.Note, x, y, w)
 	return y - top
 }
 
+/* ---------- 図の共通の部品 ---------- */
+
+// axes は、縦と横の軸の線。
+func (p *pen) axes(px, py, pw, ph float64) {
+	p.rule(px, py, px, py+ph, colAxis, 0.25)
+	p.rule(px, py+ph, px+pw, py+ph, colAxis, 0.25)
+}
+
+// goalRule は、目標の横の破線。
+func (p *pen) goalRule(x0, x1, y, dash, gap float64) {
+	p.pdf.SetCustomLineType([]float64{dash, gap}, 0)
+	p.rule(x0, y, x1, y, colGoal, 0.35)
+	p.pdf.SetLineType("solid")
+}
+
+// legend は、凡例の項目を左から順に置く関数を返す。draw は、項目の印を描く。
+func (p *pen) legend(x, y float64) func(label string, draw func(x, cy float64)) {
+	return func(label string, draw func(x, cy float64)) {
+		draw(x, y+1.6*p.k)
+		p.text(label, x+4.6*p.k, p.baseline(y, 3.2*p.k), colBody, "left")
+		x += 4.6*p.k + p.width(label) + 3.5*p.k
+	}
+}
+
 /* ---------- 紙 1 枚 ---------- */
 
 // draw は、縮尺 scale で 1 枚に描く。下端の位置（mm）と、収める限界を返す。
-func draw(doc Doc, scale float64) (out []byte, bottom, limit float64, err error) {
-	pdf := &gopdf.GoPdf{}
+func draw(doc Doc, fonts *gopdf.FontContainer, scale float64) (pdf *gopdf.GoPdf, bottom, limit float64, err error) {
+	pdf = &gopdf.GoPdf{}
 	// ページの大きさは、単位（mm）で渡す（A3 横: 420 × 297 mm）。定義済みの PageSizeA4 などは pt で、mm の単位には使えない
 	pdf.Start(gopdf.Config{Unit: gopdf.UnitMM, PageSize: gopdf.Rect{W: pageW, H: pageH}})
-	if err = pdf.AddTTFFontData(familyRegular, fontRegular); err != nil {
+	if err = pdf.AddTTFFontFromFontContainer(familyRegular, fonts); err != nil {
 		return nil, 0, 0, fmt.Errorf("フォントを読めません: %w", err)
 	}
-	if err = pdf.AddTTFFontData(familyBold, fontBold); err != nil {
+	if err = pdf.AddTTFFontFromFontContainer(familyBold, fonts); err != nil {
 		return nil, 0, 0, fmt.Errorf("フォントを読めません: %w", err)
 	}
 	pdf.SetInfo(gopdf.PdfInfo{Title: doc.Title, Author: "MixSim", Creator: "MixSim", Producer: "MixSim", CreationDate: doc.Created})
@@ -1051,12 +1062,14 @@ func draw(doc Doc, scale float64) (out []byte, bottom, limit float64, err error)
 	if p.err != nil {
 		return nil, 0, 0, p.err
 	}
-	out, err = pdf.GetBytesPdfReturnErr()
-	if err != nil {
-		return nil, 0, 0, err
+	return pdf, bottom, limit, nil
+}
+
+// spanWidth は、表の col 列目から span 列ぶんの幅。
+func spanWidth(widths []float64, col, span int) float64 {
+	w := 0.0
+	for _, width := range widths[min(col, len(widths)):min(col+span, len(widths))] {
+		w += width
 	}
-	if len(out) == 0 || !strings.HasPrefix(string(out[:5]), "%PDF-") {
-		return nil, 0, 0, errors.New("PDF を作れませんでした")
-	}
-	return out, bottom, limit, nil
+	return w
 }

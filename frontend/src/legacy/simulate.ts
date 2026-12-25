@@ -4,19 +4,16 @@
 
 import "./history.ts"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.ts を参照）
 import {
-  CURINGS,
-  curingLabel,
   state,
   statusLine,
   switchView,
 } from "./script.ts";
-import type { ReportCondition } from "./report.ts";
 import { cloneOf, createElement, find, required } from "./dom.ts";
 import type { Cell } from "./types.ts";
 import { dismissPending } from "./propose.ts";
 import { formatSentAt } from "./sent-at.ts";
-import { SEARCH_TITLE, sendSearch, setLastSearchMixes, setDeclinedSuggestion } from "./ask.ts";
-import { chatRestoring, recordAction, recordLog, leaveHistory, renderHistory } from "./history.ts";
+import { SEARCH_TITLE, sendSearch, setDeclinedSuggestion } from "./ask.ts";
+import { chatRestoring, recordLog, leaveHistory, renderHistory } from "./history.ts";
 import { askTurn, chooseAction, resetTurnState, sendGuideText } from "./chat-api.ts";
 import { renderGuideTrail, resetGuideView } from "./guide-view.ts";
 import { renderReports } from "./report-list.ts";
@@ -40,18 +37,13 @@ let designDone = false;
 // 会話が始まったあと（最初の画面ではない）と、設計の完了後の入力欄
 const FOLLOW_UP_PLACEHOLDER = "続けて質問する…";
 
-// 返事を待つ部品（followUps は、出し直す質問の前の候補の表。questionMessage は、質問の吹き出し）と、質問を出し直す関数
+// 返事を待つ部品（followUps は、出し直す質問の前の候補の表。questionMessage は、質問の吹き出し）
 type ChatPart = HTMLElement & { followUps?: ChatPart; questionMessage?: HTMLElement };
 let chatPending: ChatPart | null = null;
-let chatRepeat: (() => void) | null = null;
-// 入力を読み取る関数（null なら同じ質問に戻る）
 
 // ほかのファイルは、import した名前に代入できない。書き換えは、次の関数で行う
 function setChatPending(value: ChatPart | null) {
   chatPending = value;
-}
-function setChatRepeat(value: (() => void) | null) {
-  chatRepeat = value;
 }
 // 処理中は送れない。番号が変わった会話の処理は止まる
 let chatBusy = false;
@@ -102,16 +94,15 @@ function createChatButton(label: string, className: string, onClick: () => void)
 }
 
 // 選んだら、内容を自分の吹き出しにする
-type ChatChoice = { label: string; className?: string; onChoose: () => void; record?: boolean };
+type ChatChoice = { label: string; className?: string; onChoose: () => void };
 function askButtons(message: Element, choices: ChatChoice[], listClass = "chat-actions") {
   const actions = createElement("div", listClass);
-  choices.forEach(({ label, className = "chip", onChoose, record = true }) => {
+  choices.forEach(({ label, className = "chip", onChoose }) => {
     actions.append(
       createChatButton(label, className, () => {
         actions.remove();
         find("#chat-panel-slot").replaceChildren();
         chatPending = null;
-        if (record) recordAction("button", label);
         addChatMessage("user", label);
         onChoose();
       }),
@@ -188,8 +179,6 @@ function showPanel(panel: HTMLElement) {
   });
 }
 
-const chatConditionLabel = ({ curingId, age }: ReportCondition) =>
-  `${curingLabel(required(CURINGS.get(curingId), `養生 ${curingId}`))}・材齢 ${age} 日`;
 const CHAT_ENTRY_TITLE = "何の配合を考えますか？";
 
 // 最初の画面のアイコンと見出し
@@ -209,7 +198,6 @@ function showChatEntry(focus: boolean) {
   entry.append(...createEntryHead(SEARCH_TITLE));
   find("#chat-log").append(entry);
   chatPending = entry;
-  chatRepeat = null;
   if (focus) find<HTMLElement>("#chat-input").focus({ preventScroll: true });
 }
 
@@ -227,7 +215,6 @@ function showFieldEntry(actions: TurnAction[]) {
   entry.append(icon, title, list);
   find("#chat-log").append(entry);
   chatPending = entry;
-  chatRepeat = null;
   if (entryFocus && !chatRestoring) {
     const first = list.firstElementChild;
     if (first instanceof HTMLElement) first.focus({ preventScroll: true });
@@ -309,7 +296,6 @@ function setMode(mode: ChatMode, { resume = true }: { resume?: boolean } = {}) {
   }
   if (!log.children.length) return;
   dismissQuestion();
-  chatRepeat = null;
   addChatDivider(CHAT_MODES[mode].divider);
   if (send) void askTurn({ type: "op", op: START_GUIDE }, { mode: "sim" });
   else revealChat(required(log.lastElementChild, "最後の発言"));
@@ -343,7 +329,6 @@ function startGuideChat(op: TurnOp) {
 function showWaiting() {
   const session = chatSession;
   chatBusy = true;
-  chatRepeat = null;
   updateChatSend();
   const spinner = createElement("span", "chat-spinner");
   spinner.setAttribute("aria-hidden", "true");
@@ -395,7 +380,6 @@ function startNewChat({ stay = false }: { stay?: boolean } = {}) {
   chatPending = null;
   chatMode = "search";
   designDone = false;
-  setLastSearchMixes([]);
   setDeclinedSuggestion(null);
   resetTurnState();
   resetGuideView();
@@ -467,7 +451,6 @@ export {
   chatMode,
   designDone,
   chatPending,
-  chatRepeat,
   chatBusy,
   chatSession,
   addChatMessage,
@@ -479,7 +462,6 @@ export {
   createChoicePanel,
   createPanelOption,
   showPanel,
-  chatConditionLabel,
   addChatDivider,
   dismissQuestion,
   setMode,
@@ -490,7 +472,6 @@ export {
   renderSimulate,
   renderReports,
   setChatPending,
-  setChatRepeat,
   enterGuideMode,
   showFieldEntry,
   addUserChoice,

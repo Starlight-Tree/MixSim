@@ -8,8 +8,8 @@ import (
 	"slices"
 )
 
-// ガイドの前提の値。画面の frontend/src/lib/screen-settings.ts の CHAT_SETTINGS.plan と同じ。ここを正本にして、
-// 画面が Go の回答を読む形に変わったら、画面側は消す。配合・種類の id は、サンプルのデータ（backend/seed/seed.sql）の番号。
+// ガイドの前提の値（ここが正本）。種類の id は、画面の frontend/src/lib/screen-settings.ts（plan.type_id）にもある。
+// 配合・種類の id は、サンプルのデータ（backend/seed/seed.sql）の番号。
 const (
 	guideFieldConcrete    = "コンクリート"
 	guideTypeID           = 1   // 提案できる種類（断熱コンクリート）

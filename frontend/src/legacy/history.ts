@@ -12,7 +12,7 @@ import { planParagraph } from "./propose.ts";
 import { showSuggestion } from "./ask.ts";
 import { renderResponse } from "./chat-api.ts";
 import { currentGuideField, currentGuideTitle, markPickedCandidate } from "./guide-view.ts";
-import { chatMode, chatSession, addChatMessage, addUserChoice, setMode, setReplaySentAt, sendChatText, startNewChat } from "./simulate.ts";
+import { chatSession, addChatMessage, addUserChoice, setMode, setReplaySentAt, sendChatText, startNewChat } from "./simulate.ts";
 import { parseSentAt } from "./sent-at.ts";
 import { isRecord } from "./turn-util.ts";
 import type { TurnOp, TurnResponse } from "./chat-types.ts";
@@ -126,25 +126,6 @@ function designTitleOf() {
   // 質問から始めて分野を選んだだけなら、質問が題
   const field = currentGuideField();
   return field && fieldOfText(firstTextOf()) ? `${field}の配合` : null;
-}
-
-// 操作を実行する前に呼ぶ
-function recordAction(t: string, v: string) {
-  if (chatRestoring) return;
-  const record = (chatRecord ??= {
-    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    title: "",
-    decided: null,
-    start: chatMode,
-    actions: [],
-    // この後すぐ、操作の時刻にする
-    updatedAt: 0,
-  });
-  record.actions.push({ t, v });
-  record.updatedAt = Date.now();
-  storeHistory([record, ...loadHistory().filter((entry) => entry.id !== record.id)].slice(0, HISTORY_LIMIT));
-  // 題は、結果が出てから決める
-  setTimeout(syncHistory, 0);
 }
 
 // 会話の流れの記録（API の回答を受けたあと・選んだあとに呼ぶ）
@@ -427,4 +408,4 @@ window.addEventListener("storage", (event) => {
 renderHistory();
 
 export type { LogItem, Suggestion };
-export { chatRestoring, recordAction, recordLog, syncHistory, leaveHistory, renderHistory, reportsOfChat, TRASH_PATH };
+export { chatRestoring, recordLog, syncHistory, leaveHistory, renderHistory, reportsOfChat, TRASH_PATH };

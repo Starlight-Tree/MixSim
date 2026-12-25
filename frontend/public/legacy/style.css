@@ -2165,16 +2165,12 @@ button.chat-option:hover { background: var(--tag-bg); }
 .report-key--dash { width: 18px; border-top: 2px dashed var(--series-1); }
 .report-key--band { width: 18px; height: 10px; border-radius: 2px; background: color-mix(in srgb, var(--series-1) 18%, transparent); }
 .report-key--goal { width: 18px; border-top: 2px solid var(--text); }
-.report-key--front { width: 18px; border-top: 2px solid var(--series-2); }
-.report-key--area { width: 18px; height: 10px; border-radius: 2px; background: color-mix(in srgb, var(--series-3) 18%, transparent); }
 
 .report-chart { min-height: 0; }
 .report-chart svg { width: 100%; height: auto; }
 .report-band { fill: var(--series-1); fill-opacity: 0.14; }
 .report-line { fill: none; stroke: var(--series-1); stroke-width: 2; stroke-dasharray: 6 4; stroke-linejoin: round; stroke-linecap: round; }
 .report-goal { stroke: var(--text); stroke-width: 1.5; }
-.report-area { fill: var(--series-3); fill-opacity: 0.12; }
-.report-front { fill: none; stroke: var(--series-2); stroke-width: 2; stroke-linejoin: round; }
 .report-dot { fill: var(--muted); stroke: var(--bg); stroke-width: 2; }
 .report-dot.is-selected { fill: var(--series-1); }
 .report-cursor { fill: none; stroke: var(--text); stroke-width: 1.5; pointer-events: none; }
@@ -2190,16 +2186,6 @@ button.chat-option:hover { background: var(--tag-bg); }
   margin-right: 4px;
   color: var(--muted);
   font-size: 12px;
-}
-
-.report-axis { min-height: 30px; }
-
-.report-axis[aria-pressed='true'],
-.report-axis[aria-pressed='true']:hover {
-  border-color: var(--primary);
-  background: var(--tag-bg);
-  color: var(--text);
-  font-weight: 700;
 }
 
 /* 会話の左端の目印（自分の発言ごとに 1 本。押すと、その発言へ移動する。列の左に余白があるときだけ出る） */

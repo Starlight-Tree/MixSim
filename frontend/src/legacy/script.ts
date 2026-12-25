@@ -190,12 +190,6 @@ const recipeOf = (mixId: number): RecipeItem[] =>
 const unitAmountOf = (mixId: number, materialId: number) =>
   DB.mix_unit_amounts.find((row) => row.mix_id === mixId && row.material_id === materialId)?.unit_kg_per_m3 ?? null;
 
-// 1 m³ の材料ごとの量（配合表の順）
-const unitsOf = (mixId: number) =>
-  recipeOf(mixId)
-    .sort((a, b) => byColumnOrder(a.material, b.material))
-    .map(({ material }) => ({ material, kg: unitAmountOf(mixId, material.id) }));
-
 const usedMixesOf = (material: Material) => DB.mixes.filter((mix) => recipeOf(mix.id).some((item) => item.material.id === material.id));
 
 // 気乾の含水率（材齢 28 日の測定）
@@ -249,12 +243,6 @@ const lowestKgPriceOf = (material: Material) => {
   const cheapest = priceOptions(material.id)[0];
   return cheapest ? kgPriceOf(cheapest.id) : null;
 };
-
-// 最安の kg 単価で計算した 1 m³ の材料費。単価のない材料は含めない。量に空欄があれば null
-const costPerM3Of = (units: { material: Material; kg: number | null }[]) =>
-  units.some(({ kg }) => kg === null)
-    ? null
-    : Math.round(units.reduce((sum, { material, kg }) => sum + (kg ?? 0) * (lowestKgPriceOf(material) ?? 0), 0));
 
 // 材料費に使う荷姿（未選択なら最安）
 function chosenPackage(materialId: number) {
@@ -1356,9 +1344,9 @@ window.mixsimStart = () => {
 export {
   CONDUCTIVITY_UNIT, CONDUCTIVITY_TEMPERATURE, CONDUCTIVITY_HEADING, MEASURES, HIT_RADIUS, MATERIALS, MIXES, BATCHES,
   SPECIMENS, CURINGS, PROPERTIES, METHODS, SPEC_ITEMS, companyName, materialLabel, typeNameOf, shortTypeNameOf,
-  mixTypeName, MEASUREMENTS, curingLabel, measureOf, RESULTS, recipeOf, unitAmountOf, unitsOf, usedMixesOf,
+  mixTypeName, MEASUREMENTS, curingLabel, measureOf, RESULTS, recipeOf, unitAmountOf, usedMixesOf,
   airDryMoistureOf, airDryGravityOf, average, differenceOf, kgPriceOf, packagesOf, PACKAGE_KEY_COLUMNS, latestPricesOf,
-  priceOptions, lowestKgPriceOf, costPerM3Of, chosenPackage, costOf, formatValue, formatYen, formatKgPrice, state,
+  priceOptions, lowestKgPriceOf, chosenPackage, costOf, formatValue, formatYen, formatKgPrice, state,
   tabPanel, statusLine, createSvg, createIcon, fillTable, createTableHead, createTableBody, createSortButton, sortItems,
   keepNoteTogether, markSelectedRow, createBar, createDotName, createMixName, renderChoices, formatDensity,
   byColumnOrder, ratioOf, isCement, isLightweight, amountUnitOf, amountFromKg, batchAmountOf, formatAmount,

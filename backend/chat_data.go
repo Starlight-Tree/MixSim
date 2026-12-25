@@ -14,8 +14,7 @@ import (
 	"strings"
 )
 
-// チャットの前提の値。画面の frontend/src/lib/screen-settings.ts の CHAT_SETTINGS（default_condition・plan.type_id）と同じ。
-// ここを正本にして、画面が Go の回答を読む形に変わったら、画面側は消す。
+// チャットの前提の値（ここが正本）。種類の id は、画面の frontend/src/lib/screen-settings.ts（plan.type_id）にもある。
 const (
 	chatCuringWaterID = 1  // 水中
 	chatCuringAirID   = 2  // 気中

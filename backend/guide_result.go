@@ -178,32 +178,6 @@ func (r *guideRun) proposal(plan *guidePlan, g guideDesign, total float64, order
 	return reply
 }
 
-// planFacts は、配合の中身の要点（軽量骨材があれば P:C などの容積比）。
-func (d *chatData) planFacts(plan *guidePlan) (symbol, ratio string, hasLight bool, waterCement, air string) {
-	var water, cement float64
-	for _, r := range plan.ratios {
-		if r.material.Name == "水" {
-			water += r.ratio
-		}
-	}
-	for _, r := range plan.ratios {
-		if isCement(r.material) {
-			cement += r.ratio
-		}
-	}
-	for _, r := range plan.ratios {
-		if isLightweight(r.material) {
-			symbol = lightSymbols[d.lightKind(r.material)]
-			if symbol == "" {
-				symbol = "軽量骨材"
-			}
-			ratio, hasLight = lightToCementText(volumeRatio(plan.ratios)), true
-			break
-		}
-	}
-	return symbol, ratio, hasLight, fixedText(float64(water/cement)*100, 0) + "%", fixedText(plan.air, 1) + "%"
-}
-
 // weighSection は、使う材料と量。水は、軽量骨材の吸水分を足した「量る水」。
 // 単位や水の扱いの注記は、表の外の文でなく、材料名の下の補足（sub）にする。
 // withYen のとき（レポート）は、買う金額の列と合計の行を足す。

@@ -39,11 +39,6 @@ function adminAuth(env: AuthEnv): Auth {
   return getAuth(app);
 }
 
-/** 設定がそろっているか。 */
-export function authConfigured(env: AuthEnv = process.env): boolean {
-  return authConfigProblem(env) === null;
-}
-
 type Use<T> = (auth: Auth) => Promise<T>;
 
 /** 認証の道具を use に渡して、その結果を返す。設定が足りなければ null を返す（足りない変数の名前は、ログに 1 回出す）。 */

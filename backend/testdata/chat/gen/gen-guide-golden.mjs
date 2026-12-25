@@ -2,6 +2,9 @@
 //
 //   node backend/testdata/chat/gen/gen-guide-golden.mjs      （リポジトリの直下で。Node 24 以上。型の除去は Node がする）
 //
+// 今の画面のコードでは動かない（画面の計算は、Go に移したあとに消した）。流すときは、消す前のコミット（b5daaac の親）の作業コピーで流す。
+// guide-golden.json は、固定の正解データとしてそのまま使う。
+//
 // 基準にした JS は、今の frontend/src/legacy/*.ts（型を Node が外す。esbuild は使わない。8e08578 の frontend/public/legacy/*.js ではない）。
 // 画面の部品（DOM）と混ざる部分は、一時フォルダーに写した propose.ts の import を、記録するだけの部品に差し替えて取り出す
 // （元のファイルは変えない）。回答の表と文は、実際に画面に出る形（要素の木）で作られるので、木の文字をそのまま正解にする。

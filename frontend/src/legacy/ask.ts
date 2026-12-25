@@ -14,24 +14,19 @@ import {
 } from "./plan.ts";
 import type { Found } from "./plan.ts";
 import { dismissPending } from "./propose.ts";
-import { addChatMessage, getLastSentAt, revealChat, askButtons, setChatRepeat } from "./simulate.ts";
+import { addChatMessage, getLastSentAt, revealChat, askButtons } from "./simulate.ts";
 import { createElement, required } from "./dom.ts";
 import { askTurn, startGuide } from "./chat-api.ts";
 import { startOpOf } from "./guide-input.ts";
 import { recordLog } from "./history.ts";
 import type { Suggestion } from "./history.ts";
-import type { Mix } from "./types.ts";
 
 const SEARCH_TITLE = "何を知りたいですか？";
 
-// 直前の回答の配合（「それを作りたい」の対象）と、断られた案内
-let lastSearchMixes: Mix[] = [];
+// 断られた案内
 let declinedSuggestion: string | null = null;
 
 // ほかのファイルは、import した名前に代入できない。書き換えは、次の関数で行う
-function setLastSearchMixes(value: Mix[]) {
-  lastSearchMixes = value;
-}
 function setDeclinedSuggestion(value: string | null) {
   declinedSuggestion = value;
 }
@@ -40,15 +35,6 @@ const MAKE_INTENT =
   /(?:作り|つくり|打ち|打設し|施工し|断熱し|使い)たい|(?:作る|打つ)(?:には|場合|なら|予定)|(?:作ります|打ちます|施工します)|配合を(?:決め|考え|作り|提案して)|シミュレーション(?:し|を|で)|ガイドモード(?:で|に|を)/;
 
 const isMakeIntent = (text: string, found: Found) => MAKE_INTENT.test(text) || Boolean(found.quantity);
-
-// 「それ」は、直前の回答の配合が 1 件のときだけ
-function carriedOf(text: string, found: Found): Found {
-  const only = lastSearchMixes[0];
-  if (!pickFrom(found) && /それ|これ|この配合|さっきの/.test(text) && lastSearchMixes.length === 1 && only) {
-    return { ...found, mixId: only.id };
-  }
-  return found;
-}
 
 function carriedLinesOf(text: string, found: Found) {
   const lines: string[] = [];
@@ -96,17 +82,15 @@ function showSuggestion({ text, lines, op, key }: Suggestion) {
   );
   // 履歴には、選んだあとの回答と一緒に残す（askTurn）。ここでは記録しない
   askButtons(message, [
-    { label: SUGGEST_LABEL, className: "chip chip--primary", record: false, onChoose: () => startGuide(op, SUGGEST_LABEL) },
+    { label: SUGGEST_LABEL, className: "chip chip--primary", onChoose: () => startGuide(op, SUGGEST_LABEL) },
     {
       label: "このまま会話する",
-      record: false,
       onChoose: () => {
         declinedSuggestion = key;
         askAi(text, "このまま会話する");
       },
     },
   ]);
-  setChatRepeat(null);
   revealChat(message);
   statusLine.textContent = "ガイドモードにするかを聞きました。";
 }
@@ -117,7 +101,7 @@ function showSuggestion({ text, lines, op, key }: Suggestion) {
 function sendSearch(text: string) {
   dismissPending();
   addChatMessage("user", text);
-  const found = carriedOf(text, parseRequest(text));
+  const found = parseRequest(text);
   if (isMakeIntent(text, found) && JSON.stringify(found) !== declinedSuggestion) suggestSimulation(text, found);
   else askAi(text);
 }
@@ -132,7 +116,6 @@ function askAi(text: string, user = text) {
 export {
   SEARCH_TITLE,
   sendSearch,
-  setLastSearchMixes,
   setDeclinedSuggestion,
   showSuggestion,
 };

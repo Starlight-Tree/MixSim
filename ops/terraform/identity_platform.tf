@@ -46,6 +46,15 @@ resource "google_identity_platform_config" "default" {
     }
   }
 
+  # README で公開しているデモのアカウントを、ログインした人が消せないようにする（StoreChat のデモ・店長も同じ）。
+  # 登録は止めない。止めると、初めての人が Google で入れなくなる。
+  client {
+    permissions {
+      disabled_user_deletion = true
+      disabled_user_signup   = false
+    }
+  }
+
   depends_on = [google_project_service.gcp]
 }
 

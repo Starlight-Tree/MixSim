@@ -144,7 +144,6 @@ npx wrangler deploy --config wrangler.jsonc --dry-run --outdir /tmp/mixsim-dry  
 - `--config` は外しません。外して配備すると、wrangler（4.158.0）は `opennextjs-cloudflare deploy` を呼びます。`--dry-run` では呼ばないので、この違いは dry-run では分かりません。
 - `wrangler.jsonc` の `vars`（`BETTER_AUTH_URL`・`API_BASE_URL`）は公開の値です。ログインには、ログインの表の DB への Hyperdrive の binding（名前 `HYPERDRIVE`。クエリのキャッシュは無効。`wrangler.jsonc` にあります）と、Worker の Secret（`BETTER_AUTH_SECRET`・`GOOGLE_CLIENT_ID`・`GOOGLE_CLIENT_SECRET`）が要ります。Secret は Git に入れず、Cloudflare に直接登録します（配備しても残ります）。
 - Workers では、ログインの DB 接続を要求ごとに作って閉じます（接続は 1 本。接続先は Hyperdrive で、`DATABASE_URL` は使いません）。手元の Node は、1 つの接続プールを使い回します（`frontend/src/lib/auth.ts`）。
-- GitHub Actions の `Deploy`（`.github/workflows/deploy.yml`）は、まだ使いません。GitHub の environment `production` などの準備が済んでいないので、実行しないでください。
 - プライバシーポリシー（`/privacy`）は、受け取る情報・ブラウザーに保存するもの・使うサービスを変えたら直します。
 
 ## データを変える

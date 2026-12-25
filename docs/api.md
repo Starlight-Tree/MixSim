@@ -311,7 +311,7 @@ AI を呼ぶ自由入力だけを数えます。値は仮で、環境変数で�
 - 成功は 200 で、`Content-Type: application/pdf`・`Content-Disposition: attachment; filename="mixsim-report.pdf"`・`Cache-Control: no-store`。失敗は、ほかの経路と同じ JSON（`{"detail","code"}`）です。
 - ログイン・AI・回数は使いません。DB は、チャットと同じ読み取り（覚えた結果）だけです。
 - 公開の URL なので、同時に作る数を 2 に絞り、いっぱいのときは 429 `too_fast`（`Retry-After` つき）を返します。画面は、作っている間はボタンを押せなくします。
-- 内容が 1 枚に収まらないときは、文字と余白を 1.2 倍から 0.7 倍の間で縮めて収めます。
+- 内容が 1 枚に収まらないときは、文字と余白を 1.5 倍から 0.7 倍の間で縮めて収めます。
 - 日本語のフォントは BIZ UDPGothic（Regular・Bold。SIL Open Font License 1.1。`backend/internal/reportpdf/fonts/`。ライセンスの全文は同じフォルダーの `OFL.txt`）を、実行ファイルに埋め込んでいます。PDF には、使った文字だけが入ります。
 
 ### エラー

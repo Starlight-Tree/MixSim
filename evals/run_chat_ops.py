@@ -6,7 +6,7 @@
 返事の本文は判定しない（固定の文は `backend/chat_copy_test.go` が規則で点検する。人が読むときは --show-replies）。
 
 何も付けないと、送らずに件数だけを出す。送るのは --run。API は実際の AI（CHAT_PROVIDER の提供元）を呼ぶので、
-質問文が Google へ送られる（無料のキー。送るのは架空のデータと試しの発話だけ）。標準ライブラリだけで動く。
+質問文が提供元へ送られる（Claude API は有料。送るのは架空のデータと試しの発話だけ）。標準ライブラリだけで動く。
 """
 
 from __future__ import annotations

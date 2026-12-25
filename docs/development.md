@@ -121,13 +121,14 @@ API を変えていなければ、`git status frontend/src/legacy/fixtures` に�
 
 | 部分 | 動かす場所 | 配備と操作 |
 |---|---|---|
-| 画面（Next.js） | Cloudflare Workers の `mixsim` | 手元の端末から配備する（[手順](#cloudflare-workers-向けのビルドと配備)） |
-| API（Go） | Cloud Run の `mixsim-api`（`asia-northeast1`） | 手元で `backend/` の Docker イメージ（linux/amd64）を作り、Artifact Registry に送って配備する |
+| 画面（Next.js） | Cloud Run の `mixsim`（`asia-northeast1`） | 手元で `frontend/` の Docker イメージ（linux/amd64）を作り、Artifact Registry に送って、`gcloud run deploy` でイメージだけを替える（コマンドは [ops/alloydb/](../ops/alloydb/README.md#7-確かめる)） |
+| API（Go） | Cloud Run の `mixsim-api-v2`（`asia-northeast1`。AlloyDB Auth Proxy のサイドカーつき） | `backend/` のイメージで、画面と同じ |
 | DB | AlloyDB Express | 表の作成とサンプルデータは、GitHub Actions で流す（[本番の DB](#本番の-db)） |
 
-- API の接続文字列（プール接続）は Git に入れず、Secret Manager から Cloud Run に渡します。
+- Cloud Run の設定（環境変数・台数・メモリーなど）は、Terraform で変えます（[ops/terraform/](../ops/terraform/README.md)）。
+- API の接続文字列は Git に入れず、Secret Manager から Cloud Run に渡します。
 - ログインはできますが、API の `MATERIAL_REGISTER_EMAILS` を設定していないので、材料はだれも登録できません。
-- 回数の制限は、画面の Worker にだけ入れています（同じ接続元から 60 秒に 60 回まで。数は Cloudflare の拠点ごとの、おおよその値）。API（Cloud Run）を直接呼ぶ分の制限と、DB の定期バックアップは、まだ入れていません。
+- 回数の制限は、画面のサーバーの入口（`frontend/proxy.ts`）で、同じ接続元から 60 秒に 60 回までにしています（数は Cloud Run の 1 台ごとの、おおよその値）。API（Cloud Run）を直接呼ぶ分の制限と、DB の定期バックアップは、まだ入れていません。
 
 ## Cloudflare Workers 向けのビルドと配備
 
@@ -215,7 +216,6 @@ gh workflow run db.yml --ref main -f action=status
 - `src/legacy/` の TypeScript は ES modules で、Next が 1 つのまとまりに束ねます。ページの描画の後に、`src/components/LegacyScripts.tsx` が入口の `main.ts` を `import()` で読み込みます（取れなかったとき、実行の途中で例外が出たときは、「画面の読み込みに失敗しました」を出します）。`import()` は `typeof window` の分岐の中に置いています。外すと、画面の JS がサーバー側（Worker）の束ねにも入り、Worker が大きくなります。ファイルは互いに import していて、実行順は各ファイルの最初の import（1 つ前のファイル）で決まります。この行は、並べ替えたり消したりしないでください。最後まで読めたら `window.mixsimStart()` で最初の画面を出します。
 - 全部のファイルを TypeScript にしてあり、`npm run typecheck` が strict で見ます。`.ts` を import するときは、拡張子まで書きます（`./data.ts`）。`types.ts` は共通の型、`dom.ts` は型つきの小さな部品（`find`・`required` など。あるはずの要素や値がなければ、原因が分かる文で止めます）です。
 - ほかのファイルの名前は、`export` と `import` で使います。`import` した名前には代入できないので、ほかのファイルの変数は `setChatPending()` などの関数で書き換えます。
-- チャットが画面に出す SQL（`simulate.js` の `CHAT_SQL`）は実行しません。直すときは、画面の表を作る `CHAT_RESULTS` も合わせます。
 - `src/components/Markup.tsx` は画面の骨組みです。JS が中身を書き換えるので、状態を持たせず、再描画しないようにします。
 - チャットの計算の前提と質問の選択肢（目標、割増など）は、API の `backend/guide_state.go` が正本です。画面だけの設定値は `src/lib/screen-settings.ts` にあります。サンプルデータの id は、この 2 つのほか、`src/legacy/ask.js`（材料・配合の種類）と `src/legacy/plan.js`（配合の種類・養生）にも直接書いてあります。サンプルデータの id が変わったら、全部合わせます。
 - 確認は PC 幅の Chrome で行います（スマホ・Safari・Firefox は要件外）。

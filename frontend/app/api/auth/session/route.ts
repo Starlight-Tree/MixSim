@@ -1,6 +1,7 @@
 import { demoEmail, isSameOriginRequest, isSecureContext, sessionSetCookie } from '../../../../src/lib/auth-config.ts';
 import { createSession, LoginRefused, withAuth } from '../../../../src/lib/auth.ts';
 import { logAuthError } from '../../../../src/lib/auth-log.ts';
+import { readBody } from '../../../../src/lib/read-body.ts';
 
 // ログインの最後の 1 回。ブラウザーが Google でログインして受け取った ID トークンを受け取り、確かめて、セッション Cookie に替える（src/lib/auth.ts）。
 //   - この画面からの呼び出しだけを受ける（Sec-Fetch-Site が same-origin でない呼び出し・それが無くて Origin が違う呼び出しは、別のサイトが本人に代わってログインさせる試みなので断る）。
@@ -16,8 +17,8 @@ const json = (status: number, body: Record<string, unknown>, headers: Record<str
 export async function POST(request: Request): Promise<Response> {
   if (!isSameOriginRequest(request.headers)) return json(403, { error: 'invalid_request' });
   if (!(request.headers.get('content-type') ?? '').toLowerCase().startsWith('application/json')) return json(415, { error: 'invalid_request' });
-  const body = await request.text();
-  if (new TextEncoder().encode(body).length > MAX_BODY_BYTES) return json(413, { error: 'invalid_request' });
+  const body = await readBody(request, MAX_BODY_BYTES);
+  if (body === null) return json(413, { error: 'invalid_request' });
 
   let idToken: unknown;
   try {

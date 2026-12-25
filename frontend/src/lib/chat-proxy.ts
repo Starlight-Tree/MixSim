@@ -1,5 +1,7 @@
 // チャットの中継（app/api/chat/ の 2 本）で共通の部分。要求の検査・API（Go）への送信・失敗の応答。
 // ヘッダーの追加（認証・接続元）と、成功の応答の形は、それぞれの route が持つ。
+import { readBody } from './read-body.ts';
+
 const API_BASE_URL = process.env.API_BASE_URL ?? 'http://localhost:8600';
 const TIMEOUT_MS = 25_000; // API 側の全体（22 秒）より長く、web の Cloud Run の時間切れ（60 秒）より短く
 const MAX_BODY_BYTES = 16 * 1024; // API の上限と同じ
@@ -14,9 +16,7 @@ export async function readChatBody(request: Request): Promise<string | Response>
   if (!(request.headers.get('content-type') ?? '').toLowerCase().startsWith('application/json')) {
     return errorResponse(415, 'invalid_request', '形式が正しくありません');
   }
-  const body = await request.text();
-  if (new TextEncoder().encode(body).length > MAX_BODY_BYTES) return errorResponse(413, 'invalid_request', '長すぎます');
-  return body;
+  return (await readBody(request, MAX_BODY_BYTES)) ?? errorResponse(413, 'invalid_request', '長すぎます');
 }
 
 /** API に POST する。つながらないときは 502（接続先などを画面に出さないよう、固定の文にする）。 */

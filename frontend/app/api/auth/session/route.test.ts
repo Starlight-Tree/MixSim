@@ -74,6 +74,31 @@ describe('POST /api/auth/session', () => {
     expect(state.calls).toEqual([]);
   });
 
+  it('大きすぎる本文は、最後まで読まずに断る（Content-Length で分かれば、まったく読まない）', async () => {
+    let pulled = 0;
+    const big = (headers: Record<string, string>) =>
+      new Request('https://mixsim.example.test/api/auth/session', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin', ...headers },
+        body: new ReadableStream<Uint8Array>(
+          {
+            pull(controller) {
+              pulled += 1;
+              controller.enqueue(new Uint8Array(1024).fill(97));
+              if (pulled === 1024) controller.close();
+            },
+          },
+          { highWaterMark: 0 },
+        ),
+        duplex: 'half',
+      } as RequestInit);
+    expect((await POST(big({ 'content-length': String(1024 * 1024) }))).status).toBe(413);
+    expect(pulled).toBe(0);
+    expect((await POST(big({}))).status).toBe(413);
+    expect(pulled).toBeLessThanOrEqual(10);
+    expect(state.calls).toEqual([]);
+  });
+
   it('設定が足りないときは 503、確かめられないトークンは 401（理由は返さず、Cookie も置かない）', async () => {
     state.result = null;
     const notConfigured = await POST(post({ idToken: 'x' }));

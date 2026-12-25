@@ -72,7 +72,7 @@ Google Cloud のプロジェクトを `ops/terraform/` で作ります（`identi
 | `ANTHROPIC_MODEL` | 空なら `claude-haiku-5-5`。`-latest` の別名は使えない |
 | `GEMINI_API_KEY` | Gemini API のキー（`CHAT_PROVIDER=gemini_api`）。空白・改行・全角が混ざっていると使えない |
 | `GEMINI_MODEL` | 空なら `gemini-3.5-flash-lite`。`-latest` の別名は使えない |
-| `CHAT_DAILY_LIMIT_USER` / `CHAT_DAILY_LIMIT_ALL` | 1 日（日本時間）の自由入力の上限。1 人 50・全体 300 が既定 |
+| `CHAT_DAILY_LIMIT_USER` / `CHAT_DAILY_LIMIT_ANON` / `CHAT_DAILY_LIMIT_ALL` | 1 日（日本時間）の自由入力の上限。1 人 50・未ログインの人たち全員で 100・全体 300 が既定 |
 | `CHAT_MAX_OUTPUT_TOKENS` | 1 回の出力の上限（思考を含む）。既定 1024 |
 
 Claude API は有料です（使ったトークンの分だけ。無料枠はありません）。Anthropic の Console で、このアプリ専用のワークスペースを作ってキーを作り、組織の月間支出上限（Spend limits）を小さい額に決めてから使います。Claude の Max プランには、毎月の API クレジットが付きます（Console の組織を紐づけて使う。Claude Code には使えない）。

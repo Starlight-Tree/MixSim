@@ -31,6 +31,7 @@ Express の制限（同じ概要より）: PostgreSQL 18 だけ／ストレー�
 
 - gcloud に、本人の資格情報でログイン済み。書き込みは本人の資格情報で行う（スクリプトは、閲覧専用のサービスアカウントになりすます設定が環境にあっても、書き込みのときだけ外す）。
 - `../terraform/terraform.tfvars` と `backend.hcl` がある（例は `*.example`）。Terraform の認証は、`providers.tf` の先頭のコメントのとおり。
+- デモ用のメールは、`TF_VAR_demo_login_email` で渡す（[../terraform/README.md](../terraform/README.md#流し方) の「流し方」）。渡さないと、手順 6 で作る画面の `/login` に、メールの入力欄が出ない。
 
 ### 1. Express を作る
 

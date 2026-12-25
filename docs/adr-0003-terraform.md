@@ -25,7 +25,7 @@
 | AlloyDB Express のクラスターとインスタンス | 公式の概要が、Express の操作手段に Terraform を挙げていない（確かめた日: 2026-12-05）。`ops/alloydb/create-express.sh` で作る |
 | Google ログインの OAuth クライアントの ID とシークレット、デモ用の利用者 | シークレットが状態に入るため。`ops/identity-platform/set-google-idp.sh`（利用者は `create-demo-user.sh`）で入れる |
 | プロジェクト・フォルダー・請求先のひも付け | 誤って消すと、全部が止まる |
-| Cloud Run のスペンドキャップ | 使っているプロバイダーの版の `google_billing_budget` に、`spendCap` が無い。Console で扱う |
+| Cloud Run のスペンドキャップ | 使っているプロバイダーの版の `google_billing_budget` に、`spendCap` が無い。Budget API か Console で扱う |
 | Cloudflare・Prisma Postgres・GitHub・Infisical | 資源が少ない、または、接続情報が状態に入る、または、管理用の認証情報が別に要る |
 
 ## 理由

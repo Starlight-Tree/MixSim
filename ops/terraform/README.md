@@ -79,9 +79,9 @@ terraform apply
 認証なしで見る人は、このディレクトリの `.tf` を読んでください（本番の設定そのものです）。権限のある人は、次のコマンドで本番との一致を確かめられます（読み取りだけ）。
 
 ```sh
-terraform state list                                  # 管理中の資源の一覧
-terraform state show google_cloud_run_v2_service.web  # 1 つの資源の中身
-terraform plan                                        # コードと本番の差分（No changes なら一致）
+terraform state list                                       # 管理中の資源の一覧
+terraform state show 'google_cloud_run_v2_service.web[0]'  # 1 つの資源の中身
+terraform plan                                             # コードと本番の差分（No changes なら一致）
 ```
 
 - `state show` は値をそのまま表示します（Web 用の API キー、デモ用のメールなど）。画面の共有や貼り付けに気をつけてください。

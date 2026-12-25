@@ -8,7 +8,7 @@ COPY *.go ./
 COPY internal ./internal
 COPY migrations ./migrations
 COPY seed ./seed
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /api .
+RUN --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /api .
 
 FROM gcr.io/distroless/static-debian12
 COPY --from=build /api /api

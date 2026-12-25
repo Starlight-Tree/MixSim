@@ -127,6 +127,12 @@ func TestSchemaRejects(t *testing.T) {
 		{"種類の違う製品の値", foreign, `INSERT INTO insulation_values (product_id, type_id, item_id, value) VALUES (1, 2, (SELECT id FROM insulation_items WHERE code = 'repellency'), 1)`},
 		{"数値と文字の両方", check, `UPDATE insulation_values SET value_text = 'x' WHERE product_id = 1 AND value IS NOT NULL`},
 		{"数値も文字もない", check, `UPDATE insulation_values SET value = NULL, value_text = NULL WHERE product_id = 1`},
+		{"学習データの値が 0", check, `UPDATE training_results SET value = 0 WHERE training_mix_id = 1`},
+		{"モデルの中身がない", notNull, `INSERT INTO prediction_models (name, version, description) VALUES ('x', '1', 'x')`},
+		{"予測値が幅の外", check, `
+			WITH m AS (INSERT INTO prediction_models (name, version, description, model) VALUES ('x', '1', 'x', '{}') RETURNING id)
+			INSERT INTO predictions (model_id, mix_id, mix_type_id, curing_condition_id, property_id, age_days, moisture_state, value, low, high)
+			SELECT id, 1, 1, 1, 3, 28, '絶乾', 0.5, 0.51, 0.6 FROM m`},
 		{"グラフの項目が 2 つ", unique, `UPDATE insulation_type_items SET is_chart = true WHERE type_id = 1`},
 	} {
 		tx, err := conn.Begin(ctx)
@@ -288,6 +294,7 @@ func TestReadsAreSentInOneBatch(t *testing.T) {
 		"配合":     func() error { _, err := store.Mixes(ctx, nil); return err },
 		"測定":     func() error { _, err := store.TestResults(ctx); return err },
 		"保温材":    func() error { _, err := store.Insulation(ctx); return err },
+		"予測":     func() error { _, err := store.PredictionBasis(ctx); return err },
 	} {
 		*sent = sentSQL{}
 		if err := read(); err != nil {

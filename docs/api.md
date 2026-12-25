@@ -1,6 +1,6 @@
 # REST API
 
-Go の API（`backend/`）。`POST /api/materials`（材料の登録。許可した人のログインが必要）と `POST /api/chat/turn`（チャット。使った回数の記録だけを書く）、`POST /api/chat/report-pdf`（レポートの PDF。何も書かない）のほかは読み取りだけで、表にない方法は 405 です（`HEAD` は `GET` の経路で使えます）。画面は、Next.js のサーバーがこの API を呼びます（ブラウザーは直接呼びません）。
+Go の API（`backend/`）。`POST /api/materials`（材料の登録。許可した人のログインが必要）と `POST /api/chat/turn`（チャット。使った回数の記録だけを書く）、`POST /api/chat/report-pdf`（レポートの PDF。何も書かない）、`POST /api/predictions`（物性の予測。書くのは、最初に学習したモデルだけ）のほかは読み取りだけで、表にない方法は 405 です（`HEAD` は `GET` の経路で使えます）。画面は、Next.js のサーバーがこの API を呼びます（ブラウザーは直接呼びません）。
 
 ローカルの URL は `http://localhost:8600` です。応答は JSON です。公開中の API（Cloud Run）も、`GET` はログインなしで呼べます（[公開中の構成](development.md#公開中の構成)）。
 
@@ -17,6 +17,7 @@ Go の API（`backend/`）。`POST /api/materials`（材料の登録。許可し
 | `GET /api/insulation-products` | 保温材の種類と試験項目（`types`・`items`）、製品と値（`products[].values`） |
 | `POST /api/chat/turn` | チャットの 1 回の発話（またはボタンの操作）に、1 つの回答を返す（下の「チャット」） |
 | `POST /api/chat/report-pdf` | ガイドのレポートを、A3 横 1 枚の PDF にして返す（下の「レポートの PDF」） |
+| `POST /api/predictions` | 断熱コンクリートの配合から、物性の予測値・95% の幅・モデルの誤差・範囲外の項目を返す（下の「[予測](#予測)」） |
 
 ## 読み取りのキャッシュ
 
@@ -39,6 +40,7 @@ API のプロセス（`api`）が読む環境変数です。値はリポジト�
 | `DB_MAX_CONNS` | 5 | 同時に張る DB の接続の上限（1〜100） |
 | `AUTH_ISSUER`・`AUTH_KEYS_URL`・`AUTH_AUDIENCE` | なし | ログインの確認（Identity Platform のセッション Cookie の JWT）の設定。発行元（`iss`）・Google の公開鍵の URL・対象（`aud`）。3 つともそろわないと、材料の登録は 503 で、チャットの自由入力は全員を未ログインとして数えます（起動は止めません）。値は下の表 |
 | `MATERIAL_REGISTER_EMAILS` | 空 | 材料を登録できる人（[材料の登録](#材料の登録)） |
+| `PREDICTOR_URL` | 空 | 予測のサービス（`predictor/`）の URL。空・http(s) の URL でないときは、予測だけが 503 です（起動は止めません） |
 
 本番の API は、Cloud Run `mixsim-api-v2`（AlloyDB Express）です。旧 API `mixsim-api`（Prisma Postgres）は、2026-12-06 に削除しました。`mixsim-api-v2` の値は、次のとおりです。
 
@@ -412,6 +414,40 @@ AI を呼ぶ自由入力だけを数えます。値は仮で、環境変数で�
 
 画面の JS（`frontend/src/legacy/*.ts`）を基準にした正解データ（`backend/testdata/chat/guide-golden.json`。作り方は `backend/testdata/chat/gen/gen-guide-golden.mjs`）と、数値は相対誤差 1e-9、文字列は完全一致で照合します（`backend/chat_guide_golden_test.go`）。登録の配合 7 と 2 配合の間 14 × 養生 2 × 材齢 2 の値、目標の組と境目の値、作る量の 3 方式（割り切れる回数・0.1 m³ の境）× 割増 × ミキサーの金額と荷姿、緩和、パレート、通しの操作（選択肢を乱数でたどった 124 通りと、結果の格子）を比べています。結果の回答の形を整理した（2026-12-05）あとの結果の記録は、生成スクリプトでなく、正解データを直接直してあります（`gen-guide-golden.mjs` は整理前の形。次に記録を作り直すなら、先にそれを直します）。同点は「先のもの」が勝ちます（`slices.SortStableFunc`。map の順に頼りません）。丸めは、最短の 10 進表現を文字のまま四捨五入します（`toLocaleString` と同じ文字）。
 
+## 予測
+
+`POST /api/predictions`。断熱コンクリートの配合から、絶乾比重・熱伝導率（平均温度 23℃）・圧縮強度を予測します。ログインと回数は要りません。画面とチャットは、まだ使っていません。
+
+**学習データは、すべて自分で作った式から出した架空の値です。誤差（`targets`）は、その式に対する数字で、現実のコンクリートに対する精度ではありません**（[predictor/README.md](../predictor/README.md)）。
+
+```bash
+curl -s http://localhost:8600/api/predictions -H 'Content-Type: application/json' \
+  -d '{"aggregate_id":5,"cement_id":1,"volume_ratio":6,"water_cement_pct":50,"air_content_pct":24.6}'
+```
+
+| 本文の項目（すべて必須） | 意味 |
+|---|---|
+| `aggregate_id` | 軽量骨材（`/api/materials` の id） |
+| `cement_id` | セメント（同上） |
+| `volume_ratio` | P:C・B:C（かさ容積の比。セメントが 1）。0 より大きく 100 未満 |
+| `water_cement_pct` | 水セメント比（%。有効水量）。0 より大きく 1000 未満 |
+| `air_content_pct` | 空気量（%。気泡とすき間の合計）。0 以上 100 未満 |
+
+```jsonc
+// 200（養生 2 × 材齢 2 × 物性 3 の 12 個。id は /api/reference-data のもの）
+{ "model": { "id": 1, "name": "ガウス過程", "version": "1", "description": "断熱コンクリートの架空の学習データ 42 配合で学習",
+             "targets": [ { "property_id": 1, "mean_error": 0.0918, "mean_error_pct": 5.8, "in_range_pct": 93.5 } ] },
+  "out_of_range": [],   // 範囲の外なら [ { "item": "volume_ratio", "value": 9, "low": 3.6, "high": 6.7 } ]
+  "predictions": [ { "curing_condition_id": 1, "property_id": 3, "age_days": 28, "value": 0.423, "low": 0.408, "high": 0.439 } ] }
+```
+
+- `low`・`high` は、95% の幅です。値と幅は、小数 3 桁に丸めます。比重と熱伝導率は絶乾、圧縮強度は、水中養生が湿潤・気中養生が気乾の値です。
+- `targets` は、物性ごとの誤差です。配合ごとに分けた交差検証で、隠した配合を予測して比べた、ずれの平均（`mean_error`。物性の単位）・ずれの割合の平均（`mean_error_pct`）・95% の幅に入った割合（`in_range_pct`）です。
+- `out_of_range` は、学習した範囲（`low`〜`high`。軽量骨材ごと）の外にある項目です。予測値は返しますが、あてになりません。`item` は、本文の 3 つの数値の項目か、`aggregate_bulk_l`（1 m³ に入る軽量骨材のかさ容積 L。3 つの数値から計算）です。
+- 計算は、`predictor/`（Python）の HTTP サービスがします。呼ぶのは API だけで、学習データとモデルを毎回渡します。DB の読み書きは API だけがします。
+- 学習したモデルが DB にないときは、最初の予測のときに、API が学習データで 1 回学習し、`prediction_models`・`prediction_targets` に保存します。モデルは、ほかの読み取りと同じく 1 時間覚えます。
+- `predictor` が止まっているときは 503 です。ほかの経路は、そのまま使えます。学習に失敗しても、次の要求でやり直します。
+
 ## 応答の決まり
 
 - 列の名前は DB と同じです。値のない列は `null` で返し、省略しません。0 件の一覧は `[]` です。
@@ -426,12 +462,12 @@ AI を呼ぶ自由入力だけを数えます。値は仮で、環境変数で�
 
 | 状態 | とき |
 |---|---|
-| 400 | 登録の本文が JSON でない、項目の不足・知らない項目、値が決まりに合わない、大きすぎる |
+| 400 | 登録・予測の本文が JSON でない、項目の不足・知らない項目、値が決まりに合わない、大きすぎる。予測で、材料が軽量骨材・セメントでない、学習していない |
 | 401 | 登録で、JWT がない・受け付けられない（期限切れ、署名・発行元・対象の違いなど）。`WWW-Authenticate: Bearer` が付く |
 | 403 | 登録で、ログインはできているが、許可した人でない（一覧にない・メールが未確認） |
 | 404 | 経路がない、id がない・整数でない |
 | 405 | その経路で使えない方法 |
 | 409 | 同じ名前で、製造会社が空欄の材料がもうある |
-| 415 | 登録の `Content-Type` が `application/json` でない |
+| 415 | 登録・予測の `Content-Type` が `application/json` でない |
 | 500 | 読み書きに失敗した（詳しい理由は出さない。ログはエラーの型だけ） |
-| 503 | 登録で、ログインが未設定・公開鍵を取れない |
+| 503 | 登録で、ログインが未設定・公開鍵を取れない。予測で、予測のサービスが未設定・使えない、学習データがない |

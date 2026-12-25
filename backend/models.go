@@ -3,6 +3,8 @@ package main
 // API の応答の形。列の名前は DB と同じ。値のない列は null で返し、省略しない。
 // db タグは問い合わせの列名。db:"-" は、別の問い合わせの結果を後で入れる欄。
 
+import "encoding/json"
+
 /* ---------- 共通のデータ（GET /api/reference-data） ---------- */
 
 type Company struct {
@@ -261,4 +263,57 @@ type Insulation struct {
 	Types    []InsulationType    `json:"types"`
 	Items    []InsulationItem    `json:"items"`
 	Products []InsulationProduct `json:"products"`
+}
+
+/* ---------- 予測（POST /api/predictions） ---------- */
+
+// NewPrediction は POST /api/predictions で受け取る本文（断熱コンクリートの配合）。
+type NewPrediction struct {
+	AggregateID    int      `json:"aggregate_id"` // 軽量骨材
+	CementID       int      `json:"cement_id"`
+	VolumeRatio    float64  `json:"volume_ratio"` // P:C・B:C（かさ容積の比。セメントが 1）
+	WaterCementPct float64  `json:"water_cement_pct"`
+	AirContentPct  *float64 `json:"air_content_pct"` // nil は項目がない（0 と分ける）
+}
+
+// PredictionTarget は、物性ごとのモデルの誤差（交差検証。学習データが架空なので、現実の精度ではない）。
+type PredictionTarget struct {
+	PropertyID   int     `json:"property_id" db:"property_id"`
+	MeanError    float64 `json:"mean_error" db:"mean_error"`
+	MeanErrorPct float64 `json:"mean_error_pct" db:"mean_error_pct"`
+	InRangePct   float64 `json:"in_range_pct" db:"in_range_pct"`
+}
+
+type PredictionModel struct {
+	ID          int    `json:"id" db:"id"`
+	Name        string `json:"name" db:"name"`
+	Version     string `json:"version" db:"version"`
+	Description string `json:"description" db:"description"`
+	// 学習したモデル。predictor に渡すだけで、応答には出さない
+	Model   json.RawMessage    `json:"-" db:"model"`
+	Targets []PredictionTarget `json:"targets" db:"-"`
+}
+
+// PredictionRange は、学習した範囲（low〜high）の外にある項目。
+type PredictionRange struct {
+	Item  string  `json:"item"`
+	Value float64 `json:"value"`
+	Low   float64 `json:"low"`
+	High  float64 `json:"high"`
+}
+
+// PredictedValue は、養生・材齢・物性ごとの予測値と 95% の幅（low〜high）。
+type PredictedValue struct {
+	CuringConditionID int     `json:"curing_condition_id"`
+	PropertyID        int     `json:"property_id"`
+	AgeDays           int     `json:"age_days"`
+	Value             float64 `json:"value"`
+	Low               float64 `json:"low"`
+	High              float64 `json:"high"`
+}
+
+type PredictionResult struct {
+	Model       PredictionModel   `json:"model"`
+	OutOfRange  []PredictionRange `json:"out_of_range"`
+	Predictions []PredictedValue  `json:"predictions"`
 }

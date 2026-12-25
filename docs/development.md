@@ -9,7 +9,7 @@
 | `frontend/` | Next.js。`app/page.tsx` が API から読み、`src/lib/legacy-db.ts` で画面の形にまとめて渡す |
 | `frontend/src/legacy/` | 画面の TypeScript（ES modules） |
 | `frontend/public/legacy/` | 画面の CSS |
-| `docker-compose.yml` | `db`・`api`・`frontend`。道具の `migrate`・`seed`（profile `tools`） |
+| `docker-compose.yml` | `db`・`api`・`predictor`・`frontend`。道具の `migrate`・`seed`（profile `tools`） |
 | `.devcontainer/` | 開発コンテナ（`dev` とテスト用の `test-db`） |
 
 起動の手順は [README](../README.ja.md#クイックスタート) を見てください。ポートは画面 3600、API 8600 で、どちらも `127.0.0.1` だけに公開します。DB は公開しません。DB を見るときは、ホストで `docker compose exec db psql -U mixsim mixsim` を使います。
@@ -134,7 +134,8 @@ API を変えていなければ、`git status frontend/src/legacy/fixtures` に�
 ## データを変える
 
 - **表の変更:** `backend/migrations/` に次の番号の SQL を足します。適用済みのファイルは書き換えません（チェックサムが変わると止まります）。`DROP` と `TRUNCATE` は使えません。
-- **サンプルデータ:** `backend/seed/seed.sql`。`api seed` は、空の DB にだけ入れます（`DEMO_DATA=allow` が必要で、`APP_ENV=production` では入れません）。行どうしは 1 からの連番の id で指し合うので、行を足すときは末尾に足します。
+- **サンプルデータ:** `backend/seed/seed.sql`。`api seed` は、サンプルデータの表が空のときだけ入れます（`DEMO_DATA=allow` が必要で、`APP_ENV=production` では入れません）。行どうしは 1 からの連番の id で指し合うので、行を足すときは末尾に足します。
+- **予測の学習データ:** `backend/seed/training.sql`。`predictor/` の `python -m mixsim_predictor generate` が書き出すので、手で直しません。`api seed` は、学習データの表が空なら、サンプルデータがもう入っている DB にも入れます。
 - 入れ直すには、DB を空にしてから `migrate` と `seed` を流します。DB のボリュームを消すと、中のデータは戻りません。
 - DB を直接変えた後（`seed` や `psql`）は、`docker compose restart api` で、API が覚えている内容を捨てます。
 - 熱伝導率の結果には、平均温度（`test_temperature_c`）を入れます。ない結果は画面に出ず、違う温度が混ざると画面は読み込みエラーになります。
@@ -160,7 +161,7 @@ DB は `mixsim`、ユーザーは 3 つです。DB に繋ぐのは API v2 だけ
 |---|---|---|---|
 | `status` | 適用済みと未適用のマイグレーションの一覧 | しない | `alloydb-migrator-password` |
 | `migrate` | 未適用のマイグレーションを順に適用し、`mixsim_app` に権限を付ける | する | `alloydb-migrator-password` |
-| `seed` | 架空のサンプルデータを、空の DB に入れる | する | `alloydb-migrator-password` |
+| `seed` | 架空のサンプルデータと予測の学習データのうち、表が空のほうを入れる | する | `alloydb-migrator-password` |
 | `bootstrap` | DB とロールの初期設定（下の `api bootstrap`） | する | `alloydb-postgres-password`・`alloydb-migrator-password`・`alloydb-app-password` |
 
 ```bash

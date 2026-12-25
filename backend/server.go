@@ -39,22 +39,28 @@ type authenticator interface {
 }
 
 type server struct {
-	store   store
-	authn   authenticator // nil = ログインは未設定（材料の登録は 503）
-	allowed registrants   // 材料を登録してよい人
-	logf    func(string, ...any)
-	chat    *chatService // nil = チャットの自由入力は 503（ボタンの操作は使える）
+	store       store
+	authn       authenticator // nil = ログインは未設定（材料の登録は 503）
+	allowed     registrants   // 材料を登録してよい人
+	logf        func(string, ...any)
+	chat        *chatService       // nil = チャットの自由入力は 503（ボタンの操作は使える）
+	predictions *predictionService // nil = 予測は 503
 }
 
-// newServer は経路を組み立てる。POST /api/materials（許可した人のログインが必要）と POST /api/chat/turn のほかは読み取りだけで、決めた方法以外は 405。
-// チャットは未設定（自由入力は 503 chat_disabled）。
+// newServer は経路を組み立てる。書くのは POST /api/materials（許可した人のログインが必要）・POST /api/chat/turn（回数）・POST /api/predictions（最初の学習）だけで、決めた方法以外は 405。
+// チャットと予測は未設定（自由入力と予測は 503）。
 func newServer(s store, authn authenticator, allowed registrants, logf func(string, ...any)) http.Handler {
 	return newServerWithChat(s, authn, allowed, logf, nil)
 }
 
 // newServerWithChat は、チャットの設定つき。
 func newServerWithChat(s store, authn authenticator, allowed registrants, logf func(string, ...any), chat *chatService) http.Handler {
-	srv := &server{store: s, authn: authn, allowed: allowed, logf: logf, chat: chat}
+	return newFullServer(s, authn, allowed, logf, chat, nil)
+}
+
+// newFullServer は、チャットと予測の設定つき。
+func newFullServer(s store, authn authenticator, allowed registrants, logf func(string, ...any), chat *chatService, predictions *predictionService) http.Handler {
+	srv := &server{store: s, authn: authn, allowed: allowed, logf: logf, chat: chat, predictions: predictions}
 	routes := []struct {
 		path    string
 		handler http.HandlerFunc
@@ -82,6 +88,8 @@ func newServerWithChat(s store, authn authenticator, allowed registrants, logf f
 	mux.HandleFunc("/api/chat/turn", methodNotAllowed("POST"))
 	mux.HandleFunc("POST /api/chat/report-pdf", srv.chatReportPDF)
 	mux.HandleFunc("/api/chat/report-pdf", methodNotAllowed("POST"))
+	mux.HandleFunc("POST /api/predictions", srv.createPrediction)
+	mux.HandleFunc("/api/predictions", methodNotAllowed("POST"))
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "見つかりません")
 	})
@@ -254,16 +262,30 @@ func (s *server) requireRegistrant(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// requireJSON は、Content-Type が application/json の要求だけを通す。
+func requireJSON(w http.ResponseWriter, r *http.Request) bool {
+	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {
+		writeError(w, http.StatusUnsupportedMediaType, "Content-Type は application/json にしてください")
+		return false
+	}
+	return true
+}
+
+// readJSON は、limit バイトまでの本文を 1 つの JSON として読む。知らない項目と、後ろの続きは受け付けない。
+func readJSON(w http.ResponseWriter, r *http.Request, limit int64, into any) bool {
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(into) != nil {
+		return false
+	}
+	_, err := decoder.Token()
+	return errors.Is(err, io.EOF)
+}
+
 // readNewMaterial は本文の JSON を読む。決めた 3 項目だけで、どれも空でない 100 文字までの 1 行。
 func readNewMaterial(w http.ResponseWriter, r *http.Request) (NewMaterial, bool) {
 	var material NewMaterial
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&material) != nil {
-		return material, false
-	}
-	// JSON の後ろに、続きがあってはいけない
-	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
+	if !readJSON(w, r, 4096, &material) {
 		return material, false
 	}
 	for _, field := range []*string{&material.Name, &material.Category, &material.NameKana} {
@@ -277,9 +299,7 @@ func readNewMaterial(w http.ResponseWriter, r *http.Request) (NewMaterial, bool)
 }
 
 func (s *server) createMaterial(w http.ResponseWriter, r *http.Request) {
-	// application/json に限る
-	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {
-		writeError(w, http.StatusUnsupportedMediaType, "Content-Type は application/json にしてください")
+	if !requireJSON(w, r) {
 		return
 	}
 	material, ok := readNewMaterial(w, r)

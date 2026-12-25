@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// pgStore は Postgres の読み書き（書くのは CreateMaterial だけ）。NUMERIC は float8、DATE は 'YYYY-MM-DD' の文字にして返す。
+// pgStore は Postgres の読み書き（書くのは CreateMaterial・SavePredictionModel と、チャットの回数の ReserveChatCall だけ）。NUMERIC は float8、DATE は 'YYYY-MM-DD' の文字にして返す。
 // 並びは id（や主キー）の順。画面は、この順を表示の順と色に使う。
 type pgStore struct{ pool *pgxpool.Pool }
 
@@ -32,18 +32,22 @@ func (s pgStore) read(ctx context.Context, fn func(pgx.Tx) error) error {
 	return s.inTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, fn)
 }
 
-// CreateMaterial は材料を 1 件登録して id を返す。書き込むトランザクションは、これだけ。
+// CreateMaterial は材料を 1 件登録して id を返す。
 func (s pgStore) CreateMaterial(ctx context.Context, material NewMaterial) (id int, err error) {
 	err = s.inTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadWrite}, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `INSERT INTO materials (name, category, name_kana) VALUES ($1, $2, $3) RETURNING id`,
 			material.Name, material.Category, material.NameKana).Scan(&id)
 	})
-	// 23505: 一意制約の違反（同じ名前で、製造会社が空欄の材料がある）
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+	// 同じ名前で、製造会社が空欄の材料がある
+	if isUniqueViolation(err) {
 		return 0, errDuplicate
 	}
 	return id, err
+}
+
+func isUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 
 // readAll は、queue が積んだ問い合わせを、まとめて 1 回で送り、同じ時点のデータで読む。
@@ -268,4 +272,66 @@ func (s pgStore) Insulation(ctx context.Context) (data Insulation, err error) {
 		data.Products[i].Values = orEmpty(valuesOf[data.Products[i].ID])
 	}
 	return data, nil
+}
+
+/* ---------- 予測 ---------- */
+
+// PredictionBasis は、いちばん新しいモデルと、学習データ（配合 × 養生 × 材齢の行）。
+func (s pgStore) PredictionBasis(ctx context.Context) (basis predictionBasis, err error) {
+	var (
+		models  []PredictionModel
+		targets []PredictionTarget
+	)
+	err = s.readAll(ctx, func(batch *pgx.Batch) {
+		collect(batch, &models, `
+			SELECT id, name, version, description, model FROM prediction_models ORDER BY id DESC LIMIT 1`)
+		collect(batch, &targets, `
+			SELECT property_id, mean_error::float8 AS mean_error, mean_error_pct::float8 AS mean_error_pct,
+			       in_range_pct::float8 AS in_range_pct
+			FROM prediction_targets WHERE model_id = (SELECT max(id) FROM prediction_models) ORDER BY property_id`)
+		collect(batch, &basis.Rows, `
+			SELECT m.id AS mix_no, a.name AS aggregate, k.name AS cement, m.volume_ratio::float8 AS volume_ratio,
+			       m.water_cement_pct::float8 AS water_cement_pct, m.air_content_pct::float8 AS air_pct,
+			       m.absorbed_water_kg_per_m3::float8 AS absorbed_water_kg_per_m3, c.name AS curing, r.age_days,
+			       (max(r.value) FILTER (WHERE p.name = $1))::float8 AS gravity,
+			       (max(r.value) FILTER (WHERE p.name = $2))::float8 AS conductivity,
+			       (max(r.value) FILTER (WHERE p.name = $3))::float8 AS strength
+			FROM training_results AS r
+			JOIN training_mixes    AS m ON m.id = r.training_mix_id
+			JOIN materials         AS a ON a.id = m.aggregate_id
+			JOIN materials         AS k ON k.id = m.cement_id
+			JOIN curing_conditions AS c ON c.id = r.curing_condition_id
+			JOIN properties        AS p ON p.id = r.property_id
+			GROUP BY m.id, a.id, k.id, c.id, r.age_days
+			ORDER BY m.id, c.id, r.age_days`,
+			measureGravityProperty, measureConductivityProp, measureStrengthProperty)
+	})
+	if err == nil && len(models) > 0 {
+		basis.Model = &models[0]
+		basis.Model.Targets = targets
+	}
+	return basis, err
+}
+
+// SavePredictionModel は、学習したモデルと、物性ごとの誤差を保存する。
+func (s pgStore) SavePredictionModel(ctx context.Context, model newPredictionModel) error {
+	err := s.inTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadWrite}, func(tx pgx.Tx) error {
+		var id int
+		if err := tx.QueryRow(ctx, `INSERT INTO prediction_models (name, version, description, model) VALUES ($1, $2, $3, $4) RETURNING id`,
+			model.Name, model.Version, model.Description, model.Model).Scan(&id); err != nil {
+			return err
+		}
+		batch := &pgx.Batch{}
+		for _, target := range model.Targets {
+			batch.Queue(`
+				INSERT INTO prediction_targets (model_id, mix_type_id, property_id, mean_error, mean_error_pct, in_range_pct)
+				VALUES ($1, $2, (SELECT id FROM properties WHERE name = $3), $4, $5, $6)`,
+				id, model.MixTypeID, target.Property, target.MeanError, target.MeanErrorPct, target.InRangePct)
+		}
+		return tx.SendBatch(ctx, batch).Close()
+	})
+	if isUniqueViolation(err) {
+		return errDuplicate
+	}
+	return err
 }

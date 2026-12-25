@@ -61,7 +61,7 @@ WITH u AS (INSERT INTO chat_usage_daily AS t (usage_date, subject, calls) SELECT
              ON CONFLICT (usage_date, subject) DO UPDATE SET calls = t.calls + 1 WHERE t.calls < $4::int RETURNING calls)
 SELECT (SELECT calls FROM u), (SELECT calls FROM g)`
 
-// ReserveChatCall は、1 回分を予約する。書き込みのトランザクション（CreateMaterial のほかは、これだけ）。
+// ReserveChatCall は、1 回分を予約する。書き込みのトランザクション。
 // 全体の行が新しくできたとき（その日の最初の予約）に、古い行を消す。
 func (s pgStore) ReserveChatCall(ctx context.Context, day time.Time, subject string, userLimit, allLimit int) (reservation chatReservation, err error) {
 	err = s.inTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadWrite}, func(tx pgx.Tx) error {

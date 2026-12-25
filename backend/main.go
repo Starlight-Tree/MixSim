@@ -1,9 +1,9 @@
-// MixSim の API。REST API（書き込みは、許可した人の材料の登録だけ）と、DB の道具（マイグレーション・サンプルデータの投入）。
+// MixSim の API。REST API（利用者が書き込めるのは、許可した人の材料の登録だけ）と、DB の道具（マイグレーション・サンプルデータの投入）。
 //
 //	api               API を起動する（PORT。既定 8000。DB の接続の上限は DB_MAX_CONNS。既定 5）
 //	api migrate       未適用のマイグレーションを流す（--status / --dry-run は DB を変えない）。MIGRATE_APP_ROLE があれば、流したあとに、そのロールへ表と連番の権限を付ける
 //	api bootstrap     管理者の接続（ADMIN_DATABASE_URL）で、DB とロール（migrator・app）を冪等に整える。パスワードは MIGRATOR_PASSWORD・APP_PASSWORD
-//	api seed          架空のサンプルデータを、空の DB に入れる（DEMO_DATA=allow が必要）
+//	api seed          架空のサンプルデータと、予測の学習データを入れる。もう行があるほうは入れない（DEMO_DATA=allow が必要）
 //	api healthcheck   自分の /health に 1 回問い合わせる（コンテナの死活確認）
 package main
 
@@ -74,9 +74,10 @@ func serveMain() int {
 		log.Printf("設定エラー: %v", err)
 		return 1
 	}
+	predictions := newPredictionsFromEnv(os.Getenv, pgStore{pool: pool}, log.Printf)
 	srv := &http.Server{
 		Addr:              ":" + port(),
-		Handler:           newServerWithChat(newCachedStore(pgStore{pool: pool}), newAuthenticator(os.Getenv, log.Printf), newRegistrants(os.Getenv, log.Printf), log.Printf, chat),
+		Handler:           newFullServer(newCachedStore(pgStore{pool: pool}), newAuthenticator(os.Getenv, log.Printf), newRegistrants(os.Getenv, log.Printf), log.Printf, chat, predictions),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,

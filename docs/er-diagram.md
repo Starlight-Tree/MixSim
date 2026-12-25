@@ -1,6 +1,6 @@
 # ER 図
 
-[backend/migrations/0001_schema.sql](../backend/migrations/0001_schema.sql) のテーブルと外部キーを図にしたものです。ビュー（計算した値）、チャットの使用回数の表（`0003_chat_usage.sql` の `chat_usage_daily`）、今は使わないログインの表（`0002_better_auth.sql` の `auth_` の 5 つ。[adr-0002](adr-0002-identity-platform.md#結果)）は含みません。
+[backend/migrations/0001_schema.sql](../backend/migrations/0001_schema.sql) と、予測の [0005_predictions.sql](../backend/migrations/0005_predictions.sql) のテーブルと外部キーを図にしたものです。ビュー（計算した値）、チャットの使用回数の表（`0003_chat_usage.sql` の `chat_usage_daily`）、今は使わないログインの表（`0002_better_auth.sql` の `auth_` の 5 つ。[adr-0002](adr-0002-identity-platform.md#結果)）は含みません。
 
 - 線の `||` の側が「1」、`o{` の側が「多」です。`|o` は、外部キーが空でもよい関係です。
 - 線の文字は、「多」の側が持つ外部キーの列です。`PK` は主キー、`FK` は外部キーです。
@@ -72,7 +72,64 @@ erDiagram
     }
 ```
 
-## 全体（29 テーブル。主キーと外部キーの列だけ）
+## 予測のテーブル（学習データ → モデル → 予測値）
+
+学習データ（`training_mixes`・`training_results`）は、登録の配合と測定結果とは別の表で、画面の一覧には出ません。学習するとモデルが 1 行増え、物性ごとの誤差が `prediction_targets` に入ります。`predictions`（登録の配合の予測値）には、まだ何も入れていません。
+
+```mermaid
+erDiagram
+    training_mixes ||--o{ training_results : "training_mix_id"
+    prediction_models ||--o{ prediction_targets : "model_id"
+    prediction_targets ||--o{ predictions : "model_id, mix_type_id, property_id"
+    training_mixes {
+        int id PK
+        int aggregate_id FK
+        int cement_id FK
+        numeric volume_ratio
+        numeric water_cement_pct
+        numeric air_content_pct
+        numeric absorbed_water_kg_per_m3
+    }
+    training_results {
+        int training_mix_id PK, FK
+        int curing_condition_id PK, FK
+        int property_id PK, FK
+        int age_days PK
+        numeric value
+    }
+    prediction_models {
+        int id PK
+        text name
+        text version
+        text description
+        jsonb model
+        timestamptz trained_at
+    }
+    prediction_targets {
+        int model_id PK, FK
+        int mix_type_id PK, FK
+        int property_id PK, FK
+        numeric mean_error
+        numeric mean_error_pct
+        numeric in_range_pct
+    }
+    predictions {
+        int id PK
+        int model_id FK
+        int mix_id FK
+        int mix_type_id FK
+        int curing_condition_id FK
+        int property_id FK
+        int age_days
+        text moisture_state
+        numeric value
+        numeric low
+        numeric high
+        timestamptz predicted_at
+    }
+```
+
+## 全体（31 テーブル。主キーと外部キーの列だけ）
 
 ```mermaid
 erDiagram
@@ -103,6 +160,11 @@ erDiagram
     mix_types ||--o{ prediction_targets : "mix_type_id"
     prediction_models ||--o{ prediction_targets : "model_id"
     properties ||--o{ prediction_targets : "property_id"
+    materials ||--o{ training_mixes : "aggregate_id"
+    materials ||--o{ training_mixes : "cement_id"
+    training_mixes ||--o{ training_results : "training_mix_id"
+    curing_conditions ||--o{ training_results : "curing_condition_id"
+    properties ||--o{ training_results : "property_id"
     batches ||--o{ specimens : "batch_id"
     curing_conditions ||--o{ specimens : "curing_condition_id"
     properties ||--o{ test_methods : "property_id"
@@ -213,6 +275,17 @@ erDiagram
         int mix_type_id FK
         int curing_condition_id FK
         int property_id FK
+    }
+    training_mixes {
+        int id PK
+        int aggregate_id FK
+        int cement_id FK
+    }
+    training_results {
+        int training_mix_id PK, FK
+        int curing_condition_id PK, FK
+        int property_id PK, FK
+        int age_days PK
     }
     insulation_types {
         int id PK

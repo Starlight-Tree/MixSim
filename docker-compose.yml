@@ -1,4 +1,4 @@
-# MixSim のローカル開発用（Postgres 17 + Go の API + Next.js）。
+# MixSim のローカル開発用（Postgres 17 + Go の API + 予測の Python + Next.js）。
 #   初めての環境: docker compose up -d db → docker compose run --rm --build migrate → docker compose run --rm --build seed
 #   起動:         docker compose up -d --build（マイグレーションもサンプルデータも流さない）
 #   http://localhost:3600            # 画面
@@ -51,7 +51,7 @@ services:
       - backend-net
     restart: "no"
 
-  # 架空のサンプルデータを、空の DB に入れる（開発用。DEMO_DATA=allow が無いと実行を拒否する）
+  # 架空のサンプルデータと、予測の学習データを入れる。もう行があるほうは入れない（開発用。DEMO_DATA=allow が無いと実行を拒否する）
   seed:
     build: ./backend
     profiles: ["tools"]
@@ -68,7 +68,24 @@ services:
       - backend-net
     restart: "no"
 
-  # REST API（書き込みは、許可した人の材料の登録だけ）。コードを変えたら docker compose up -d --build api
+  # 物性の予測（学習と予測の計算だけの Python。値はすべて架空）。DB にも秘密にもつながらず、呼べるのは api だけ。止まっていても、予測のほかは動く
+  predictor:
+    build: ./predictor
+    container_name: mixsim-predictor
+    labels:
+      local.ui.group: "App-MixSim"
+    networks:
+      - predictor-net
+    healthcheck:
+      # 経路は /train と /predict だけなので、待ち受けているかだけを見る
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2).close()"]
+      interval: 10s
+      timeout: 4s
+      retries: 6
+      start_period: 10s
+    restart: unless-stopped
+
+  # REST API（利用者が書き込めるのは、許可した人の材料の登録だけ）。コードを変えたら docker compose up -d --build api
   api:
     build: ./backend
     container_name: mixsim-api
@@ -76,6 +93,8 @@ services:
       local.ui.group: "App-MixSim"
     environment:
       DATABASE_URL: *database_url
+      # 予測のサービス。depends_on には入れない（止まっていても、API は起動する）
+      PREDICTOR_URL: "http://predictor:8000"
       # ログインの確認（Identity Platform のセッション Cookie の JWT）。プロジェクト ID から決まる値。IDENTITY_PLATFORM_PROJECT_ID が空なら、3 つとも空で、ログインの確認は無効（材料の登録は 503、自由入力は全員を未ログインとして数える）
       AUTH_ISSUER: "${IDENTITY_PLATFORM_PROJECT_ID:+https://session.firebase.google.com/}${IDENTITY_PLATFORM_PROJECT_ID:-}"
       AUTH_KEYS_URL: "${IDENTITY_PLATFORM_PROJECT_ID:+https://www.googleapis.com/identitytoolkit/v3/relyingparty/publicKeys}"
@@ -100,6 +119,7 @@ services:
     networks:
       - frontend-net
       - backend-net
+      - predictor-net
     healthcheck:
       test: ["CMD", "/api", "healthcheck"]
       interval: 5s
@@ -166,9 +186,12 @@ services:
 
 # frontend-net: frontend と api（frontend は npm ci で外へ出る）。
 # backend-net: db と、api・frontend（ログインの表だけ）・道具（migrate・seed）。internal なので、db は外へ出られず、ホストからも届かない。
+# predictor-net: api と predictor だけ。internal なので、predictor は外へも DB へも出られない。
 networks:
   frontend-net:
   backend-net:
+    internal: true
+  predictor-net:
     internal: true
 
 volumes:

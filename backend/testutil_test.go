@@ -71,7 +71,8 @@ func buildTemplate(ctx context.Context, admin string) error {
 		return err
 	}
 	defer seeded.Close(ctx)
-	return seedDatabase(ctx, seeded)
+	_, err = seedDatabase(ctx, seeded)
+	return err
 }
 
 // newEmptyDB はテストごとの空の DB を作り、接続の URL を返す。終わりに消す。

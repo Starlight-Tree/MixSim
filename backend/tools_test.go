@@ -104,7 +104,8 @@ func TestMigrateTwiceAndDetectEdits(t *testing.T) {
 	}
 }
 
-func TestSeedRunsOnlyOnEmptyDatabase(t *testing.T) {
+// サンプルデータと学習データは、それぞれの表が空のときだけ入る。
+func TestSeedFillsOnlyEmptyParts(t *testing.T) {
 	url := newEmptyDB(t)
 	ctx := context.Background()
 	if code, err := applyMigrations(ctx, url, false, io.Discard); err != nil || code != 0 {
@@ -122,15 +123,27 @@ func TestSeedRunsOnlyOnEmptyDatabase(t *testing.T) {
 	if err := tx.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := seedDatabase(ctx, conn); err != nil {
-		t.Fatalf("seed: %v", err)
+	if added, err := seedDatabase(ctx, conn); err != nil || strings.Join(added, "と") != "サンプルデータと学習データ" {
+		t.Fatalf("seed: %v, %v", added, err)
 	}
 	var first, mixes int
 	if err := conn.QueryRow(ctx, "SELECT min(id) FROM companies").Scan(&first); err != nil || first != 1 {
 		t.Errorf("会社の最初の id = %d, %v", first, err)
 	}
-	if err := seedDatabase(ctx, conn); !errors.Is(err, errAlreadySeeded) {
+	if _, err := seedDatabase(ctx, conn); !errors.Is(err, errAlreadySeeded) {
 		t.Errorf("2 回目は入れないはず: %v", err)
+	}
+	// 本番と同じ形（サンプルデータはあり、学習データの表だけが空）でも、学習データが入る
+	if _, err := conn.Exec(ctx, "DELETE FROM training_results; DELETE FROM training_mixes"); err != nil {
+		t.Fatal(err)
+	}
+	if added, err := seedDatabase(ctx, conn); err != nil || strings.Join(added, "と") != "学習データ" {
+		t.Errorf("学習データだけの投入: %v, %v", added, err)
+	}
+	var trainingMixes, trainingResults int
+	if err := conn.QueryRow(ctx, "SELECT (SELECT count(*) FROM training_mixes), (SELECT count(*) FROM training_results)").Scan(&trainingMixes, &trainingResults); err != nil ||
+		trainingMixes != 42 || trainingResults != 42*2*2*3 {
+		t.Errorf("学習データ = %d 配合・%d 個, %v", trainingMixes, trainingResults, err)
 	}
 	if err := conn.QueryRow(ctx, "SELECT count(*) FROM mixes").Scan(&mixes); err != nil || mixes != 7 {
 		t.Errorf("配合 = %d, %v", mixes, err)

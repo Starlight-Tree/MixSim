@@ -162,7 +162,8 @@ func normalizeUtterance(s string) string {
 	return string(out)
 }
 
-var numberToken = regexp.MustCompile(`\d+(?:\.\d+)?`)
+// 小数点から始まる数（「.5」）は 0.5。「5」に縮めない
+var numberToken = regexp.MustCompile(`\d+(?:\.\d+)?|\.\d+`)
 
 // 単位の m2・m3 の数字は、数値に数えない
 var unitDigits = regexp.MustCompile(`(?i)m[23]`)
@@ -194,8 +195,8 @@ func cutsNumber(utterance string, start, end int) bool {
 	before, _ := utf8.DecodeLastRuneInString(utterance[:start])
 	after, afterSize := utf8.DecodeRuneInString(utterance[end:])
 	afterNext, _ := utf8.DecodeRuneInString(utterance[end+afterSize:])
-	// 前: 数字の前に数字か小数点がある（「0.1」の「1」・「.5」の「5」）。小数点から始まる抜き出しも、別の数になる
-	if head == '.' || (isDigitRune(head) && (isDigitRune(before) || before == '.')) {
+	// 前: 数字か小数点から始まる抜き出しの前に、数字か小数点がある（「0.1」の「1」・「.5」の「5」・「0.15」の「.15」）
+	if (head == '.' || isDigitRune(head)) && (isDigitRune(before) || before == '.') {
 		return true
 	}
 	// 後ろ: 数字の後ろに数字か「.数字」が続く（「0.15」の「0.1」・「0.15」の「0」）。小数点で終わる抜き出しも同じ

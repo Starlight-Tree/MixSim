@@ -63,6 +63,7 @@ cp backend.hcl.example backend.hcl         # 状態を置くバケット名を�
 cp terraform.tfvars.example terraform.tfvars  # プロジェクトの ID などを入れる（コミットしない）
 
 export GOOGLE_OAUTH_ACCESS_TOKEN="$(gcloud auth print-access-token)"  # 短時間のトークンを、実行のときだけ渡す
+export TF_VAR_demo_login_email="demo@example.com"  # デモ用のメール（公開の値）。渡さないと、/login にメールの入力欄が出ない
 terraform init -backend-config=backend.hcl
 terraform plan
 terraform apply
@@ -83,5 +84,5 @@ terraform state show google_cloud_run_v2_service.web  # 1 つの資源の中身
 terraform plan                                        # コードと本番の差分（No changes なら一致）
 ```
 
-- `state show` は値をそのまま表示します（Web 用の API キー、デモ用のパスワードなど）。画面の共有や貼り付けに気をつけてください。
-- `plan` は、予算の月額を `terraform.tfvars` の `budget_amount_jpy` で決めます。省くと既定の 1000 円に戻る差分が出ます。
+- `state show` は値をそのまま表示します（Web 用の API キー、デモ用のメールなど）。画面の共有や貼り付けに気をつけてください。
+- `plan` は、予算の月額を `terraform.tfvars` の `budget_amount_jpy` で決めます。省くと既定の 2000 円になり、今の額が違えば差分が出ます。

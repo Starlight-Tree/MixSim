@@ -31,5 +31,5 @@
 
 1. **Terraform を apply する**（メール・パスワードのログインを有効にする。`identity_platform.tf` の `sign_in.email`）。
 2. **利用者を作る**: `ops/identity-platform/create-demo-user.sh --dry-run` のあと、`ops/identity-platform/create-demo-user.sh`（メールアドレスとパスワードを端末で入れる）。
-3. **画面のサーバーにメールを渡す**: 環境変数 `DEMO_LOGIN_EMAIL`（公開してよい値。パスワードは渡さない）。あると `/login` にメールとパスワードの入力欄が出て、サーバーがそのメールのメールログインだけを通す。
+3. **画面のサーバーにメールを渡す**: 環境変数 `DEMO_LOGIN_EMAIL`（公開してよい値。パスワードは渡さない）。Terraform の `TF_VAR_demo_login_email` で渡す（[流し方](../terraform/README.md#流し方)）。あると `/login` にメールとパスワードの入力欄が出て、サーバーがそのメールのメールログインだけを通す。
 4. `/login` の入力欄に、メールとパスワード（README の値）を入れてログインする（本人の操作でも、ブラウザーの確認でもよい）。

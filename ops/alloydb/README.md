@@ -90,7 +90,7 @@ ops/alloydb/bootstrap.sh     # mixsim_app・mixsim_migrator のパスワード�
 
 ### 5. イメージを push する
 
-Cloud Run は `linux/amd64` で動く。Apple シリコンでは `--platform linux/amd64` を付ける。置き場は、今の API と同じ `mixsim`。
+Cloud Run は `linux/amd64` で動く。Apple シリコンでは `--platform linux/amd64` を付ける。置き場は、Artifact Registry の `mixsim`。
 
 - 画面: `asia-northeast1-docker.pkg.dev/portfolio-apps-2026/mixsim/web:<タグ>`（`frontend/Dockerfile`）
 - API v2: `asia-northeast1-docker.pkg.dev/portfolio-apps-2026/mixsim/api:<タグ>`（`backend/Dockerfile`）

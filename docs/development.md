@@ -25,7 +25,7 @@ VS Code の「Reopen in Container」で開きます。Node と Go が入りま�
 
 ## ログイン（Google）
 
-会員登録とログインは、Identity Platform（Google の認証サービス）と画面（Next.js）が受け持ちます。ログインの画面は `/login` で、左下の「ログイン」のメニューにある「Google でログイン」から開きます。流れは次のとおりです（理由は [adr-0002](adr-0002-identity-platform.md)）。
+会員登録とログインは、Identity Platform（Google の認証サービス）と画面（Next.js）が受け持ちます。ログインの画面は `/login` で、左下の「ログイン」から開きます（「Google でログイン」のボタンは、この画面にあります）。流れは次のとおりです（理由は [adr-0002](adr-0002-identity-platform.md)）。
 
 1. ブラウザーの Firebase SDK が、Google のログインの小窓を開きます。ログインすると、Google が発行した ID トークン（1 時間）が届きます。
 2. ブラウザーは、その ID トークンを `POST /api/auth/session` で画面のサーバーへ送ります。サーバーは、ID トークンを確かめ（Google の署名・Google でのログイン・メールがあること・つい先ほどのログイン）、セッション Cookie（14 日・HttpOnly）に替えます。
@@ -166,7 +166,7 @@ gh workflow run db.yml --ref main -f action=status
 ```
 
 - 止まっていた DB の再開には 20 秒ほどかかります。最初の実行が接続のエラーで失敗したときは、もう 1 度流します（API の起動は、自分で最長 60 秒まで待ちます）。
-- GitHub の environment `production-db`（`main` だけ・承認者あり）と、リポジトリの変数 `GCP_WIF_PROVIDER`（`projects/475891118498/locations/global/workloadIdentityPools/github/providers/mixsim-github`）・`GCP_SERVICE_ACCOUNT`（`mixsim-db-actions@portfolio-apps-2026.iam.gserviceaccount.com`）が要ります。WIF の条件（リポジトリと environment）は Terraform（`ops/terraform/workload_identity.tf`）にあります。プールとプロバイダーの名前は、仮の値です（Terraform の出力で確かめます）。
+- GitHub の environment `production-db`（`main` だけ・承認者あり）と、リポジトリの変数 `GCP_WIF_PROVIDER`（`projects/475891118498/locations/global/workloadIdentityPools/github/providers/mixsim-github`）・`GCP_SERVICE_ACCOUNT`（`mixsim-db-actions@portfolio-apps-2026.iam.gserviceaccount.com`）が要ります。WIF の条件（リポジトリと environment）と、プールとプロバイダーの名前は、Terraform（`ops/terraform/workload_identity.tf`）にあります（変数の値は、Terraform の出力で確かめます）。
 - アクションは、コミット SHA で固定しています（`db.yml` のコメントが、対応するタグ）。
 - プロキシ（AlloyDB Auth Proxy v1.18.0。Linux の amd64）は、`scripts/db-alloydb.sh` が実行のたびに取得し、スクリプトに固定した SHA-256 と合わなければ、実行せずに止まります。SHA-256 は、リリースノートの表（`gh api repos/GoogleCloudPlatform/alloydb-auth-proxy/releases/tags/<版> --jq .body` の `alloydb-auth-proxy.linux.amd64` の行）で確かめます。版を上げるときは、スクリプトの版と SHA-256 を一緒に直します。
 - プロキシは `127.0.0.1:15432` で受け、接続先の形は `?sslmode=disable` の 127.0.0.1 だけを受け付けます。接続文字列・パスワードは表示せず、ログの伏せ字にも登録します（公開リポジトリなので、実行のログはだれでも読めます）。
@@ -178,7 +178,7 @@ gh workflow run db.yml --ref main -f action=status
 
 - ロール `mixsim_migrator`・`mixsim_app`: なければ `LOGIN` で作り、あればパスワードだけ更新します（流すたびに、環境変数のパスワードに揃います）。
 - DB `mixsim`: なければ、持ち主を `mixsim_migrator` にして作ります。あって持ち主が違えば、移します。
-- `mixsim_app` に、DB への `CONNECT` と、スキーマ `public` の `USAGE` だけを付けます。`mixsim_migrator` は、スキーマ `public` の持ち主の権限を持ちます。表の権限は、`api migrate` が付けます。
+- `mixsim_app` に、DB への `CONNECT` と、スキーマ `public` の `USAGE` だけを付けます。`PUBLIC` の `CONNECT` は外します（ほかのロールは、この DB につなげません）。`mixsim_migrator` は、スキーマ `public` の持ち主の権限を持ちます。表の権限は、`api migrate` が付けます。
 - 最後に、ロールの属性（余計な `SUPERUSER`・`CREATEROLE` などがない）・持ち主・権限が期待どおりかを確かめ、違えば失敗にします。
 
 | 環境変数 | 意味 |
@@ -195,7 +195,7 @@ gh workflow run db.yml --ref main -f action=status
 
 ## 画面の JS
 
-- `src/legacy/` の TypeScript は ES modules で、Next が 1 つのまとまりに束ねます。ページの描画の後に、`src/components/LegacyScripts.tsx` が入口の `main.ts` を `import()` で読み込みます（取れなかったとき、実行の途中で例外が出たときは、「画面の読み込みに失敗しました」を出します）。`import()` は `typeof window` の分岐の中に置いています。外すと、画面の JS がサーバー側（Worker）の束ねにも入り、Worker が大きくなります。ファイルは互いに import していて、実行順は各ファイルの最初の import（1 つ前のファイル）で決まります。この行は、並べ替えたり消したりしないでください。最後まで読めたら `window.mixsimStart()` で最初の画面を出します。
+- `src/legacy/` の TypeScript は ES modules で、Next が 1 つのまとまりに束ねます。ページの描画の後に、`src/components/LegacyScripts.tsx` が入口の `main.ts` を `import()` で読み込みます（取れなかったとき、実行の途中で例外が出たときは、「画面の読み込みに失敗しました」を出します）。`import()` は `typeof window` の分岐の中に置いています。外すと、画面の JS がサーバー側の束ねにも入ります。ファイルは互いに import していて、実行順は各ファイルの最初の import（1 つ前のファイル）で決まります。この行は、並べ替えたり消したりしないでください。最後まで読めたら `window.mixsimStart()` で最初の画面を出します。
 - 全部のファイルを TypeScript にしてあり、`npm run typecheck` が strict で見ます。`.ts` を import するときは、拡張子まで書きます（`./data.ts`）。`types.ts` は共通の型、`dom.ts` は型つきの小さな部品（`find`・`required` など。あるはずの要素や値がなければ、原因が分かる文で止めます）です。
 - ほかのファイルの名前は、`export` と `import` で使います。`import` した名前には代入できないので、ほかのファイルの変数は `setChatPending()` などの関数で書き換えます。
 - `src/components/Markup.tsx` は画面の骨組みです。JS が中身を書き換えるので、状態を持たせず、再描画しないようにします。

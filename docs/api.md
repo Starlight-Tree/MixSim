@@ -37,7 +37,7 @@ API のプロセス（`api`）が読む環境変数です。値はリポジト�
 | `DATABASE_URL` | なし（必須） | DB の接続文字列。ない・空のときは、起動しません |
 | `PORT` | 8000 | 待ち受けるポート（Cloud Run は 8080） |
 | `DB_MAX_CONNS` | 5 | 同時に張る DB の接続の上限（1〜100） |
-| `AUTH_ISSUER`・`AUTH_KEYS_URL`・`AUTH_AUDIENCE` | なし | ログインの確認（Identity Platform のセッション Cookie の JWT）の設定。発行元（`iss`）・Google の公開鍵の URL・対象（`aud`）。3 つともそろわないと、材料の登録とチャットの自由入力は 503（起動は止めません）。値は下の表 |
+| `AUTH_ISSUER`・`AUTH_KEYS_URL`・`AUTH_AUDIENCE` | なし | ログインの確認（Identity Platform のセッション Cookie の JWT）の設定。発行元（`iss`）・Google の公開鍵の URL・対象（`aud`）。3 つともそろわないと、材料の登録は 503 で、チャットの自由入力は全員を未ログインとして数えます（起動は止めません）。値は下の表 |
 | `MATERIAL_REGISTER_EMAILS` | 空 | 材料を登録できる人（[材料の登録](#材料の登録)） |
 
 本番の API は、Cloud Run `mixsim-api-v2`（AlloyDB Express）です。旧 API `mixsim-api`（Prisma Postgres）は、2026-12-06 に削除しました。`mixsim-api-v2` の値は、次のとおりです。
@@ -81,7 +81,7 @@ curl -i http://localhost:8600/api/materials \
 
 ## チャット
 
-`POST /api/chat/turn`。発話（自由入力）を AI で操作に翻訳し、計算・結論・表は Go が作ります。AI は「発話 → 操作」の翻訳を 1 回するだけで、結論を書く欄がありません。ボタンの操作は、AI も回数も使いません。操作は、通常の会話の 3 操作（登録の配合を答える・比べる／熱伝導率・強度で絞る／材料を答える・比べる）と、ガイドの操作（9 つ。下の「[ガイドモード](#ガイドモード)」）です。ガイドの数値・結論・表・文も Go が作ります（AI は、ガイドの流れに関わりません）。
+`POST /api/chat/turn`。発話（自由入力）を AI で操作に翻訳し、計算・結論・表は Go が作ります。AI は「発話 → 操作」の翻訳を 1 回するだけで、結論を書く欄がありません。ボタンの操作は、AI も回数も使いません。操作は、通常の会話の 3 操作（登録の配合を答える・比べる／熱伝導率・強度で絞る／材料を答える・比べる）と、ガイドの操作（ボタン専用の 10 と、AI も選ぶ `show_result`。下の「[ガイドモード](#ガイドモード)」）です。ガイドの数値・結論・表・文も Go が作ります（AI は、ガイドの流れに関わりません）。
 
 AI の提供元は、Claude API（`CHAT_PROVIDER=anthropic`。本番）と Gemini API（`CHAT_PROVIDER=gemini_api`。キー認証。Agent Platform は未実装）を実装しています。`CHAT_PROVIDER` が空、または選んだ提供元のキー・モデル（`ANTHROPIC_API_KEY`・`ANTHROPIC_MODEL`、または `GEMINI_API_KEY`・`GEMINI_MODEL`）の形が正しくないと、自由入力は 503 `chat_disabled` で、ボタンの操作だけ使えます（起動は止まらず、理由がログに出ます。キーの値は出ません）。
 

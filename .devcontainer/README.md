@@ -28,7 +28,7 @@
 - 資格情報を扱うスクリプトは、コンテナから書き換えられる場所（`scripts/`・`.claude/handoff/` など）に置きません。そこにあるスクリプトをホストで流すときは、先に中身を読みます。
 - 利用者の Infisical のログインを再ビルドの後も残すスクリプト（DocuNavi の `persist-infisical-login.sh`）は置きません。
 
-下のコマンドの `<PROJECT_ID>` は GCP のプロジェクト ID です。値はこのリポジトリに書きません。
+下のコマンドの `<PROJECT_ID>` は GCP のプロジェクト ID です（値は `ops/alloydb/common.sh` の `PROJECT`）。
 
 ## 開発環境の Infisical
 

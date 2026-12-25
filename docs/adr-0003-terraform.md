@@ -40,7 +40,7 @@
 
 - **状態には、公開してよい値が平文で入る。** デモ用アカウントのメール（README にも載せる値）は、Cloud Run の環境変数と状態に残る（パスワードは持たない）。Web 用の API キーも、状態にある（API とサイトで絞ってある）。状態のバケットは非公開にする。
 - **手作業が残る。** Secret の値、AlloyDB のクラスター、ログインの Google 設定は、スクリプトの手順で、Terraform の外にある。`ops/terraform/README.md` の図で、その境目を示している。
-- **`plan` の差分に、予算の月額が出ることがある。** `budget_amount_jpy` を呼び出し側（`terraform.tfvars`）で決めないと、既定の 1000 円に戻る差分が出る。
+- **`plan` の差分に、予算の月額が出ることがある。** `budget_amount_jpy` を呼び出し側（`terraform.tfvars`）で決めないと、既定の 2000 円に戻る差分が出る。
 - **使われなくなった資源が残りうる。** 例: Secret `better-auth-secret`。削除は、`prevent_destroy` を外すところから、承認を得て別に行う。
 
 ## 見送った案

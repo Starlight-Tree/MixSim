@@ -81,13 +81,13 @@ flowchart LR
     B -->|"Google sign-in<br/>(ID token)"| IP["Identity Platform<br/>(Google)"]
     W -->|"verifies ID token,<br/>creates session cookie"| IP
     A -.->|"fetches<br/>public keys"| IP
-    PA -->|reads and material registration| D[("AlloyDB Express<br/>PostgreSQL 18")]
+    PA -->|"reads, material registration<br/>and chat usage counts"| D[("AlloyDB Express<br/>PostgreSQL 18")]
     T["api bootstrap / migrate / seed<br/>GitHub Actions (manual)<br/>via Workload Identity Federation"] -->|"roles, tables and<br/>sample data"| D
 ```
 
 Only the API talks to the database. Its Cloud Run service reaches it as plain PostgreSQL on `127.0.0.1` through an AlloyDB Auth Proxy sidecar, which authorizes with IAM and connects over mTLS to the public DNS name (no VPC, no private endpoint). GitHub Actions signs in to Google Cloud with OIDC (no key files), and the infrastructure is described in Terraform (`ops/terraform/`). AlloyDB Express is in preview and has no backups, so the database holds only the fictional sample data.
 
-The Next.js server reads the data from the API each time the page is opened. The API's only write is material registration, where an allowed user calls the API directly with a JWT (the UI has no form for it).
+The Next.js server reads the data from the API each time the page is opened. The API writes only two things: material registrations and chat usage counts. To register a material, an allowed user calls the API directly with a JWT (the UI has no form for it).
 
 The public deployment supports sign-in with the demo account or Google, but no user is allowed to register materials there yet.
 

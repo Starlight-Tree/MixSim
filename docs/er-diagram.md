@@ -1,6 +1,6 @@
 # ER 図
 
-[backend/migrations/0001_schema.sql](../backend/migrations/0001_schema.sql) のテーブルと外部キーを図にしたものです。ビュー（計算した値）と、ログインの表（`0002_better_auth.sql` の `auth_` の 5 つ）は含みません。
+[backend/migrations/0001_schema.sql](../backend/migrations/0001_schema.sql) のテーブルと外部キーを図にしたものです。ビュー（計算した値）、チャットの使用回数の表（`0003_chat_usage.sql` の `chat_usage_daily`）、今は使わないログインの表（`0002_better_auth.sql` の `auth_` の 5 つ。[adr-0002](adr-0002-identity-platform.md#結果)）は含みません。
 
 - 線の `||` の側が「1」、`o{` の側が「多」です。`|o` は、外部キーが空でもよい関係です。
 - 線の文字は、「多」の側が持つ外部キーの列です。`PK` は主キー、`FK` は外部キーです。

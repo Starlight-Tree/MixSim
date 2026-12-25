@@ -8,6 +8,7 @@ AlloyDB Auth Proxy のサイドカー経由で、`127.0.0.1:5432` に普通の P
 |---|---|
 | `create-express.sh` | Express のクラスター `mixsim-express` とインスタンス `mixsim-express-primary` を作り、DB のフラグと許可 IP をそろえる（冪等） |
 | `bootstrap.sh` | DB のユーザー 2 つのパスワードを生成して Secret に入れ、接続文字列 `database-url-alloydb` の版を組み立てる（冪等） |
+| `common.sh` | 上の 2 つで共通の部分（`gcloud` の呼び方と表示）。単独では流さない |
 | `../terraform/` | サービスアカウント・Secret の入れ物と権限・Cloud Run・Workload Identity Federation（Express 以外の全部） |
 
 2 つのスクリプトは、どちらも `--dry-run`（読み取りだけで、何をするかを表示する）を持つ。実行の前に、中身を読むこと。

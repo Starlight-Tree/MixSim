@@ -17,18 +17,15 @@
 # 本番に書き込む。実行の前に、中身を読むこと。--dry-run は、読み取りだけを行い、何をするかを表示して終わる。
 set -euo pipefail
 
-PROJECT=portfolio-apps-2026
+# PROJECT・die・g（読み取り）・gw（書き込み）・say・step・has_name
+. "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+
 APP_PASSWORD_SECRET=alloydb-app-password
 MIGRATOR_PASSWORD_SECRET=alloydb-migrator-password
 URL_SECRET=database-url-alloydb
 # api bootstrap と同じ環境変数で、名前を変えられる（既定は mixsim・mixsim_app）
 DB_NAME="${BOOTSTRAP_DB_NAME:-mixsim}"
 APP_ROLE="${BOOTSTRAP_APP_ROLE:-mixsim_app}"
-
-die() {
-  printf '%s\n' "$1" >&2
-  exit 1
-}
 
 usage="使い方: ops/alloydb/bootstrap.sh [--rotate] [--dry-run]"
 dry_run=0
@@ -49,21 +46,6 @@ done
 name_pattern='^[A-Za-z_][A-Za-z0-9_]{0,62}$'
 [[ "$DB_NAME" =~ $name_pattern ]] || die "BOOTSTRAP_DB_NAME は、英数字と _ だけにしてください。"
 [[ "$APP_ROLE" =~ $name_pattern ]] || die "BOOTSTRAP_APP_ROLE は、英数字と _ だけにしてください。"
-
-# 読み取り。環境の gcloud の設定のまま流す（閲覧専用の資格情報でも動く）
-g() { gcloud "$@" --project="$PROJECT" --billing-project="$PROJECT"; }
-# 書き込み。閲覧専用のサービスアカウントになりすます設定（CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT）が環境にあっても、
-# 本人の資格情報で流す。dry-run では呼ばない
-gw() { env -u CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT -u CLOUDSDK_AUTH_ACCESS_TOKEN_FILE gcloud "$@" --project="$PROJECT" --billing-project="$PROJECT"; }
-
-say() { printf '%s\n' "$1"; }
-step() { printf '== %s\n' "$1"; }
-
-# 一覧に名前があるか。一覧は先に変数へ取る（パイプで grep -q すると、pipefail で誤って落ちうる）。大文字小文字は区別しない
-has_name() {
-  local list="$1" name="$2"
-  grep -qxi -- "$name" <<<"$list"
-}
 
 # 有効な版があるか（値は読まない。状態だけを見る）。if の条件で呼ぶので、set -e が効かない。
 # 一覧を取れなかったときに、「版が無い」と誤って判断しない（版を足して、パスワードを替えてしまう）よう、自分で止める

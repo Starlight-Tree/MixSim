@@ -18,7 +18,9 @@
 # 流している数分のあいだ、同じ端末の他の利用者には、プロセス一覧で見える。ほかの利用者がいない端末で流すこと。
 set -euo pipefail
 
-PROJECT=portfolio-apps-2026
+# PROJECT・die・g（読み取り）・gw（書き込み）・say・step・has_name
+. "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+
 REGION=asia-northeast1
 CLUSTER=mixsim-express
 INSTANCE=mixsim-express-primary
@@ -28,11 +30,6 @@ INSTANCE_URI="projects/${PROJECT}/locations/${REGION}/clusters/${CLUSTER}/instan
 WANTED_FLAGS="alloydb.logical_decoding=on idle_replication_slot_timeout=172800"
 # Datastream の東京の IP
 DATASTREAM_IPS="34.146.177.122/32 35.189.147.253/32 35.194.107.163/32 34.84.33.5/32 34.146.175.7/32"
-
-die() {
-  printf '%s\n' "$1" >&2
-  exit 1
-}
 
 dry_run=0
 case "${1:-}" in
@@ -45,22 +42,6 @@ case "${1:-}" in
   *) die "使い方: ops/alloydb/create-express.sh [--dry-run]" ;;
 esac
 [[ $# -le 1 ]] || die "使い方: ops/alloydb/create-express.sh [--dry-run]"
-
-# 読み取り。環境の gcloud の設定のまま流す（閲覧専用の資格情報でも動く）
-g() { gcloud "$@" --project="$PROJECT" --billing-project="$PROJECT"; }
-# 書き込み。閲覧専用のサービスアカウントになりすます設定（CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT）が環境にあっても、
-# 本人の資格情報で流す。dry-run では呼ばない
-gw() { env -u CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT -u CLOUDSDK_AUTH_ACCESS_TOKEN_FILE gcloud "$@" --project="$PROJECT" --billing-project="$PROJECT"; }
-
-say() { printf '%s\n' "$1"; }
-step() { printf '== %s\n' "$1"; }
-
-# 一覧に名前があるか。名前の一覧は、先に変数へ取る（パイプで grep -q すると、pipefail で誤って落ちうる）
-has_name() {
-  local list="$1" name="$2"
-  # 大文字小文字は区別しない（gcloud は、版の状態を enabled のように小文字で出す）
-  grep -qxi -- "$name" <<<"$list"
-}
 
 PW=""
 trap 'unset PW' EXIT

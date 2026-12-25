@@ -39,7 +39,8 @@ type Found = {
   mixId?: number;
 };
 
-const NUMBER = "(\\d+(?:\\.\\d+)?)";
+// 「.5」は 0.5（「5」と読まない）
+const NUMBER = "(\\d+(?:\\.\\d+)?|\\.\\d+)";
 const readNumber = (text: string, pattern: RegExp) => {
   const match = text.match(pattern);
   return match ? Number(match[1]) : null;

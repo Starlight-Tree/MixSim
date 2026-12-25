@@ -2,7 +2,7 @@
 
 /* チャットの小さな共通部品（段落・選択肢パネルの片付け） */
 
-import "./plan.ts"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.ts を参照）
+import "./request-parser.ts"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.ts を参照）
 import { chatPending, setChatPending } from "./simulate.ts";
 import { createElement } from "./dom.ts";
 

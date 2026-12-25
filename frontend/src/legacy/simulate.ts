@@ -10,9 +10,9 @@ import {
 } from "./script.ts";
 import { cloneOf, createElement, find, required } from "./dom.ts";
 import type { Cell } from "./types.ts";
-import { dismissPending } from "./propose.ts";
+import { dismissPending } from "./chat-parts.ts";
 import { formatSentAt } from "./sent-at.ts";
-import { SEARCH_TITLE, sendSearch, setDeclinedSuggestion } from "./ask.ts";
+import { SEARCH_TITLE, sendSearch, setDeclinedSuggestion } from "./search-chat.ts";
 import { chatRestoring, recordLog, leaveHistory, renderHistory } from "./history.ts";
 import { askTurn, chooseAction, resetTurnState, sendGuideText } from "./chat-api.ts";
 import { renderGuideTrail, resetGuideView } from "./guide-view.ts";

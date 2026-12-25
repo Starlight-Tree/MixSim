@@ -2,7 +2,7 @@
 
 /* 通常の会話（検索）の入口: 自由入力は API（Go）が AI で操作に翻訳して答える。「作りたい」という発話は、ガイドモードへの案内を先に出す */
 
-import "./propose.ts"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.ts を参照）
+import "./chat-parts.ts"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.ts を参照）
 import { MIXES, typeNameOf, statusLine } from "./script.ts";
 import { shortMixName, createSummary } from "./report.ts";
 import {
@@ -11,9 +11,9 @@ import {
   plainNumber,
   quantityText,
   pickFrom,
-} from "./plan.ts";
-import type { Found } from "./plan.ts";
-import { dismissPending } from "./propose.ts";
+} from "./request-parser.ts";
+import type { Found } from "./request-parser.ts";
+import { dismissPending } from "./chat-parts.ts";
 import { addChatMessage, getLastSentAt, revealChat, askButtons } from "./simulate.ts";
 import { createElement, required } from "./dom.ts";
 import { askTurn, startGuide } from "./chat-api.ts";

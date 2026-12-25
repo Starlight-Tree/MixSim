@@ -83,7 +83,7 @@ Gemini のキーは、請求を付けていない、このアプリ専用の Goo
 
 ## ガイドモードの画面
 
-ガイドモードと、完了後の会話は、API（`POST /api/chat/turn`。[api.md](api.md#ガイドモード)）で動きます。画面（`frontend/src/legacy/guide-view.ts`・`chat-api.ts`）は、返事の数値（`v`）と表示の文字（`t`）をそのまま描き、計算しません。ボタンの操作（`actions[].op`・`trail[].op`）は、そのまま送り返します（AI も回数もログインも使いません）。画面が自分で作る操作は、`start_guide`（最初の 1 回）と、数値だけの入力から作る `guide_apply`（`guide-input.ts`）だけで、それ以外の自由入力は AI（`type:"text"`。ログインが要る）に送ります。会話の履歴は、API の回答をブラウザーの `localStorage` に保存し、開き直すときは API を呼ばずに、保存した回答を出します（古い形の履歴は、作り直せるところまで）。旧モックの計算は、2026-12-02 に消しました（`propose.ts`・`plan.ts`・`ask.ts` に残るのは、通常の会話の入口と、発話から作る相談を読み取る部分だけです）。テストは、使い捨ての DB と API から録った実際の回答（`frontend/src/legacy/fixtures/`。録り直す手順は「検査」の「ガイドモードの回答の録り直し」）を、jsdom の画面に流します（`cd frontend && npm test`）。
+ガイドモードと、完了後の会話は、API（`POST /api/chat/turn`。[api.md](api.md#ガイドモード)）で動きます。画面（`frontend/src/legacy/guide-view.ts`・`chat-api.ts`）は、返事の数値（`v`）と表示の文字（`t`）をそのまま描き、計算しません。ボタンの操作（`actions[].op`・`trail[].op`）は、そのまま送り返します（AI も回数もログインも使いません）。画面が自分で作る操作は、`start_guide`（最初の 1 回）と、数値だけの入力から作る `guide_apply`（`guide-input.ts`）だけで、それ以外の自由入力は AI（`type:"text"`。ログインが要る）に送ります。会話の履歴は、API の回答をブラウザーの `localStorage` に保存し、開き直すときは API を呼ばずに、保存した回答を出します（古い形の履歴は、作り直せるところまで）。旧モックの計算は、2026-12-02 に消しました（残るのは、通常の会話の入口 `search-chat.ts` と、発話から作る相談を読み取る `request-parser.ts` です）。テストは、使い捨ての DB と API から録った実際の回答（`frontend/src/legacy/fixtures/`。録り直す手順は「検査」の「ガイドモードの回答の録り直し」）を、jsdom の画面に流します（`cd frontend && npm test`）。
 
 ## 検査
 
@@ -217,5 +217,5 @@ gh workflow run db.yml --ref main -f action=status
 - 全部のファイルを TypeScript にしてあり、`npm run typecheck` が strict で見ます。`.ts` を import するときは、拡張子まで書きます（`./data.ts`）。`types.ts` は共通の型、`dom.ts` は型つきの小さな部品（`find`・`required` など。あるはずの要素や値がなければ、原因が分かる文で止めます）です。
 - ほかのファイルの名前は、`export` と `import` で使います。`import` した名前には代入できないので、ほかのファイルの変数は `setChatPending()` などの関数で書き換えます。
 - `src/components/Markup.tsx` は画面の骨組みです。JS が中身を書き換えるので、状態を持たせず、再描画しないようにします。
-- チャットの計算の前提と質問の選択肢（目標、割増など）は、API の `backend/guide_state.go` が正本です。画面だけの設定値は `src/lib/screen-settings.ts` にあります。サンプルデータの id は、この 2 つのほか、`src/legacy/ask.js`（材料・配合の種類）と `src/legacy/plan.js`（配合の種類・養生）にも直接書いてあります。サンプルデータの id が変わったら、全部合わせます。
+- チャットの計算の前提と質問の選択肢（目標、割増など）は、API の `backend/guide_state.go` が正本です。画面だけの設定値は `src/lib/screen-settings.ts` にあります。サンプルデータの id は、この 2 つのほか、`src/legacy/request-parser.ts`（配合の種類・養生）にも直接書いてあります。サンプルデータの id が変わったら、全部合わせます。
 - 確認は PC 幅の Chrome で行います（スマホ・Safari・Firefox は要件外）。

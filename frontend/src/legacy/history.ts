@@ -4,12 +4,12 @@
    開くときは API を呼ばずに、残した回答を出して作り直す（ボタンの操作は AI も回数も使わないが、1 つずつ送り直すと、
    画面のサーバーの回数制限に近づき、作り直しも遅くなるため）。古い形（会話を進めた操作だけを残したもの）は、作り直せるところまで作り直す */
 
-import "./ask.ts"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.ts を参照）
+import "./search-chat.ts"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.ts を参照）
 import { state, statusLine, createIcon, switchView } from "./script.ts";
 import { REPORT } from "./report.ts";
 import { closestOf, createElement, find, required } from "./dom.ts";
-import { planParagraph } from "./propose.ts";
-import { showSuggestion } from "./ask.ts";
+import { planParagraph } from "./chat-parts.ts";
+import { showSuggestion } from "./search-chat.ts";
 import { renderResponse } from "./chat-api.ts";
 import { currentGuideField, currentGuideTitle, markPickedCandidate } from "./guide-view.ts";
 import { chatSession, addChatMessage, addUserChoice, setMode, setReplaySentAt, sendChatText, startNewChat } from "./simulate.ts";

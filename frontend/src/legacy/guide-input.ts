@@ -2,7 +2,7 @@
 //   - numericOpOf: 数値だけの入力（「0.095」「5 m³」「20 m² を厚さ 50 mm」「供試体 6 本」など）を guide_apply の操作にする。
 //     読み取るのは、数と単位・項目名だけの決まった書き方。それ以外は null（AI へ渡す）。値の検査と計算は API（Go）がする
 //   - startOpOf: 通常の会話で読み取った内容（Found）を、start_guide の操作にする（条件の項目は、画面の Found と同じ。docs/api.md）
-import type { Found } from "./plan.ts";
+import type { Found } from "./request-parser.ts";
 import type { TurnOp } from "./chat-types.ts";
 
 const NUMBER = "(\\d+(?:\\.\\d+)?)";

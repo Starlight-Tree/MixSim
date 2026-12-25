@@ -241,4 +241,70 @@ describe("レポート", () => {
     expect(textOf(lastBot())).toContain("PDF を作れませんでした");
     expect(saved).not.toHaveBeenCalled();
   });
+
+  it("「レポート」タブと全画面で PDF を作れなかったときは、押したボタンの横に知らせる（隠れている会話には足さない）。次に押すと消える", async () => {
+    await play("report");
+    const dialogs = HTMLDialogElement.prototype as { showModal: () => void };
+    dialogs.showModal = function (this: HTMLDialogElement) {
+      this.setAttribute("open", "");
+    };
+    const messages = () => log().querySelectorAll(".chat-msg").length;
+    const before = messages();
+    (document.querySelector("#tab-reports") as HTMLElement).click();
+    (document.querySelector(".report-list__open") as HTMLElement).click();
+    const stage = document.querySelector<HTMLElement>("#report-list .report-stage")!;
+    stage.querySelector<HTMLButtonElement>(".report-toolbar__expand")!.click();
+    const viewer = document.querySelector<HTMLDialogElement>("dialog.report-viewer")!;
+
+    const saved = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    URL.createObjectURL = vi.fn(() => "blob:report");
+    URL.revokeObjectURL = vi.fn();
+    for (const place of [stage, viewer]) {
+      const save = place.querySelector<HTMLButtonElement>(".report-toolbar__save")!;
+      const alerts = () => [...place.querySelectorAll(".report-toolbar [role='alert']")].map(textOf);
+      saved.mockClear();
+      for (const [status, text] of [
+        [429, "PDF を作る人が重なっています。少し待ってから、もう一度押してください。"],
+        [500, "PDF を作れませんでした。もう一度押してください。"],
+      ] as const) {
+        withPdfApi(() => Response.json({ code: "x", detail: "y" }, { status }));
+        save.click();
+        // 押し直したら、前の文は消える
+        expect(alerts()).toEqual([]);
+        await settle();
+        expect(alerts()).toEqual([text]);
+        expect(save.disabled).toBe(false);
+      }
+      expect(saved).not.toHaveBeenCalled();
+      withPdfApi(() => new Response(new Blob(["%PDF-1.7 見本"]), { status: 200, headers: { "content-type": "application/pdf" } }));
+      save.click();
+      await settle();
+      expect(alerts()).toEqual([]);
+      expect(saved).toHaveBeenCalledTimes(1);
+    }
+    expect(messages()).toBe(before);
+  });
+
+  it("待つ間に全画面を閉じた・ほかのタブに移ったときは、失敗を会話に知らせる（押したボタンが、もう見えていない）", async () => {
+    await play("report");
+    const dialogs = HTMLDialogElement.prototype as { showModal: () => void };
+    dialogs.showModal = function (this: HTMLDialogElement) {
+      this.setAttribute("open", "");
+    };
+    [...document.querySelectorAll<HTMLButtonElement>(".report-toolbar__expand")].pop()!.click();
+    const viewer = document.querySelector<HTMLDialogElement>("dialog.report-viewer")!;
+    withPdfApi(() => Response.json({ code: "x", detail: "y" }, { status: 500 }));
+    viewer.querySelector<HTMLButtonElement>(".report-toolbar__save")!.click();
+    viewer.remove();
+    await settle();
+    expect(textOf(lastBot())).toBe("MixSim: PDF を作れませんでした。もう一度押してください。");
+
+    const messages = log().querySelectorAll(".chat-msg").length;
+    (document.querySelector("#tab-reports") as HTMLElement).click();
+    (document.querySelector(".report-list__open") as HTMLElement).click();
+    document.querySelector<HTMLButtonElement>("#report-list .report-toolbar__save")!.click();
+    (document.querySelector("#tab-simulate") as HTMLElement).click();
+    await settle();
+    expect(log().querySelectorAll(".chat-msg")).toHaveLength(messages + 1);
+  });
 });

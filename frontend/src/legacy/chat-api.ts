@@ -68,8 +68,9 @@ async function postTurn(input: TurnInput): Promise<{ data: TurnResponse } | { fa
 const textOfPdfFailure = (status: number) =>
   status === 429 ? "PDF を作る人が重なっています。少し待ってから、もう一度押してください。" : "PDF を作れませんでした。もう一度押してください。";
 
-// そのレポートを出した回答の状態（state）を API に送り、PDF を受け取って保存する。state は、ボタンのあるレポートのもの（あとで会話が進んでも、このレポートの PDF になる）
-async function downloadReportPdf(state: Record<string, unknown>): Promise<boolean> {
+// そのレポートを出した回答の状態（state）を API に送り、PDF を受け取って保存する。state は、ボタンのあるレポートのもの（あとで会話が進んでも、このレポートの PDF になる）。
+// 作れなかったら、失敗の文を返す（出す場所は、ボタンのある場所で違うので、呼ぶ側が決める。guide-view.ts）
+async function downloadReportPdf(state: Record<string, unknown>): Promise<string | null> {
   let blob: Blob | null = null;
   let status = 0;
   try {
@@ -84,12 +85,7 @@ async function downloadReportPdf(state: Record<string, unknown>): Promise<boolea
   } catch {
     // 通信の失敗は、status 0 のまま
   }
-  if (!blob) {
-    const text = textOfPdfFailure(status);
-    revealChat(addChatMessage("bot", createElement("p", "", text)));
-    statusLine.textContent = text;
-    return false;
-  }
+  if (!blob) return textOfPdfFailure(status);
   const now = new Date();
   const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`;
   const url = URL.createObjectURL(blob);
@@ -101,7 +97,7 @@ async function downloadReportPdf(state: Record<string, unknown>): Promise<boolea
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
   statusLine.textContent = "PDF を保存しました。";
-  return true;
+  return null;
 }
 
 /* ---------- 出す（通常の会話） ---------- */

@@ -408,6 +408,19 @@ function createToolButton(label: string, path: string, className: string) {
   return button;
 }
 
+// PDF を作れなかったことを知らせる。会話の紙のボタンは、会話の吹き出しで。「レポート」タブと全画面は、会話が隠れているので、ボタンの横で。
+// 待つ間に全画面を閉じたり、ほかのタブに移ったりして、ボタンが見えなくなっていたら、会話に残す
+function showSaveFailure(button: HTMLElement, inChat: boolean, text: string) {
+  if (inChat || !button.isConnected || button.closest("[hidden]")) {
+    revealChat(addChatMessage("bot", createElement("p", "", text)));
+    statusLine.textContent = text;
+    return;
+  }
+  const error = createElement("p", "report-toolbar__error", text);
+  error.setAttribute("role", "alert");
+  button.parentElement?.prepend(error);
+}
+
 // 保存のボタン。押すと、このレポートの状態を API に送り、A3 横 1 枚の PDF を保存する
 function createSaveButton(state: Record<string, unknown>) {
   const button = createToolButton("PDF で保存", DOWNLOAD_PATH, "report-toolbar__save");
@@ -416,8 +429,11 @@ function createSaveButton(state: Record<string, unknown>) {
     if (button.disabled) return;
     button.disabled = true;
     button.setAttribute("aria-busy", "true");
+    button.parentElement?.querySelector(".report-toolbar__error")?.remove();
+    const inChat = button.closest("#chat-log") !== null;
     try {
-      await downloadReportPdf(state);
+      const failure = await downloadReportPdf(state);
+      if (failure) showSaveFailure(button, inChat, failure);
     } finally {
       button.disabled = false;
       button.removeAttribute("aria-busy");

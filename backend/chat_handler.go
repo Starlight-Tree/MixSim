@@ -262,27 +262,36 @@ func (s *server) chatFail(w http.ResponseWriter, r *http.Request, err error) {
 
 // chatOpTurn は、ボタンの操作。AI も回数も使わない。
 func (s *server) chatOpTurn(w http.ResponseWriter, r *http.Request, req chatRequest) {
+	turn, ok := s.runChatOp(w, r, req)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, responseOf(turn, nil))
+}
+
+// runChatOp は、操作を実行して回答を作る（会話と、レポートの PDF で同じ）。失敗したときは、誤りの応答を書いて false を返す。
+func (s *server) runChatOp(w http.ResponseWriter, r *http.Request, req chatRequest) (chatTurn, bool) {
 	data, err := s.loadChatData(r.Context())
 	if err != nil {
 		s.chatFail(w, r, err)
-		return
+		return chatTurn{}, false
 	}
 	state, err := data.parseState(req.State)
 	if err != nil {
 		writeChatError(w, http.StatusBadRequest, codeInvalidRequest, "会話の状態が正しくありません")
-		return
+		return chatTurn{}, false
 	}
 	turn, err := data.execute(state, *req.Input.Op)
 	switch {
 	case errors.Is(err, errGuideData):
 		// ガイドに使う配合が登録にない（データの問題。操作の誤りではない）
 		s.chatFail(w, r, err)
-		return
+		return chatTurn{}, false
 	case err != nil:
 		writeChatError(w, http.StatusBadRequest, codeInvalidRequest, "操作が正しくありません")
-		return
+		return chatTurn{}, false
 	}
-	writeJSON(w, http.StatusOK, responseOf(turn, nil))
+	return turn, true
 }
 
 func responseOf(turn chatTurn, quota *chatQuota) chatResponse {

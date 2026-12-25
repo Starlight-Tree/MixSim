@@ -41,7 +41,7 @@ func main() {
 }
 
 func serveMain() int {
-	databaseURL := envGet("DATABASE_URL", "")
+	databaseURL := os.Getenv("DATABASE_URL")
 	if databaseURL == "" {
 		log.Print("設定エラー: DATABASE_URL が未設定です")
 		return 1

@@ -56,10 +56,7 @@ func collect[T any](ctx context.Context, tx pgx.Tx, sql string, args ...any) ([]
 	if err != nil {
 		return nil, err
 	}
-	if found == nil {
-		found = []T{}
-	}
-	return found, nil
+	return orEmpty(found), nil
 }
 
 // groupBy は、子の行を親の id ごとに分ける。順は保つ。

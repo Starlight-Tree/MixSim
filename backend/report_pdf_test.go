@@ -160,7 +160,7 @@ func TestReportPDFLimitsConcurrency(t *testing.T) {
 func TestReportDocOf(t *testing.T) {
 	env := newChatEnv(t, scripted(aiOutput(t, map[string]any{"action": "clarify"})), 20, 100)
 	_, _, reply := guideStates(t, env)
-	doc, err := reportDocOf(reply, time.Date(2026, 12, 5, 12, 0, 0, 0, reportZone))
+	doc, err := reportDocOf(reply, time.Date(2026, 12, 5, 12, 0, 0, 0, japanTime))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +206,7 @@ func TestReportDocOf(t *testing.T) {
 	// 部品が足りないときは、何が足りないかを返す（PDF にしない）
 	broken := reply
 	broken.Blocks = reply.Blocks[:2]
-	if _, err := reportDocOf(broken, time.Date(2026, 12, 5, 12, 0, 0, 0, reportZone)); err == nil || !strings.Contains(err.Error(), "recipe") {
+	if _, err := reportDocOf(broken, time.Date(2026, 12, 5, 12, 0, 0, 0, japanTime)); err == nil || !strings.Contains(err.Error(), "recipe") {
 		t.Errorf("足りない部品: %v", err)
 	}
 }

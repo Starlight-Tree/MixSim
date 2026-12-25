@@ -226,7 +226,7 @@ func migrateMain(args []string) int {
 			return 2
 		}
 	}
-	url := envGet("DATABASE_URL", "")
+	url := os.Getenv("DATABASE_URL")
 	if url == "" {
 		fmt.Println("失敗しました。DATABASE_URL が未設定です")
 		return 1
@@ -275,7 +275,7 @@ func migrateMain(args []string) int {
 		return report(err)
 	}
 	// 適用できたときだけ、実行用のロールへ権限を付ける（--dry-run は DB を変えない）
-	if role := strings.TrimSpace(envGet("MIGRATE_APP_ROLE", "")); code == 0 && !has("--dry-run") && role != "" {
+	if role := strings.TrimSpace(os.Getenv("MIGRATE_APP_ROLE")); code == 0 && !has("--dry-run") && role != "" {
 		if err := grantAppRole(ctx, url, role, os.Stdout); err != nil {
 			return report(err)
 		}

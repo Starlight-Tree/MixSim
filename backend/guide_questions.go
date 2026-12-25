@@ -591,10 +591,7 @@ func (r *guideRun) showCandidates(mode string) chatTurn {
 		if len(list) == 0 {
 			// 出した候補の選択肢は、そのまま残す
 			reply := emptyReply(kindGuideCandidates, "条件に合う候補は、これで全部です。条件を直すと、別の候補が出ます。")
-			reply.Question = "どの配合の結果を見ますか？"
-			reply.Prompt = &chatPrompt{Placeholder: "例: 5 m³ にして", Hint: followUpHint}
-			reply.Actions = append(r.pickOptions(r.candidates), r.candidateFollowUps(feasible)...)
-			return r.turn(reply, stepCandidates)
+			return r.candidatesTurn(reply, feasible)
 		}
 	} else {
 		r.seen = nil
@@ -635,6 +632,11 @@ func (r *guideRun) showCandidates(mode string) chatTurn {
 	}
 	reply.Blocks = append(reply.Blocks, chatBlock{Type: "note", ID: "candidates_note",
 		Text: "熱伝導率は絶乾、平均温度 " + numberText(r.d.conductivityTemperature) + "℃ の値です。材料費は税抜です。"})
+	return r.candidatesTurn(reply, feasible)
+}
+
+// candidatesTurn は、候補の回答の終わり（質問・入力欄の案内・ボタン）を付ける。r.candidates を決めたあとに呼ぶ。
+func (r *guideRun) candidatesTurn(reply chatReply, feasible []*guidePlan) chatTurn {
 	reply.Question = "どの配合の結果を見ますか？"
 	reply.Prompt = &chatPrompt{Placeholder: "例: 5 m³ にして", Hint: followUpHint}
 	reply.Actions = append(r.pickOptions(r.candidates), r.candidateFollowUps(feasible)...)
@@ -648,10 +650,7 @@ func (r *guideRun) resumeCandidates() chatTurn {
 		return r.advance()
 	}
 	reply := emptyReply(kindGuideCandidates, "候補の続きです。配合を選ぶか、直したいところを書いてください。")
-	reply.Question = "どの配合の結果を見ますか？"
-	reply.Prompt = &chatPrompt{Placeholder: "例: 5 m³ にして", Hint: followUpHint}
-	reply.Actions = append(r.pickOptions(r.candidates), r.candidateFollowUps(feasible)...)
-	return r.turn(reply, stepCandidates)
+	return r.candidatesTurn(reply, feasible)
 }
 
 // followUpsReply は、結果のあとのボタン（作る量を変える・ほかの候補を見る・別の配合を考える）。

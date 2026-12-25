@@ -308,17 +308,15 @@ var usableRoles = map[string][]string{
 	opLookupMaterial: {},
 }
 
-func enumContains(list []string, v string) bool { return slices.Contains(list, v) }
-
 // interpret は、AI の出力（JSON）を検証して、操作にする。state は検査済みのもの。
 func (d *chatData) interpret(output []byte, utterance string, state chatState) (interpretation, error) {
 	raw, err := decodeInterpretation(output)
 	if err != nil {
 		return interpretation{}, err
 	}
-	if !enumContains(allowedActions(state), raw.Action) ||
-		!enumContains(levels, raw.Level) || !enumContains(curings, raw.Curing) || !enumContains(askedValues, raw.Asked) ||
-		!enumContains(sortByValue, raw.SortBy) || !enumContains(orders, raw.Order) {
+	if !slices.Contains(allowedActions(state), raw.Action) ||
+		!slices.Contains(levels, raw.Level) || !slices.Contains(curings, raw.Curing) || !slices.Contains(askedValues, raw.Asked) ||
+		!slices.Contains(sortByValue, raw.SortBy) || !slices.Contains(orders, raw.Order) {
 		return interpretation{}, errUnreadable
 	}
 	if len(raw.Numbers) > maxNumbers {

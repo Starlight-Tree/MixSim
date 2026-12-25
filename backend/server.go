@@ -159,13 +159,36 @@ func (s *server) health(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
-func (s *server) referenceData(w http.ResponseWriter, r *http.Request) {
-	data, err := s.store.ReferenceData(r.Context())
+// respond は、読み取りの結果を返す（誤りがあれば、誤りの応答）。
+func (s *server) respond(w http.ResponseWriter, r *http.Request, body any, err error) {
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, data)
+	writeJSON(w, http.StatusOK, body)
+}
+
+// serveOne は、経路の id の 1 件を返す。なければ「見つからない」。
+func serveOne[T any](s *server, w http.ResponseWriter, r *http.Request, load func(context.Context, *int) ([]T, error)) {
+	id, err := pathID(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	rows, err := load(r.Context(), &id)
+	if err == nil && len(rows) == 0 {
+		err = errNotFound
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, rows[0])
+}
+
+func (s *server) referenceData(w http.ResponseWriter, r *http.Request) {
+	data, err := s.store.ReferenceData(r.Context())
+	s.respond(w, r, data, err)
 }
 
 // pathID は 1 以上の整数の id。ほかは「見つからない」。
@@ -179,28 +202,11 @@ func pathID(r *http.Request) (int, error) {
 
 func (s *server) materials(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.store.Materials(r.Context(), nil)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"materials": rows})
+	s.respond(w, r, map[string]any{"materials": rows}, err)
 }
 
 func (s *server) material(w http.ResponseWriter, r *http.Request) {
-	id, err := pathID(r)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	rows, err := s.store.Materials(r.Context(), &id)
-	if err == nil && len(rows) == 0 {
-		err = errNotFound
-	}
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, rows[0])
+	serveOne(s, w, r, s.store.Materials)
 }
 
 // requireRegistrant は、正しい JWT（Authorization: Bearer）があり、材料の登録を許可した人の要求だけを通す。本文を読む前に確かめる。
@@ -288,44 +294,19 @@ func (s *server) createMaterial(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) mixes(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.store.Mixes(r.Context(), nil)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"mixes": rows})
+	s.respond(w, r, map[string]any{"mixes": rows}, err)
 }
 
 func (s *server) mix(w http.ResponseWriter, r *http.Request) {
-	id, err := pathID(r)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	rows, err := s.store.Mixes(r.Context(), &id)
-	if err == nil && len(rows) == 0 {
-		err = errNotFound
-	}
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, rows[0])
+	serveOne(s, w, r, s.store.Mixes)
 }
 
 func (s *server) testResults(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.store.TestResults(r.Context())
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"test_results": rows})
+	s.respond(w, r, map[string]any{"test_results": rows}, err)
 }
 
 func (s *server) insulation(w http.ResponseWriter, r *http.Request) {
 	data, err := s.store.Insulation(r.Context())
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, data)
+	s.respond(w, r, data, err)
 }

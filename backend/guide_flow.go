@@ -71,26 +71,12 @@ func (r *guideRun) turn(reply chatReply, step string) chatTurn {
 	} else {
 		state.LastResult = nil
 	}
-	state.ShownKeys = nonNil(slices.Clone(r.seen))
-	state.Candidates = nonNil(slices.Clone(r.candidates))
+	state.ShownKeys = orEmpty(slices.Clone(r.seen))
+	state.Candidates = orEmpty(slices.Clone(r.candidates))
 	if len(r.notices) > 0 {
 		reply.Notices = r.notices
 	}
-	return chatTurn{reply: reply, understood: []chatUnderstood{}, steps: nonNilSteps(r.steps), state: state, trail: r.d.trailOf(state)}
-}
-
-func nonNil(s []string) []string {
-	if s == nil {
-		return []string{}
-	}
-	return s
-}
-
-func nonNilSteps(s []chatStep) []chatStep {
-	if s == nil {
-		return []chatStep{}
-	}
-	return s
+	return chatTurn{reply: reply, understood: []chatUnderstood{}, steps: orEmpty(r.steps), state: state, trail: r.d.trailOf(state)}
 }
 
 // fixedTurnOf は、計算のない固定の回答。ガイドの設計があれば、決めた内容も添える。

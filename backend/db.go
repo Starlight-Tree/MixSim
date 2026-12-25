@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -24,26 +23,12 @@ var errMaxConns = fmt.Errorf("DB_MAX_CONNS は 1〜%d の整数にしてくだ�
 
 // maxConns は DB_MAX_CONNS の値。空なら既定の値。
 func maxConns(get func(string) string) (int32, error) {
-	v := strings.TrimSpace(get("DB_MAX_CONNS"))
-	if v == "" {
-		return defaultMaxConns, nil
-	}
-	n, err := strconv.ParseInt(v, 10, 32)
-	if err != nil || n < 1 || n > highestMaxConns {
-		return 0, errMaxConns
-	}
-	return int32(n), nil
-}
-
-func envGet(name, def string) string {
-	if v, ok := os.LookupEnv(name); ok {
-		return v
-	}
-	return def
+	n, err := intSetting(get, "DB_MAX_CONNS", defaultMaxConns, 1, highestMaxConns, errMaxConns)
+	return int32(n), err
 }
 
 func port() string {
-	if v := strings.TrimSpace(envGet("PORT", "")); v != "" {
+	if v := strings.TrimSpace(os.Getenv("PORT")); v != "" {
 		return v
 	}
 	return defaultPort

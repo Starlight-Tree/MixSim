@@ -285,10 +285,6 @@ func fixedTurn(state chatState, kind, headline string) chatTurn {
 
 /* ---------- 操作の検査 ---------- */
 
-func validNumber(v *float64, max float64) bool {
-	return v == nil || (*v > 0 && *v <= max)
-}
-
 // validateOp は、操作の形と値を検査する。ボタンの入力も、AI の出力から作った操作も、同じ検査を通す。
 func (d *chatData) validateOp(op chatOp) error {
 	switch op.Type {
@@ -328,8 +324,8 @@ func (d *chatData) validateOp(op chatOp) error {
 	if hasDuplicate(op.MixIDs) || hasDuplicate(op.MaterialIDs) {
 		return errChatOp
 	}
-	if !validNumber(op.ConductivityMax, 10) || !validNumber(op.ConductivityMin, 10) ||
-		!validNumber(op.StrengthMin, 1000) || !validNumber(op.StrengthMax, 1000) {
+	if !finitePositive(op.ConductivityMax, 10) || !finitePositive(op.ConductivityMin, 10) ||
+		!finitePositive(op.StrengthMin, 1000) || !finitePositive(op.StrengthMax, 1000) {
 		return errChatOp
 	}
 	if !slices.Contains([]string{"", "conductivity", "strength", "cost", "gravity"}, op.SortBy) ||
@@ -605,15 +601,10 @@ func (d *chatData) compareMixesTable(plans []*chatPlan) chatBlock {
 	for _, key := range []string{metricStrength, metricConductivity, metricGravity, metricCost} {
 		row := []chatCell{textCell(d.metricHeading(key) + " (" + metricUnit(key) + ")")}
 		for _, p := range plans {
-			switch key {
-			case metricStrength:
-				row = append(row, metricCell(key, p.strength))
-			case metricConductivity:
-				row = append(row, metricCell(key, p.conductivity))
-			case metricGravity:
-				row = append(row, metricCell(key, p.gravity))
-			default:
+			if key == metricCost {
 				row = append(row, costCell(p.cost))
+			} else {
+				row = append(row, metricCell(key, p.value(key)))
 			}
 		}
 		rows = append(rows, row)
@@ -806,20 +797,8 @@ func (d *chatData) searchMixes(op chatOp) chatTurn {
 
 // sortPlans は、並べ替え。同点は元の順（先のものが前）。値のない配合は、昇順・降順のどちらでも最後。
 func sortPlans(plans []*chatPlan, by string, descending bool) {
-	value := func(p *chatPlan) *float64 {
-		switch by {
-		case "conductivity":
-			return p.conductivity
-		case "strength":
-			return p.strength
-		case "gravity":
-			return p.gravity
-		}
-		cost := p.cost
-		return &cost
-	}
 	slices.SortStableFunc(plans, func(a, b *chatPlan) int {
-		va, vb := value(a), value(b)
+		va, vb := a.value(by), b.value(by)
 		switch {
 		case va == nil && vb == nil:
 			return 0

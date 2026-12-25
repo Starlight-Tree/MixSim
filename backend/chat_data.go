@@ -87,6 +87,20 @@ type chatPlan struct {
 	ratios                          []chatRatio
 }
 
+// value は、指標 key の値（材料費のほかは、測定値がなければ nil）。
+func (p *chatPlan) value(key string) *float64 {
+	switch key {
+	case metricStrength:
+		return p.strength
+	case metricConductivity:
+		return p.conductivity
+	case metricGravity:
+		return p.gravity
+	}
+	cost := p.cost
+	return &cost
+}
+
 // chatData は、チャットが引くデータ。作ったあとは読み取りだけ（要求のたびに作り直してよい大きさ）。
 type chatData struct {
 	mixes       []Mix

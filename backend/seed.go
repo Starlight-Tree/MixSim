@@ -54,7 +54,7 @@ func seedDatabase(ctx context.Context, conn *pgx.Conn) error {
 	}
 	for _, table := range seededTables {
 		var hasRows bool
-		if err := tx.QueryRow(ctx, fmt.Sprintf("SELECT EXISTS (SELECT 1 FROM %s)", pgx.Identifier{table}.Sanitize())).Scan(&hasRows); err != nil {
+		if err := tx.QueryRow(ctx, fmt.Sprintf("SELECT EXISTS (SELECT 1 FROM %s)", quoteIdent(table))).Scan(&hasRows); err != nil {
 			return err
 		}
 		if hasRows {
@@ -84,7 +84,7 @@ func seedMain(args []string) int {
 		fmt.Fprintln(os.Stderr, msg)
 		return 1
 	}
-	databaseURL := envGet("DATABASE_URL", "")
+	databaseURL := os.Getenv("DATABASE_URL")
 	if databaseURL == "" {
 		fmt.Println("失敗しました。DATABASE_URL が未設定です")
 		return 1

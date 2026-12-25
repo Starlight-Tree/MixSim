@@ -67,14 +67,14 @@ func grantAppRole(ctx context.Context, url, role string, out io.Writer) error {
 	if isSelf {
 		return &migrationError{"MIGRATE_APP_ROLE は、migrate を流すユーザー自身にはできません"}
 	}
-	to := pgx.Identifier{role}.Sanitize()
+	to := quoteIdent(role)
 
 	tables, err := ownedRelations(ctx, tx, []string{"r", "p"})
 	if err != nil {
 		return err
 	}
 	for _, name := range tables {
-		if _, err := tx.Exec(ctx, fmt.Sprintf("GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.%s TO %s", pgx.Identifier{name}.Sanitize(), to)); err != nil {
+		if _, err := tx.Exec(ctx, fmt.Sprintf("GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.%s TO %s", quoteIdent(name), to)); err != nil {
 			return err
 		}
 	}
@@ -83,7 +83,7 @@ func grantAppRole(ctx context.Context, url, role string, out io.Writer) error {
 		return err
 	}
 	for _, name := range views {
-		if _, err := tx.Exec(ctx, fmt.Sprintf("GRANT SELECT ON TABLE public.%s TO %s", pgx.Identifier{name}.Sanitize(), to)); err != nil {
+		if _, err := tx.Exec(ctx, fmt.Sprintf("GRANT SELECT ON TABLE public.%s TO %s", quoteIdent(name), to)); err != nil {
 			return err
 		}
 	}
@@ -92,7 +92,7 @@ func grantAppRole(ctx context.Context, url, role string, out io.Writer) error {
 		return err
 	}
 	for _, name := range sequences {
-		if _, err := tx.Exec(ctx, fmt.Sprintf("GRANT USAGE, SELECT ON SEQUENCE public.%s TO %s", pgx.Identifier{name}.Sanitize(), to)); err != nil {
+		if _, err := tx.Exec(ctx, fmt.Sprintf("GRANT USAGE, SELECT ON SEQUENCE public.%s TO %s", quoteIdent(name), to)); err != nil {
 			return err
 		}
 	}
@@ -110,7 +110,7 @@ func grantAppRole(ctx context.Context, url, role string, out io.Writer) error {
 		return err
 	}
 	if history != nil {
-		if _, err := tx.Exec(ctx, fmt.Sprintf("REVOKE ALL ON TABLE public.%s FROM %s", pgx.Identifier{migrationHistoryTable}.Sanitize(), to)); err != nil {
+		if _, err := tx.Exec(ctx, fmt.Sprintf("REVOKE ALL ON TABLE public.%s FROM %s", quoteIdent(migrationHistoryTable), to)); err != nil {
 			return err
 		}
 	}

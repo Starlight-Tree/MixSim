@@ -33,7 +33,7 @@ const chatSubjectAll = "*"
 // chatSubjectAnon は、未ログインの人たち全員で 1 つの枠の subject（"*" で始まるので、ログインの sub とは重ならない）。
 const chatSubjectAnon = "*anon"
 
-// japanTime は、日付の切れ目の時刻（日本時間。時差のデータがない実行環境でも動くよう、固定の +9 時間）。
+// japanTime は、1 日の回数の切れ目と、レポートの作成日に使う時刻（日本時間。時差のデータがない実行環境でも動くよう、固定の +9 時間）。
 var japanTime = time.FixedZone("JST", 9*60*60)
 
 // chatDay は、日本時間の日付（時刻は 0 時、UTC で持つ）。

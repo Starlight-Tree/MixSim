@@ -39,23 +39,8 @@ func (s *server) chatReportPDF(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	data, err := s.loadChatData(r.Context())
-	if err != nil {
-		s.chatFail(w, r, err)
-		return
-	}
-	state, err := data.parseState(req.State)
-	if err != nil {
-		writeChatError(w, http.StatusBadRequest, codeInvalidRequest, "会話の状態が正しくありません")
-		return
-	}
-	turn, err := data.execute(state, *req.Input.Op)
-	switch {
-	case errors.Is(err, errGuideData):
-		s.chatFail(w, r, err)
-		return
-	case err != nil:
-		writeChatError(w, http.StatusBadRequest, codeInvalidRequest, "操作が正しくありません")
+	turn, ok := s.runChatOp(w, r, req)
+	if !ok {
 		return
 	}
 	// 結果を出していない状態では、レポートにならない（いまの質問に戻る回答になる）
@@ -63,7 +48,7 @@ func (s *server) chatReportPDF(w http.ResponseWriter, r *http.Request) {
 		writeChatError(w, http.StatusBadRequest, codeInvalidRequest, "レポートにできる結果がありません")
 		return
 	}
-	doc, err := reportDocOf(turn.reply, time.Now().In(reportZone))
+	doc, err := reportDocOf(turn.reply, time.Now().In(japanTime))
 	if err != nil {
 		s.chatFail(w, r, err)
 		return
@@ -91,13 +76,11 @@ func (s *server) chatReportPDF(w http.ResponseWriter, r *http.Request) {
 func reportDocOf(reply chatReply, created time.Time) (reportpdf.Doc, error) {
 	var missing []string
 	find := func(blocks []chatBlock, typ, id string) *chatBlock {
-		for i := range blocks {
-			if blocks[i].Type == typ && blocks[i].ID == id {
-				return &blocks[i]
-			}
+		b := findOptional(blocks, typ, id)
+		if b == nil {
+			missing = append(missing, typ+":"+id)
 		}
-		missing = append(missing, typ+":"+id)
-		return nil
+		return b
 	}
 	pairs := func(b *chatBlock) []reportpdf.Pair {
 		if b == nil {

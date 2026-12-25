@@ -9,7 +9,6 @@ import { createElement } from "./dom.ts";
 import { statusLine, openPropertyList } from "./script.ts";
 import { openDetail } from "./detail.ts";
 import { createNote, createReportSection, createReportTable, createSummary } from "./report.ts";
-import { dismissPending } from "./propose.ts";
 import {
   addChatDivider, addChatMessage, addUserChoice, chatBusy, createChatButton, getLastSentAt, revealChat, setMode, showWaiting, startGuideChat,
 } from "./simulate.ts";
@@ -306,7 +305,6 @@ function sendGuideText(text: string) {
     return;
   }
   const op = numericOpOf(text, guideStep(turnState));
-  dismissPending();
   addUserChoice(text);
   if (op) void askTurn({ type: "op", op }, { user: text });
   else void askTurn({ type: "text", text }, { user: text });

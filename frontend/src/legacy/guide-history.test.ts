@@ -220,4 +220,23 @@ describe("ガイドモードの会話の履歴", () => {
     expect(list.at(-1)!.title).toMatch(/^古い会話 /);
     expect(list.map((item) => item.title)).not.toContain("古い会話 19");
   });
+
+  it("最初の画面でボタンを押さずに文を打っても、分野の問いが会話に残り、開き直しても同じに見える", async () => {
+    const [start] = scenario("highInsulation");
+    const answer = { ...start!.response, reply: { kind: "chat", headline: "断熱コンクリートは、軽い骨材を使うコンクリートです。" }, steps: [], trail: [] };
+    let calls = 0;
+    await mountPage(async () => {
+      calls += 1;
+      return new Response(JSON.stringify(calls === 1 ? start!.response : answer), { status: 200, headers: { "content-type": "application/json" } });
+    });
+    click(document.querySelector("#guide-start"));
+    await settle();
+    await typeText("断熱コンクリートの特徴は？");
+    const messages = () => [...log().querySelectorAll(".chat-msg")].map(textOf);
+    const before = messages();
+    expect(before.slice(0, 2)).toEqual(["MixSim: 何の配合を考えますか？", "あなた: 断熱コンクリートの特徴は？"]);
+
+    await reopen();
+    expect(messages()).toEqual(before);
+  });
 });

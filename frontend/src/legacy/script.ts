@@ -824,8 +824,13 @@ function renderCompare() {
 /* ---------- 相関グラフ ---------- */
 
 function getAxis(values: number[], step: number, fromZero: boolean) {
-  const low = fromZero ? 0 : Math.floor(Math.min(...values) / step + 1e-9);
-  const high = Math.ceil(Math.max(...values) / step - 1e-9);
+  let low = fromZero ? 0 : Math.floor(Math.min(...values) / step + 1e-9);
+  let high = Math.ceil(Math.max(...values) / step - 1e-9);
+  // 値が 1 つの目盛りにちょうど乗ると幅が 0 になり、位置を計算できない。1 目盛りずつ広げる
+  if (low === high) {
+    high += 1;
+    if (!fromZero) low -= 1;
+  }
   const ticks = [];
   for (let index = low; index <= high; index += 1) ticks.push(index * step);
   return { min: low * step, max: high * step, ticks };

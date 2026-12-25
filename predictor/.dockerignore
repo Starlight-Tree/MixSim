@@ -1,0 +1,5 @@
+# 動かすのに要る物だけを入れる（学習データとテストは入れない。学習データは API が渡す）
+*
+!requirements.txt
+!mixsim_predictor
+**/__pycache__

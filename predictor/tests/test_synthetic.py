@@ -12,6 +12,10 @@ def test_作り直しても同じデータになる(rows):
     assert synthetic.generate() == rows
 
 
+def test_api_seed_が入れる_SQL_は学習データと同じ(rows):
+    assert synthetic.SQL_PATH.read_text(encoding="utf-8") == synthetic.to_sql(rows)
+
+
 def test_配合は_42_件で_養生と材齢がそろっている(rows):
     mixes = {r.mix_no: r.mix for r in rows}
     assert Counter(m.aggregate for m in mixes.values()) == dict.fromkeys(AGGREGATES, 14)

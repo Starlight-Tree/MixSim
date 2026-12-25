@@ -4,28 +4,37 @@
 
 **学習データは、すべて自分で作った式から出した架空の値です。ここに出てくる「ずれ」は、その式に対する数字で、現実のコンクリートに対する精度ではありません。実際の配合の判断には使えません。**
 
-画面と API は、まだこれを使っていません。
+API の `POST /api/predictions`（[docs/api.md](../docs/api.md#予測)）が、HTTP で呼びます。画面は、まだ使っていません。
 
 ## 使い方
 
-repo の一番上で流します。Python は 3.14.11、部品の版は [requirements.txt](requirements.txt) に固定しています。
+Python は 3.14.11、部品の版は [requirements.txt](requirements.txt) に固定しています。`docker compose up` で、API と一緒に起動します。テストは、repo の一番上で流します（Docker のコンテナの中で動くので、Python は要りません）。
 
 ```bash
-# テスト（backend/seed/seed.sql の値とも比べる）
-docker run --rm -e PYTHONDONTWRITEBYTECODE=1 \
-  -v "$PWD/predictor:/work/predictor" -v "$PWD/backend/seed:/work/backend/seed:ro" -w /work/predictor \
-  python:3.14.11-slim sh -c "pip install -q -r requirements-dev.txt && python -m pytest -q -p no:cacheprovider"
+scripts/verify.sh predictor
 ```
 
 ほかのコマンドは、`pip install -r requirements.txt` のあと、`predictor/` の中で流します。
 
 ```bash
-python -m mixsim_predictor generate            # 学習データ（data/training.csv）を作り直す
+python -m mixsim_predictor generate            # 学習データ（data/training.csv と、DB に入れる backend/seed/training.sql）を作り直す
 python -m mixsim_predictor evaluate            # 下の表を出す
 python -m mixsim_predictor train model.json    # 学習して、モデルを JSON で保存する
 python -m mixsim_predictor predict model.json --aggregate 真珠岩パーライト --cement 普通ポルトランドセメント \
   --volume-ratio 5 --water-cement 52 --air 18.7
+python -m mixsim_predictor serve               # HTTP で受ける（ポートは PORT。既定 8000）
 ```
+
+## HTTP
+
+DB にも秘密にもつながらず、何も覚えません。学習データとモデルは、呼ぶ側（API）が毎回渡します。
+
+| 経路 | 本文 | 返すもの |
+|---|---|---|
+| `POST /train` | `{"rows":[…]}`（1 行は `data/training.csv` と同じ列） | `model`（学習したモデル）と `scores`（交差検証の、物性ごとの誤差） |
+| `POST /predict` | `{"model":…,"mix":{"aggregate","cement","volume_ratio","water_cement_pct","air_pct"}}` | `predictions`（養生 × 材齢 × 物性の値と 95% の幅）と `out_of_range`（範囲外の項目） |
+
+予測できない配合（学習していない材料、おかしい値）は 400、学習データやモデルを読めないときは 422 です。
 
 ## 学習データ
 

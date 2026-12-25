@@ -5,6 +5,7 @@
 | 場所 | 中身 |
 |---|---|
 | `backend/` | Go の REST API。`api migrate`（番号付きのマイグレーション）・`api seed`（架空のサンプルデータ）・`api bootstrap`（本番の DB とロールの初期設定）も同じバイナリ |
+| `predictor/` | 物性の予測の Python（学習と予測の計算だけの HTTP サービス。[README](../predictor/README.md)） |
 | `frontend/` | Next.js。`app/page.tsx` が API から読み、`src/lib/legacy-db.ts` で画面の形にまとめて渡す |
 | `frontend/src/legacy/` | 画面の TypeScript（ES modules） |
 | `frontend/public/legacy/` | 画面の CSS |
@@ -85,9 +86,10 @@ Gemini のキーは、請求を付けていない、このアプリ専用の Goo
 ## 検査
 
 ```bash
-scripts/verify.sh            # backend・frontend・lint（流せない段は「未実行」）
+scripts/verify.sh            # backend・predictor・frontend・lint（流せない段は「未実行」）
 scripts/verify.sh backend    # gofmt・go vet・go test（TEST_DATABASE_URL が必要。開発コンテナでは設定済み）
-scripts/check-versions.sh    # Go と Node の版の整合
+scripts/verify.sh predictor  # pytest（Docker が必要。ホストで流す）
+scripts/check-versions.sh    # Go・Node・Python の版の整合
 ```
 
 DB のテストは、`mixsim_test_*` のデータベースを作っては消します。接続先のホストが `test-db`・`localhost`・`127.0.0.1`・`::1` のどれでもなければ、テストは止まります（`backend/guards_test.go`）。

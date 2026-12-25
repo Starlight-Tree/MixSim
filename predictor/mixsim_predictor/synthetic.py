@@ -17,6 +17,7 @@ from scipy.stats import qmc
 from .mix import AGES, CEMENTS, CURINGS, WATER_CURING, Mix, amounts_per_m3
 
 DATA_PATH = Path(__file__).resolve().parent.parent / "data" / "training.csv"
+SQL_PATH = Path(__file__).resolve().parents[2] / "backend" / "seed" / "training.sql"
 SEED = 20261226
 MIXES_PER_AGGREGATE = 14
 
@@ -157,12 +158,61 @@ def save(rows: list[Row], path: Path = DATA_PATH) -> None:
 
 def load(path: Path = DATA_PATH) -> list[Row]:
     with path.open(encoding="utf-8", newline="") as f:
-        return [
-            Row(
-                int(r["mix_no"]),
-                Mix(r["aggregate"], r["cement"], float(r["volume_ratio"]), float(r["water_cement_pct"]), float(r["air_pct"])),
-                float(r["absorbed_water_kg_per_m3"]), r["curing"], int(r["age_days"]),
-                float(r["gravity"]), float(r["conductivity"]), float(r["strength"]),
-            )
-            for r in csv.DictReader(f)
-        ]
+        return [row_from(r) for r in csv.DictReader(f)]
+
+
+def row_from(r: dict) -> Row:
+    """FIELDS の名前で引ける 1 行（CSV か、/train の JSON）から作る。"""
+    row = Row(
+        int(r["mix_no"]),
+        Mix(r["aggregate"], r["cement"], float(r["volume_ratio"]), float(r["water_cement_pct"]), float(r["air_pct"])),
+        float(r["absorbed_water_kg_per_m3"]), r["curing"], int(r["age_days"]),
+        float(r["gravity"]), float(r["conductivity"]), float(r["strength"]),
+    )
+    # 対数にして学習するので、正の数だけ（NaN は比較が必ず偽になる）
+    if not all(0 < value < math.inf for value in (row.gravity, row.conductivity, row.strength)):
+        raise ValueError(f"配合 {row.mix_no} の測定値が、正の数ではない")
+    return row
+
+
+def to_sql(rows: list[Row]) -> str:
+    """`api seed` が入れる SQL。材料・養生・物性は名前で引く（無ければ NOT NULL の違反で止まる）。"""
+    mixes = {r.mix_no: r for r in rows}
+    mix_lines = ",\n".join(
+        f"    ({no}, '{r.mix.aggregate}', '{r.mix.cement}', {r.mix.volume_ratio:g}, {r.mix.water_cement_pct:g}, {r.mix.air_pct:g}, "
+        f"{r.absorbed_water_kg_per_m3:g})"
+        for no, r in mixes.items()
+    )
+    result_lines = ",\n".join(
+        f"    ({r.mix_no}, '{r.curing}', {r.age_days}, {r.gravity:g}, {r.conductivity:g}, {r.strength:g})" for r in rows
+    )
+    return f"""\
+-- 予測（predictor/）の学習データ。断熱コンクリートの {len(mixes)} 配合。値は、自分で決めた式から出した架空の値。
+-- predictor/ の `python -m mixsim_predictor generate` が書き出す。手で直さない。
+-- `api seed` が、学習データの表が空のときに入れる。
+
+INSERT INTO training_mixes
+    (id, aggregate_id, cement_id, volume_ratio, water_cement_pct, air_content_pct, absorbed_water_kg_per_m3)
+SELECT v.id,
+       (SELECT id FROM materials WHERE name = v.aggregate),
+       (SELECT id FROM materials WHERE name = v.cement),
+       v.volume_ratio, v.water_cement_pct, v.air_content_pct, v.absorbed_water_kg_per_m3
+FROM (VALUES
+{mix_lines}
+) AS v (id, aggregate, cement, volume_ratio, water_cement_pct, air_content_pct, absorbed_water_kg_per_m3);
+
+INSERT INTO training_results
+    (training_mix_id, curing_condition_id, property_id, age_days, value)
+SELECT v.training_mix_id,
+       (SELECT id FROM curing_conditions WHERE name = v.curing),
+       (SELECT id FROM properties WHERE name = x.property),
+       v.age_days, x.value
+FROM (VALUES
+{result_lines}
+) AS v (training_mix_id, curing, age_days, gravity, conductivity, strength)
+CROSS JOIN LATERAL (VALUES ('比重', v.gravity), ('熱伝導率', v.conductivity), ('圧縮強度', v.strength)) AS x (property, value);
+"""
+
+
+def save_sql(rows: list[Row], path: Path = SQL_PATH) -> None:
+    path.write_text(to_sql(rows), encoding="utf-8")

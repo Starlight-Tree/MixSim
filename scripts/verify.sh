@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # 検査の入口。CI（.github/workflows/ci.yml）に近い検査を、1 コマンドで流す（ShopOrder の scripts/verify.sh と同じ形）。
 #
-#   scripts/verify.sh [backend|frontend|lint|all]...     （引数なし = all。複数指定できる）
+#   scripts/verify.sh [backend|predictor|frontend|lint|all]...     （引数なし = all。複数指定できる）
 #
 # 段（CI のジョブとの対応）:
 #   backend   CI の backend ジョブ。gofmt・go vet・`go test -race -count=1 -v ./...` と、スキップが 1 件でもあれば落とす検査
+#   predictor CI の predictor ジョブ（同じ物を呼ぶ）。pytest を、predictor/Dockerfile と同じ版の Python のコンテナで流す（部品は毎回 pip で入れる）
 #   frontend  CI の frontend ジョブ。npm test → build → typecheck（この順。typecheck は build の後）
 #   lint      版の整合（scripts/check-versions.sh）と、docker-compose.yml の構文検査（.env は読まない）
 #
@@ -29,9 +30,9 @@ cd "$root"
 groups=()
 for a in "$@"; do
   case "$a" in
-    backend | frontend | lint | all) groups+=("$a") ;;
+    backend | predictor | frontend | lint | all) groups+=("$a") ;;
     -h | --help) sed -n '2,/^set -uo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
-    *) printf '不明な引数: %s（backend|frontend|lint|all）\n' "$a" >&2; exit 64 ;;
+    *) printf '不明な引数: %s（backend|predictor|frontend|lint|all）\n' "$a" >&2; exit 64 ;;
   esac
 done
 [[ ${#groups[@]} -gt 0 ]] || groups=(all)
@@ -68,6 +69,19 @@ if wants backend; then
       printf 'スキップされたテストがある（DB の設定などを確かめる）\n' >>"$log"; code=1
     fi
     record backend "$code"
+  fi
+fi
+
+if wants predictor; then
+  if ! command -v docker >/dev/null 2>&1; then
+    skipped+=("predictor: docker が無い（ホストで流す。開発コンテナには Docker が無い）")
+  else
+    # backend/seed は、サンプルデータの値と、学習データの SQL を照合するのに使う
+    docker run --rm -e PYTHONDONTWRITEBYTECODE=1 \
+      -v "$root/predictor:/work/predictor:ro" -v "$root/backend/seed:/work/backend/seed:ro" -w /work/predictor \
+      "$(awk '/^FROM python:/ {print $2; exit}' predictor/Dockerfile)" \
+      sh -c 'pip install -q --root-user-action=ignore --disable-pip-version-check -r requirements-dev.txt && python -m pytest -q -p no:cacheprovider' >"$log" 2>&1
+    record predictor $?
   fi
 fi
 

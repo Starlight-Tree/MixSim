@@ -2,7 +2,7 @@ name: CI
 
 # テストとビルドだけを行う。デプロイは含まない。外部の API は呼ばない。
 # アクションは、改ざんされたタグを掴まないよう、コミット SHA で固定している（ShopOrder の ci.yml と同じ。コメントは対応するタグ）。
-# Go の版は backend/go.mod、Node の版は .node-version から読む（scripts/check-versions.sh が各ファイルとの整合を確かめる）。
+# Go の版は backend/go.mod、Node の版は .node-version、Python の版は predictor/Dockerfile から読む（scripts/check-versions.sh が各ファイルとの整合を確かめる）。
 on:
   push:
     branches: [main]
@@ -102,6 +102,22 @@ jobs:
       - name: Validate docker-compose.yml
         run: docker compose config --quiet
 
+  predictor:
+    name: Predictor tests and image (Python)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Run pytest (in the same Python image as the Dockerfile)
+        run: scripts/verify.sh predictor
+      # イメージが作れて、部品を読み込めることだけ確かめる（待ち受けはしない）
+      - name: Build the image (not pushed) and load the server
+        run: |
+          docker build -t mixsim-predictor:ci predictor
+          docker run --rm mixsim-predictor:ci serve --help
+
   frontend:
     name: Frontend (Next.js) tests, build and type-check
     runs-on: ubuntu-latest
@@ -136,6 +152,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      # Go と Node の版が、Dockerfile・Compose・engines・開発コンテナ・この CI で揃っているか
-      - name: Go and Node versions agree
+      # Go・Node・Python の版が、Dockerfile・Compose・engines・開発コンテナ・この CI などで揃っているか
+      - name: Go, Node and Python versions agree
         run: scripts/check-versions.sh

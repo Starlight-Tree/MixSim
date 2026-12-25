@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Go と Node の版が、各ファイルで揃っているかを確かめる。基準は backend/go.mod の go 行と .node-version。
+# Go・Node・Python の版が、各ファイルで揃っているかを確かめる。基準は backend/go.mod の go 行・.node-version・predictor/Dockerfile。
 #
 #   scripts/check-versions.sh
 #
 # 見るもの:
 #   Go    backend/Dockerfile の FROM golang:<版>、開発コンテナの feature（.devcontainer/devcontainer.json）、CI の go-version-file
 #   Node  docker-compose.yml の frontend の image node:<版>-slim、開発コンテナの feature、frontend/package.json の engines、CI の node-version-file
+#   Python  predictor/requirements.txt のコメントと predictor/README.md（テストは predictor/Dockerfile の版で流れる。scripts/verify.sh）
 # 終了コード: 0 = 揃っている、1 = 食い違いあり。
 set -euo pipefail
 
@@ -13,6 +14,7 @@ cd "$(git rev-parse --show-toplevel)"
 
 go="$(awk '/^go [0-9]/ {print $2; exit}' backend/go.mod)"
 node="$(tr -d '[:space:]' <.node-version)"
+python="$(sed -n 's/^FROM python:\([0-9.]*\)-slim$/\1/p' predictor/Dockerfile)"
 status=0
 
 expect() { # 説明, 見つかったか(0/1)
@@ -37,9 +39,12 @@ check "Node $node: 開発コンテナの feature" .devcontainer/devcontainer.jso
 check "Node $node: frontend/package.json の engines" frontend/package.json "^${node}.0.0"
 check "Node $node: CI が .node-version を読む" .github/workflows/ci.yml "node-version-file: .node-version"
 
+check "Python $python: predictor/requirements.txt" predictor/requirements.txt "python:${python:-不明}-slim"
+check "Python $python: predictor/README.md" predictor/README.md "Python は ${python:-不明}"
+
 # CI に版の数字を直接書かない（書くと、このスクリプトが見ない場所で食い違う）
-if grep -nE '^\s*(go|node)-version:' .github/workflows/ci.yml >/dev/null; then
-  expect "CI に go-version / node-version の直書きがある（*-version-file にする）" 1
+if grep -nE '^\s*(go|node|python)-version:' .github/workflows/ci.yml >/dev/null; then
+  expect "CI に go-version / node-version / python-version の直書きがある（*-version-file にする）" 1
 else
   expect "CI に版の直書きが無い" 0
 fi

@@ -99,6 +99,10 @@ class Model:
         by_mix: dict[int, dict[tuple[str, int], Row]] = {}
         for r in rows:
             by_mix.setdefault(r.mix_no, {})[r.curing, r.age_days] = r
+        needed = {(curing, age) for curing in CURINGS for age in AGES}
+        for mix_no, group in by_mix.items():
+            if missing := needed - group.keys():
+                raise ValueError(f"配合 {mix_no} に、{'・'.join(f'{c} {a} 日' for c, a in sorted(missing))} の値が無い")
         mixes = [next(iter(group.values())).mix for group in by_mix.values()]
         values = {
             (curing, age, prop): [getattr(group[curing, age], prop) for group in by_mix.values()]

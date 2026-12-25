@@ -1,19 +1,21 @@
 """コマンドの入口。
 
-    python -m mixsim_predictor generate            学習用の架空データを作り直す（data/training.csv）
+    python -m mixsim_predictor generate            学習用の架空データを作り直す（data/training.csv と backend/seed/training.sql）
     python -m mixsim_predictor evaluate            交差検証の表を出す
     python -m mixsim_predictor train model.json    学習して、モデルを JSON で保存する
     python -m mixsim_predictor predict model.json --aggregate 真珠岩パーライト --cement 普通ポルトランドセメント \\
         --volume-ratio 5 --water-cement 52 --air 18.7
+    python -m mixsim_predictor serve               HTTP で受ける（POST /train と /predict。ポートは PORT。既定 8000）
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 
-from . import evaluate, synthetic
+from . import evaluate, server, synthetic
 from .mix import AGES, AGGREGATES, CEMENTS, CURINGS, Mix
 from .model import PROPERTIES, RANGE_LABELS, Model
 
@@ -32,12 +34,16 @@ def main() -> None:
     predict.add_argument("--volume-ratio", required=True, type=float, help="P:C・B:C（かさ容積の比）")
     predict.add_argument("--water-cement", required=True, type=float, help="水セメント比（%%）")
     predict.add_argument("--air", required=True, type=float, help="空気量（%%）")
+    commands.add_parser("serve", help="HTTP で受ける（ポートは環境変数 PORT。既定 8000）")
     args = parser.parse_args()
 
     if args.command == "generate":
         rows = synthetic.generate()
         synthetic.save(rows)
-        print(f"{synthetic.DATA_PATH} に {len(rows)} 行を書いた")
+        synthetic.save_sql(rows)
+        print(f"{synthetic.DATA_PATH} と {synthetic.SQL_PATH} に {len(rows)} 行を書いた")
+    elif args.command == "serve":
+        server.serve(int(os.environ.get("PORT") or 8000))
     elif args.command == "evaluate":
         print(evaluate.table(evaluate.cross_validate(synthetic.load())))
     elif args.command == "train":

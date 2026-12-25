@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestSampleDataIsConsistent(t *testing.T) {
@@ -244,5 +245,56 @@ func TestReadTransactionIsReadOnlyAndBounded(t *testing.T) {
 	}
 	if within != statementTimeout || after == statementTimeout {
 		t.Errorf("statement_timeout: トランザクションの中 %q、外 %q", within, after)
+	}
+}
+
+// sentSQL は、DB へ送った回数を数える（1 件ずつの SQL と、まとめ送り）。
+type sentSQL struct {
+	single  []string
+	batches int
+}
+
+func (s *sentSQL) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	s.single = append(s.single, data.SQL)
+	return ctx
+}
+func (s *sentSQL) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+func (s *sentSQL) TraceBatchStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceBatchStartData) context.Context {
+	s.batches++
+	return ctx
+}
+func (s *sentSQL) TraceBatchQuery(context.Context, *pgx.Conn, pgx.TraceBatchQueryData) {}
+func (s *sentSQL) TraceBatchEnd(context.Context, *pgx.Conn, pgx.TraceBatchEndData)     {}
+
+// 1 つの応答の問い合わせは、まとめて 1 回で送る（トランザクションの始め・打ち切りの設定・終わりのほかは、1 件ずつ往復しない）。
+func TestReadsAreSentInOneBatch(t *testing.T) {
+	ctx := context.Background()
+	pool, err := openPool(ctx, newSeededDB(t), 1)
+	if err != nil {
+		t.Fatalf("接続できません: %T", err)
+	}
+	sent := &sentSQL{}
+	config := pool.Config()
+	pool.Close()
+	config.ConnConfig.Tracer = sent
+	if pool, err = pgxpool.NewWithConfig(ctx, config); err != nil {
+		t.Fatalf("接続できません: %T", err)
+	}
+	t.Cleanup(pool.Close)
+	store := pgStore{pool: pool}
+	for name, read := range map[string]func() error{
+		"基本のデータ": func() error { _, err := store.ReferenceData(ctx); return err },
+		"材料":     func() error { _, err := store.Materials(ctx, nil); return err },
+		"配合":     func() error { _, err := store.Mixes(ctx, nil); return err },
+		"測定":     func() error { _, err := store.TestResults(ctx); return err },
+		"保温材":    func() error { _, err := store.Insulation(ctx); return err },
+	} {
+		*sent = sentSQL{}
+		if err := read(); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if len(sent.single) != 3 || sent.batches != 1 {
+			t.Errorf("%s: 1 件ずつの送信 %d 回（始め・設定・終わりの 3 回のはず）・まとめ送り %d 回", name, len(sent.single), sent.batches)
+		}
 	}
 }

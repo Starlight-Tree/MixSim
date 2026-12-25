@@ -2,8 +2,8 @@
 project_id         = "example-project-id"
 billing_account_id = "000000-000000-000000"
 
-# 予算の月額（円）。省くと 1000（今までの額）。AlloyDB を使い始めるときに上げるなら、ここで決める
-# budget_amount_jpy = 1000
+# 予算の月額（円）。省くと 2000。AlloyDB を使い始めるときに上げるなら、ここで決める
+# budget_amount_jpy = 2000
 
 # GCP 集約: Cloud Run の mixsim と mixsim-api-v2 は、イメージのタグを入れるまで作らない（null）。
 # 入れるのは、イメージを push し、Secret の版がそろった後（順は ops/alloydb/README.md）。

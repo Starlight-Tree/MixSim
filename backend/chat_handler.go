@@ -195,7 +195,7 @@ func (s *server) loadChatData(ctx context.Context) (*chatData, error) {
 }
 
 func (s *server) chatTurn(w http.ResponseWriter, r *http.Request) {
-	// 認証は、本文を読む前に行う（ログインの設定がないときは、text のところで 503 にする）
+	// 認証は、本文を読む前に行う（ログインの設定がないときは、確かめずに未ログインとして扱う）
 	var identity *auth.Identity
 	if s.authn != nil && r.Header.Get("Authorization") != "" {
 		verified, ok := s.requireUser(w, r)

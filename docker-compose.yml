@@ -76,7 +76,7 @@ services:
       local.ui.group: "App-MixSim"
     environment:
       DATABASE_URL: *database_url
-      # ログインの確認（Identity Platform のセッション Cookie の JWT）。プロジェクト ID から決まる値。IDENTITY_PLATFORM_PROJECT_ID が空なら、3 つとも空で、ログインの確認は無効（材料の登録と自由入力は 503）
+      # ログインの確認（Identity Platform のセッション Cookie の JWT）。プロジェクト ID から決まる値。IDENTITY_PLATFORM_PROJECT_ID が空なら、3 つとも空で、ログインの確認は無効（材料の登録は 503、自由入力は全員を未ログインとして数える）
       AUTH_ISSUER: "${IDENTITY_PLATFORM_PROJECT_ID:+https://session.firebase.google.com/}${IDENTITY_PLATFORM_PROJECT_ID:-}"
       AUTH_KEYS_URL: "${IDENTITY_PLATFORM_PROJECT_ID:+https://www.googleapis.com/identitytoolkit/v3/relyingparty/publicKeys}"
       AUTH_AUDIENCE: "${IDENTITY_PLATFORM_PROJECT_ID:-}"

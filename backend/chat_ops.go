@@ -3,7 +3,7 @@ package main
 // チャットの操作（Execute）。AI は発話を操作に翻訳するだけで、計算・結論・表はここで作る（docs/api.md「チャット」）。
 // 通常の会話の 3 操作（登録の配合を答える・比べる／熱伝導率・強度で絞る／材料を答える・比べる）。
 // 文の組み立ては、画面の JS（frontend/public/legacy/ask.js の mixAnswer・filterAnswer・materialAnswer）と同じ文字にする。
-// ガイドの操作は、あとの手順で足す（今は受け付けない）。
+// ガイドの操作（guideOps）の計算と流れは、guide_*.go にある。
 
 import (
 	"errors"

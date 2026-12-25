@@ -14,11 +14,10 @@
 #   この版の google_billing_budget に spendCap が無い。Budget API か Console で扱う。
 # - Google が自動で作ったサービスアカウントと、依存や既定で有効になった API。
 # - イメージの中身と、API の配備（docker build → docker push → gcloud run deploy）。
-# - Cloudflare: 画面の Worker は wrangler.jsonc と wrangler で配備する。
 # - Prisma Postgres: 接続を Terraform で作ると、接続文字列とパスワードが状態ファイルに入る。
 # - AlloyDB Express のクラスターとインスタンス: Terraform で作れない。ops/alloydb/create-express.sh で作る。
 # - AlloyDB の DB・ロール: api bootstrap（GitHub Actions の DB 作業）で作る。
-# - GitHub・Infisical: 資源が少なく、管理用の認証情報が別に要る。
+# - GitHub・Infisical・Cloudflare: 資源が少なく、管理用の認証情報が別に要る。
 
 terraform {
   required_version = "1.17.2"

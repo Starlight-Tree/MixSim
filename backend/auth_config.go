@@ -9,8 +9,8 @@ import (
 )
 
 // authFromEnv は、AUTH_ISSUER・AUTH_KEYS_URL・AUTH_AUDIENCE がそろっているときだけ、ログインの検証の設定を返す。
-// 値は Identity Platform のプロジェクトで決まる（docs/api.md の「ログインの確認」）。
-// 足りない・形が不正なときは nil で、材料の登録とチャットの自由入力が 503 になるだけ（起動は止めない。止めると画面まで開けなくなる）。
+// 値は Identity Platform のプロジェクトで決まる（docs/api.md の「環境変数と起動」）。
+// 足りない・形が不正なときは nil で、材料の登録が 503 になり、チャットの自由入力は全員を未ログインとして数える（起動は止めない。止めると画面まで開けなくなる）。
 // ログに出すのは変数名だけ（URL にユーザー名・パスワードが入っていることがあるため）。
 func authFromEnv(get func(string) string, logf func(string, ...any)) *auth.Config {
 	urls := map[string]string{}

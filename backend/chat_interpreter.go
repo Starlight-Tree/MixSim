@@ -40,13 +40,13 @@ type TokenUsage struct{ Input, Output, Thinking int }
 
 // 提供元の誤り。どれも本文（発話・応答・提供元のエラー本文）は持たない。
 var (
-	ErrLimited     = errors.New("提供元の上限（429・残高切れ・支出上限の停止）")
+	ErrLimited     = errors.New("提供元の上限（429・402）")
 	ErrUnavailable = errors.New("提供元が応答しない（5xx・時間切れ）")
 	ErrBlocked     = errors.New("提供元が遮断した")
 	ErrBadOutput   = errors.New("提供元の応答が使えない（途中で切れた・空・形が違う）")
 )
 
-// 上限（docs/api.md「チャットの上限」。値は仮で、実測で調整する）
+// 上限（docs/api.md「回数と上限」。値は仮で、実測で調整する）
 const (
 	chatMaxUtteranceRunes = 200
 	chatMaxRequestBytes   = 16 * 1024

@@ -14,7 +14,13 @@ const THICKNESS_UNITS: Record<string, number> = { mm: 1, ミリ: 1, cm: 10, セ�
 const normalize = (text: string) => text.normalize("NFKC").replace(/(\d),(?=\d{3}(?!\d))/g, "$1").trim();
 
 const patternOf = (source: string) => new RegExp(`^${source}$`, "i");
-const BARE = patternOf(`${NUMBER}\\s*(?:W/m·?K|W/\\(m·K\\)|N/mm2|%|L)?\\s*(?:以下|以上)?\\s*${TAIL}`);
+// 数だけの入力。付けてよい単位と向き（以下・以上）は、聞いている項目のものだけ（違うものを読み飛ばすと、逆の条件や別の項目の値になる）
+const BARE: Record<string, RegExp> = {
+  insulation: patternOf(`${NUMBER}\\s*(?:W/m·?K|W/\\(m·K\\))?\\s*(?:以下)?\\s*${TAIL}`),
+  strength: patternOf(`${NUMBER}\\s*(?:N/mm2)?\\s*(?:以上)?\\s*${TAIL}`),
+  spare: patternOf(`${NUMBER}\\s*%?\\s*${TAIL}`),
+  mixer: patternOf(`${NUMBER}\\s*L?\\s*${TAIL}`),
+};
 const VOLUME = patternOf(`${NUMBER}\\s*(?:m3|立米|立方メートル|立方m)\\s*${TAIL}`);
 const AREA = patternOf(
   `${NUMBER}\\s*(?:m2|平米|平方メートル|平方m)\\s*(?:を|で|、|,)?\\s*(?:厚(?:さ|み)?\\s*(?:は|が|を)?\\s*${NUMBER}\\s*(mm|cm|ミリ|センチ))?\\s*${TAIL}`,
@@ -78,7 +84,8 @@ function numericOpOf(source: string, step: string | null): TurnOp | null {
     if (value !== null) return apply({ [field]: value });
   }
 
-  const bare = text.match(BARE);
+  const pattern = step === null ? undefined : BARE[step];
+  const bare = pattern && text.match(pattern);
   if (!bare) return null;
   const value = numberAt(bare, 1);
   if (step === "insulation") return positive(value) === null ? null : apply({ conductivity_max: value });

@@ -17,6 +17,24 @@ describe("numericOpOf（数値だけの入力 → guide_apply）", () => {
     expect(numericOpOf("100 L", "mixer")).toEqual(apply({ mixer_l: 100 }));
   });
 
+  it("聞いている項目と、単位か向き（以下・以上）が合わない数は null（逆の条件や、別の項目の値にしない）", () => {
+    for (const [text, step] of [
+      ["0.05 以上", "insulation"],
+      ["1 N/mm2", "insulation"],
+      ["10%", "insulation"],
+      ["5 以下", "strength"],
+      ["0.1 W/(m·K)", "strength"],
+      ["30 L", "spare"],
+      ["8 以下", "spare"],
+      ["10%", "mixer"],
+      ["100 L 以上", "mixer"],
+    ] as const) {
+      expect(numericOpOf(text, step), `${text}（${step}）`).toBeNull();
+    }
+    expect(numericOpOf("0.095 W/(m·K) 以下", "insulation")).toEqual(apply({ conductivity_max: 0.095 }));
+    expect(numericOpOf("5 以上にして", "strength")).toEqual(apply({ strength_min: 5 }));
+  });
+
   it("数だけでは、どの項目か決まらないとき・0 以下の値は null（AI へ渡す）", () => {
     expect(numericOpOf("0.095", "candidates")).toBeNull();
     expect(numericOpOf("5", "quantity")).toBeNull();

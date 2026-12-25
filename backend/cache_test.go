@@ -346,6 +346,23 @@ func TestCancelledReaderDoesNotCancelTheLoad(t *testing.T) {
 	}
 }
 
+// 読み直しは、止まっていた DB の再開（約 20 秒）を待てる長さで、画面のサーバーが待つ時間（チャット 25 秒・画面のデータ 30 秒）より先に終わる。
+func TestLoadWaitsForDBToResume(t *testing.T) {
+	var limit time.Duration
+	fake := newCountingStore()
+	fake.materialsLoad = func(ctx context.Context, _ int) ([]Material, error) {
+		deadline, _ := ctx.Deadline()
+		limit = time.Until(deadline).Round(time.Second)
+		return nil, nil
+	}
+	if _, err := newCachedStore(fake).Materials(t.Context(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if limit <= 20*time.Second || limit >= 25*time.Second {
+		t.Errorf("読み直しの上限 = %s", limit)
+	}
+}
+
 func TestWaiterCanGiveUp(t *testing.T) {
 	started, release := make(chan struct{}), make(chan struct{})
 	fake := newCountingStore()

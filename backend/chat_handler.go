@@ -27,6 +27,7 @@ import (
 )
 
 // chatButtonsNeedLogin は、ボタンの操作にもログインを求めるか。おすすめは false（AI を呼ぶ自由入力だけ。ボタンは AI も DB の書き込みも使わない）。
+// true にするときは、画面のサーバー（frontend/app/api/chat/turn/route.ts）も直す（今は、ボタンの操作に Authorization を付けない）。
 const chatButtonsNeedLogin = false
 
 // 時間（提供元の呼び出し < Go 全体 < Route Handler 25 秒 < WriteTimeout 30 秒）

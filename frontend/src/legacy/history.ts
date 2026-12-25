@@ -158,13 +158,17 @@ function reportsOfChat(): TurnResponse[] {
 // 今の会話が変わった・レポートが増えた（report-list.ts が、タブを出し直す。読み込みの順のため、イベントで知らせる）
 const notifyReports = () => document.dispatchEvent(new CustomEvent("mixsim:reports-changed"));
 
-// 並び順は変えない
+// 題を決め直す。並び順は変えない。変わらなければ、書き込まない（会話の流れは、recordLog が保存している。全部の会話をまとめて書くので、回数を減らす）
 function syncHistory() {
   const record = chatRecord;
   if (!record || chatRestoring) return;
-  record.decided = designTitleOf() ?? record.decided;
-  record.title = record.decided || firstTitleOf() || record.title || "会話";
-  storeHistory(loadHistory().map((entry) => (entry.id === record.id ? record : entry)));
+  const decided = designTitleOf() ?? record.decided;
+  const title = decided || firstTitleOf() || record.title || "会話";
+  if (decided !== record.decided || title !== record.title) {
+    record.decided = decided;
+    record.title = title;
+    storeHistory(loadHistory().map((entry) => (entry.id === record.id ? record : entry)));
+  }
   renderHistory();
 }
 

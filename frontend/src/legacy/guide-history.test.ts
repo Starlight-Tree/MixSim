@@ -239,4 +239,27 @@ describe("ガイドモードの会話の履歴", () => {
     await reopen();
     expect(messages()).toEqual(before);
   });
+
+  it("題が変わらなければ、保存は 1 回の回答につき 1 回だけで、開き直しただけでは書き込まない", async () => {
+    const steps = [...scenario("materials"), ...scenario("materials")];
+    await mountPage(scriptedApi(steps).fetchImpl);
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+    const writes = () => setItem.mock.calls.filter(([key]) => key === HISTORY_KEY).length;
+    const text = steps[0]!.input.text!;
+    await typeText(text);
+    // 最初の回答は、回答と題で 2 回
+    expect(writes()).toBe(2);
+    expect(saved()[0]!.title).toBe(text);
+
+    setItem.mockClear();
+    await typeText(text);
+    expect(writes()).toBe(1);
+    expect(saved()[0]!.log!.filter((item) => item.t === "r")).toHaveLength(2);
+
+    setItem.mockClear();
+    await reopen();
+    expect(writes()).toBe(0);
+    expect(userBubbles()).toEqual([text, text]);
+    setItem.mockRestore();
+  });
 });

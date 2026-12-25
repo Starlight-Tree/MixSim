@@ -169,7 +169,7 @@ describe("レポート", () => {
     expect(document.querySelector<HTMLElement>("[data-view='simulate']")!.hidden).toBe(true);
     const rows = [...document.querySelectorAll(".report-list__item")];
     expect(rows).toHaveLength(1);
-    expect(textOf(rows[0]!.querySelector(".report-list__title")!)).toMatch(/^断熱コンクリート（P:C=[\d.]+:1）を .* m³ 練る$/);
+    expect(textOf(rows[0]!.querySelector(".report-list__title")!)).toMatch(/^断熱コンクリート（P:C=[\d.]+:1）を .*\u00a0m³ 練る$/);
     expect(textOf(rows[0]!.querySelector(".report-list__time")!)).toMatch(/^今日 \d{1,2}:\d{2}$/);
     expect(textOf(rows[0]!.querySelector(".report-list__premise")!)).toContain("割増");
     // 説明文: 物性（目標つき）と買う金額の合計。右に、紙の縮小表示（触れない）
@@ -179,7 +179,7 @@ describe("レポート", () => {
     expect(thumb.hasAttribute("inert")).toBe(true);
     // 会話ごとなので、削除の部品はない（会話を消すと、レポートも消える）
     expect(document.querySelector(".report-list__delete")).toBeNull();
-    expect(textOf(document.querySelector(".report-list__caption")!)).toBe(`シミュレーション: ${textOf(rows[0]!.querySelector(".report-list__title")!)}`);
+    expect(textOf(document.querySelector(".report-list__caption")!)).toBe(`シミュレーション: ${textOf(rows[0]!.querySelector(".report-list__title")!).replaceAll("\u00a0", " ")}`);
 
     // 開くと紙（会話に出した紙と同じ）。「↓」は、残した状態を API に送る
     (rows[0]!.querySelector(".report-list__open") as HTMLElement).click();

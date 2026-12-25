@@ -29,7 +29,7 @@ const titleOf = (data: TurnResponse) => data.reply.detail || data.reply.headline
 const captionOf = (reports: TurnResponse[]) => `シミュレーション: ${titleOf(reports[0]!)}${reports.length > 1 ? ` ほか ${reports.length - 1} 件` : ""}`;
 
 // 数と単位の間などで折り返さない
-const wrapSafe = (text: string) => text.replace(/(\d) (?=m|N|L)|(\S) (?=以[上下])/g, "$1$2 ");
+const wrapSafe = (text: string) => text.replace(/(\d) (?=m|N|L)|(\S) (?=以[上下])/g, "$1$2\u00a0");
 
 // 一覧の説明文: 物性（目標があれば、その判定つき）と、買う金額の合計。値は、残した回答の表の文字をそのまま使う
 function summaryOf(data: TurnResponse) {

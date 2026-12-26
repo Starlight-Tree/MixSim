@@ -1,4 +1,4 @@
-// チャットの中継（app/api/chat/ の 2 本）で共通の部分。要求の検査・API（Go）への送信・失敗の応答。
+// API（Go）への中継（app/api/chat/ と app/api/measurements/）で共通の部分。要求の検査・API への送信・失敗の応答。
 // ヘッダーの追加（認証・接続元）と、成功の応答の形は、それぞれの route が持つ。
 import { readBody } from './read-body.ts';
 
@@ -9,23 +9,33 @@ const MAX_BODY_BYTES = 16 * 1024; // API の上限と同じ
 const errorResponse = (status: number, code: string, detail: string) =>
   Response.json({ code, detail }, { status, headers: { 'cache-control': 'no-store' } });
 
+/** DB に書く中継の入口。この画面からの呼び出し（Sec-Fetch-Site が same-origin）でなければ、断る応答。付いていない呼び出しも断る（ログインの Cookie で書き込むため）。 */
+export const refuseOtherSites = (request: Request): Response | null =>
+  request.headers.get('sec-fetch-site') === 'same-origin' ? null : errorResponse(403, 'invalid_request', 'この画面からだけ使えます');
+
 /** 要求を検査して、本文を返す。通せないときは、そのまま返す応答。別のサイトからの呼び出し（Sec-Fetch-Site が same-origin でない）は断る。 */
 export async function readChatBody(request: Request): Promise<string | Response> {
-  const site = request.headers.get('sec-fetch-site');
-  if (site !== null && site !== 'same-origin') return errorResponse(403, 'invalid_request', 'この画面からだけ使えます');
+  if (request.headers.has('sec-fetch-site')) {
+    const refusal = refuseOtherSites(request);
+    if (refusal) return refusal;
+  }
   if (!(request.headers.get('content-type') ?? '').toLowerCase().startsWith('application/json')) {
     return errorResponse(415, 'invalid_request', '形式が正しくありません');
   }
   return (await readBody(request, MAX_BODY_BYTES)) ?? errorResponse(413, 'invalid_request', '長すぎます');
 }
 
-/** API に POST する。つながらないときは 502（接続先などを画面に出さないよう、固定の文にする）。 */
-export async function postToApi(path: string, body: string, headers: Record<string, string> = {}): Promise<{ upstream: Response } | { failure: Response }> {
+type Sent = { upstream: Response } | { failure: Response };
+
+/** API に POST する。 */
+export const postToApi = (path: string, body: string, headers: Record<string, string> = {}): Promise<Sent> =>
+  sendToApi(path, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body });
+
+/** API に送る。つながらないときは 502（接続先などを画面に出さないよう、固定の文にする）。 */
+export async function sendToApi(path: string, init: RequestInit): Promise<Sent> {
   try {
     const upstream = await fetch(`${API_BASE_URL}${path}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', ...headers },
-      body,
+      ...init,
       cache: 'no-store',
       redirect: 'manual',
       signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -41,5 +51,7 @@ export async function relayJson(upstream: Response, status = upstream.status): P
   const headers: Record<string, string> = { 'content-type': 'application/json', 'cache-control': 'no-store' };
   const retryAfter = upstream.headers.get('retry-after');
   if (retryAfter) headers['retry-after'] = retryAfter;
+  // 204 には、本文を付けられない
+  if (status === 204) return new Response(null, { status, headers: { 'cache-control': 'no-store' } });
   return new Response(await upstream.text(), { status, headers });
 }

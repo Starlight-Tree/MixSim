@@ -82,6 +82,8 @@ export type Mix = {
     }[];
     results: { test_method_id: Id; value: number }[];
     specimens: { id: Id; curing_condition_id: Id; specimen_no: number; shape: string }[];
+    // 画面から登録した記録だけにある
+    registered?: boolean;
   }[];
 };
 

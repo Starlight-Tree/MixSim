@@ -72,19 +72,29 @@ function stubBrowser() {
 }
 
 // 画面を作り直して、チャットの画面を開く（新しい会話）。fetchImpl は、チャットの API の偽物
-async function mountPage(fetchImpl: (url: unknown, init?: RequestInit) => Promise<Response>) {
-  vi.resetModules();
+async function mountPage(fetchImpl: FetchImpl, options: PageOptions = {}) {
   window.localStorage.clear();
   window.sessionStorage.clear();
+  await loadPage(fetchImpl, options);
+  click(document.querySelector("#new-chat"));
+  await settle();
+}
+
+type FetchImpl = (url: unknown, init?: RequestInit) => Promise<Response>;
+// data は、API の応答（既定は録ったサンプルデータ）。canRegister は、測定値を登録できる人か
+type PageOptions = { data?: ApiData; canRegister?: boolean };
+const sampleData = () => structuredClone(apiData) as unknown as ApiData;
+
+// ページを開く（読み直す）。ブラウザーに残した物は、消さない
+async function loadPage(fetchImpl: FetchImpl, { data = sampleData(), canRegister = false }: PageOptions = {}) {
+  vi.resetModules();
   document.body.innerHTML = "";
-  const db = toLegacyDb(apiData as unknown as ApiData);
+  const db = toLegacyDb(data, canRegister);
   document.body.innerHTML = `${renderToStaticMarkup(createElement(Markup, { user: null, conductivityTemperature: db.conductivity_temperature }))}<script id="mixsim-data" type="application/json">${toScriptJson(db)}</script>`;
   stubBrowser();
   vi.stubGlobal("fetch", fetchImpl);
   await import("../main.ts");
   window.mixsimStart?.();
-  click(document.querySelector("#new-chat"));
-  await settle();
 }
 
 const click = (element: Element | null | undefined) => {
@@ -143,4 +153,4 @@ const lastBot = () => [...document.querySelectorAll("#chat-log .chat-msg--bot")]
 const trailTexts = () => [...document.querySelectorAll("#chat-trail button")].map(textOf);
 
 export type { Step, Scenario };
-export { SCENARIOS, scriptedApi, mountPage, settle, click, choose, typeText, clickTrail, buttons, log, lastBot, textOf, trailTexts };
+export { SCENARIOS, scriptedApi, mountPage, loadPage, sampleData, settle, click, choose, typeText, clickTrail, buttons, log, lastBot, textOf, trailTexts };

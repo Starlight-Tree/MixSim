@@ -1,4 +1,4 @@
-import { isSecureContext, readCookie, sessionCookieName } from '../../../../src/lib/auth-config.ts';
+import { sessionToken } from '../../../../src/lib/auth-config.ts';
 import { postToApi, readChatBody, relayJson } from '../../../../src/lib/chat-proxy.ts';
 import { clientKey } from '../../../../src/lib/rate-limit.ts';
 
@@ -11,13 +11,6 @@ import { clientKey } from '../../../../src/lib/rate-limit.ts';
 //   - 経路と誤りの決まりは docs/api.md の「チャット」。応答は、状態・本文・Retry-After だけをそのまま返す。
 //   - 別のサイトからの呼び出し（Sec-Fetch-Site が same-origin でない）は、Cookie が付いていても断る（回数と費用を使わせない）。
 export const dynamic = 'force-dynamic';
-
-/** ログイン中の人のセッション Cookie の値（JWT）。無ければ null（未ログインとして、API が数える）。 */
-function tokenOf(requestHeaders: Headers): string | null {
-  const value = readCookie(requestHeaders.get('cookie'), sessionCookieName(isSecureContext(process.env)));
-  // JWT の形（base64url の 3 つの部分）でなければ、付けない（ヘッダーに使えない文字を、API への要求に入れない）
-  return value !== null && /^[\w-]+\.[\w-]+\.[\w-]+$/.test(value) ? value : null;
-}
 
 /** ボタンの操作（op）か。読めない本文は false（断るのは API）。 */
 function isButton(body: string): boolean {
@@ -33,7 +26,8 @@ export async function POST(request: Request): Promise<Response> {
   if (body instanceof Response) return body;
 
   const headers: Record<string, string> = {};
-  const token = isButton(body) ? null : tokenOf(request.headers);
+  // token が無ければ、API は未ログインとして数える
+  const token = isButton(body) ? null : sessionToken(request.headers, process.env);
   if (token) headers.authorization = `Bearer ${token}`;
   const client = clientKey(request.headers.get('x-forwarded-for'));
   if (client) headers['x-mixsim-client'] = client.toLowerCase();

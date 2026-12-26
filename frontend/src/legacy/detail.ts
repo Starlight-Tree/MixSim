@@ -7,9 +7,11 @@ import {
   companyName, materialLabel, mixTypeName, curingLabel, recipeOf, usedMixesOf, differenceOf, kgPriceOf, packagesOf,
   priceOptions, chosenPackage, costOf, formatValue, formatYen, formatKgPrice, createSvg, fillTable,
   markSelectedRow, createMixName, formatDensity, byColumnOrder, amountUnitOf, batchAmountOf, formatAmount, packageText,
-  priceText, switchView, MEASURES, RESULTS, state, tabPanel,
+  priceText, switchView, MEASURES, RESULTS, state, statusLine, tabPanel,
 } from "./script.ts";
 import { slumpText } from "./wide-table.ts";
+import { createCancelButton, createEntryButton, createSavedNotice, takeSaved } from "./measure.ts";
+import type { Saved } from "./measure.ts";
 import { createElement, find, isInside, required } from "./dom.ts";
 import type { Cell, DetailTarget, Grading, Material, MaterialPackage, Mix } from "./types.ts";
 
@@ -218,8 +220,8 @@ function createUsageSection(material: Material) {
   return createSection("使っている配合", list);
 }
 
-// 小窓の中身。parts は上から順に並べる
-type DetailContent = { title: string; parts: HTMLElement[] };
+// 小窓の中身。parts は上から順に並べる。foot は、下に固定する帯。form は測定値の入力（外側を押しても、別の行を押しても、閉じない）
+type DetailContent = { title: string; parts: HTMLElement[]; foot?: HTMLElement; form?: boolean };
 
 function buildMaterialDetail(id: number): DetailContent {
   const material: Material = required(MATERIALS.get(id), `材料 ${id}`);
@@ -383,6 +385,7 @@ function createBatchSection(mix: Mix) {
       ),
       createFacts([...results, ...freshVolume, ["供試体", shapes.join("、")]]),
       weighed,
+      ...createCancelButton(mix, batch),
     );
     return block;
   });
@@ -422,6 +425,7 @@ function buildMixDetail(id: number): DetailContent {
         ["状態", mix.status],
         ...description,
       ]),
+      ...createEntryButton(mix),
       createRecipeSection(mix),
       createCostSection(mix),
       createBatchSection(mix),
@@ -439,10 +443,16 @@ let foldedScrollTop = 0;
 
 const isFolded = () => detailBody.hidden;
 
+// 下に固定する帯（測定値の入力と、取り消しの確認）
+let foot: HTMLElement | null = null;
+// 測定値の入力中
+let isForm = false;
+
 function setFolded(folded: boolean) {
   if (folded === isFolded()) return;
   if (folded) foldedScrollTop = detailBody.scrollTop;
   detailBody.hidden = folded;
+  if (foot) foot.hidden = folded;
   detailDialog.classList.toggle("is-folded", folded);
   detailToggle.setAttribute("aria-expanded", String(!folded));
   detailToggle.title = folded ? "開く" : "畳む";
@@ -450,12 +460,30 @@ function setFolded(folded: boolean) {
   if (!folded) detailBody.scrollTop = foldedScrollTop;
 }
 
-// 一覧は操作できるまま。別の行を押すと中身を入れ替える
+// 一覧は操作できるまま。別の行を押すと中身を入れ替える。入力中は入れ替えず、入力の小窓を見せる
 function openDetail(type: DetailTarget["type"], id: number) {
-  const { title, parts } = DETAIL_BUILDERS[type](id);
-  state.detail = { type, id };
-  detailTitle.textContent = title;
-  detailBody.replaceChildren(...parts);
+  if (returnToForm()) return;
+  showDetail({ type, id }, DETAIL_BUILDERS[type](id));
+}
+
+// 測定値の入力中なら、その小窓を見せて true（入れた値を消さないため、ほかの中身に替えない）
+function returnToForm() {
+  if (!isForm) return false;
+  setFolded(false);
+  detailTitle.focus({ preventScroll: true });
+  return true;
+}
+
+// target は、一覧で印を付ける行（新しい配合の入力では null）
+function showDetail(target: DetailTarget | null, content: DetailContent) {
+  state.detail = target;
+  detailTitle.textContent = content.title;
+  detailBody.replaceChildren(...content.parts);
+  foot?.remove();
+  foot = content.foot ?? null;
+  if (foot) detailDialog.append(foot);
+  isForm = content.form ?? false;
+  detailDialog.classList.toggle("is-form", isForm);
   if (!detailDialog.open) detailDialog.show();
   setFolded(false);
   detailBody.scrollTop = 0;
@@ -464,13 +492,33 @@ function openDetail(type: DetailTarget["type"], id: number) {
   detailTitle.focus({ preventScroll: true });
 }
 
-// 帯ごと閉じる
+// 測定値の入力を終える。登録済みの配合なら、その詳細に戻る
+function closeForm(target: DetailTarget | null) {
+  isForm = false;
+  if (target) openDetail(target.type, target.id);
+  else closeDetail();
+}
+
+// 帯ごと閉じる。入力中は閉じない（画面を切り替えても、入力は残る）
 function closeDetail() {
-  if (!state.detail) return;
+  if (!detailDialog.open || isForm) return;
   state.detail = null;
   detailDialog.close();
   detailBody.replaceChildren();
+  foot?.remove();
+  foot = null;
   markSelectedRow();
+}
+
+// 測定値を登録した（取り消した）あとの読み直しで、その配合の詳細を、知らせつきで開く。知らせは 1 回だけ
+function openSavedDetail() {
+  const saved: Saved | null = takeSaved();
+  if (!saved) return;
+  if (MIXES.has(saved.mixId)) {
+    openDetail("mix", saved.mixId);
+    detailBody.prepend(...createSavedNotice(saved));
+  }
+  statusLine.textContent = saved.text;
 }
 
 // 見出しの行は全体で開閉（文字の選択中は除く）
@@ -492,15 +540,15 @@ document.addEventListener("pointerup", (event) => {
 
 document.addEventListener("keydown", (event) => {
   // サイドパネルとメニューの Escape は除く
-  if (event.key !== "Escape" || event.defaultPrevented || !state.detail || isFolded()) return;
+  if (event.key !== "Escape" || event.defaultPrevented || !detailDialog.open || isFolded()) return;
   event.preventDefault();
   const hadFocus = detailDialog.contains(document.activeElement);
   setFolded(true);
   // 小窓の中にいたら、開いた行（なければ帯のボタン）へ戻す
   if (!hadFocus) return;
-  const key = `${state.detail.type}:${state.detail.id}`;
+  const key = state.detail ? `${state.detail.type}:${state.detail.id}` : "";
   const opener = required(tabPanel, "要素「#tab-panel」").querySelector<HTMLElement>(`.row-opener[data-detail="${key}"]`);
   (opener ?? detailToggle).focus({ preventScroll: true });
 });
 
-export { openDetail, closeDetail };
+export { openDetail, closeDetail, closeForm, returnToForm, showDetail, openSavedDetail, formatDate, createFacts, createDetailTable, createSection };

@@ -78,7 +78,7 @@ const sample = (): ApiData => ({
 
 describe("toLegacyDb", () => {
   it("計量値は kg の小数 3 桁にする", () => {
-    expect(toLegacyDb(sample()).batch_materials).toEqual([{ batch_id: 1, material_id: 1, weighed_kg: 0.005, moisture_pct: null }]);
+    expect(toLegacyDb(sample()).batch_materials).toEqual([{ batch_id: 1, material_id: 1, weighed_kg: 0.005, mass_kg: 0.004998, moisture_pct: null }]);
   });
 
   it("含水率は気乾の値にまとめ、物性と測定の一覧には入れない", () => {
@@ -104,6 +104,14 @@ describe("toLegacyDb", () => {
     const data = sample();
     data.mixes[0]!.batches[0]!.materials[0]!.mass_kg = null;
     expect(toLegacyDb(data).batch_materials[0]!.weighed_kg).toBeNull();
+  });
+
+  it("画面から登録した記録の印と、登録できる人かを渡す（既定は、登録できない人）", () => {
+    const data = sample();
+    expect(toLegacyDb(data).batches[0]).not.toHaveProperty("registered");
+    expect(toLegacyDb(data).can_register).toBe(false);
+    data.mixes[0]!.batches[0]!.registered = true;
+    expect(toLegacyDb(data, true)).toMatchObject({ batches: [{ id: 1, registered: true }], can_register: true });
   });
 
   it("平均温度の記録がない熱伝導率は、画面に出さない", () => {

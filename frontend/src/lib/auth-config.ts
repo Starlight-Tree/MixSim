@@ -77,6 +77,15 @@ export function readCookie(header: string | null, name: string): string | null {
   return null;
 }
 
+/**
+ * ログイン中の人のセッション Cookie の値（JWT）。API（Go）に Bearer で渡す。無ければ null。
+ * JWT の形（base64url の 3 つの部分）でなければ null（ヘッダーに使えない文字を、API への要求に入れない）。中身は確かめない（API が Google の公開鍵で検証する）。
+ */
+export function sessionToken(headers: Headers, env: AuthEnv): string | null {
+  const value = readCookie(headers.get('cookie'), sessionCookieName(isSecureContext(env)));
+  return value !== null && /^[\w-]+\.[\w-]+\.[\w-]+$/.test(value) ? value : null;
+}
+
 /** セッション Cookie を置く Set-Cookie の値。JS からは読めず（HttpOnly）、別のサイトからの POST には付かない（SameSite=Lax）。 */
 export function sessionSetCookie(value: string, secure: boolean): string {
   return `${sessionCookieName(secure)}=${value}; Max-Age=${SESSION_SECONDS}; Path=/; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`;

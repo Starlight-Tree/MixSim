@@ -6,7 +6,7 @@ import "./frame.ts"; // 実行順: 1 つ前のファイル。必ず最初の imp
 import { DB } from "./data.ts";
 import { toggleMaximize, renderPropertyList } from "./wide-table.ts";
 import { renderInsulationList, renderInsulationCompare, renderInsulationRelation } from "./insulation.ts";
-import { openDetail, closeDetail } from "./detail.ts";
+import { openDetail, closeDetail, openSavedDetail } from "./detail.ts";
 import { metricText, shortMixName } from "./report.ts";
 import { renderReports, renderSimulate } from "./simulate.ts";
 import { childElements, createElement, find, required } from "./dom.ts";
@@ -140,9 +140,9 @@ const round3 = (value: number) => Math.round(value * 1000) / 1000;
 const average = (rows: { value: number }[]) => (rows.length ? round3(rows.reduce((sum, row) => sum + row.value, 0) / rows.length) : null);
 
 // 配合・養生・材齢ごとに 1 行
-function buildResults() {
+function buildResults(measurements: Measurement[]) {
   const groups = new Map<string, Measurement[]>();
-  MEASUREMENTS.forEach((row) => {
+  measurements.forEach((row) => {
     const key = `${row.mix_id}|${row.curing_condition_id}|${row.age_days}`;
     if (!groups.has(key)) groups.set(key, []);
     required(groups.get(key), "測定の組").push(row);
@@ -175,7 +175,7 @@ function buildResults() {
     .sort((a, b) => a.mix.id - b.mix.id || a.curing.id - b.curing.id || a.age - b.age);
 }
 
-const RESULTS = buildResults();
+const RESULTS = buildResults(MEASUREMENTS);
 // 比較の棒の基準は、同じ種類の全条件の最大値
 const maximumOf = (typeId: number, key: MeasureKey) =>
   Math.max(...RESULTS.filter((result) => result.mix.mix_type_id === typeId).map((result) => result[key] ?? 0));
@@ -1344,12 +1344,14 @@ find<HTMLElement>("#tab-materials-other").hidden = !DB.materials.some((material)
 window.mixsimStart = () => {
   restoreScreen();
   render();
+  // 測定値を登録した（取り消した）あとの読み直しなら、その配合の詳細を開く（detail.ts）
+  openSavedDetail();
 };
 
 export {
   CONDUCTIVITY_UNIT, CONDUCTIVITY_TEMPERATURE, CONDUCTIVITY_HEADING, MEASURES, HIT_RADIUS, MATERIALS, MIXES, BATCHES,
   SPECIMENS, CURINGS, PROPERTIES, METHODS, SPEC_ITEMS, companyName, materialLabel, typeNameOf, shortTypeNameOf,
-  mixTypeName, MEASUREMENTS, curingLabel, measureOf, RESULTS, recipeOf, unitAmountOf, usedMixesOf,
+  mixTypeName, MEASUREMENTS, curingLabel, measureOf, buildResults, RESULTS, recipeOf, unitAmountOf, usedMixesOf,
   airDryMoistureOf, airDryGravityOf, average, differenceOf, kgPriceOf, packagesOf, PACKAGE_KEY_COLUMNS, latestPricesOf,
   priceOptions, lowestKgPriceOf, chosenPackage, costOf, formatValue, formatYen, formatKgPrice, state,
   tabPanel, statusLine, createSvg, createIcon, fillTable, createTableHead, createTableBody, createSortButton, sortItems,
@@ -1357,5 +1359,5 @@ export {
   byColumnOrder, ratioOf, isCement, isLightweight, amountUnitOf, amountFromKg, batchAmountOf, formatAmount,
   materialsUsedOf, lightKindOf, LIGHT_SYMBOLS, volumeRatioOf, formatLightToCement, createGroupButton, createGroup,
   packageText, priceText, niceStep, nearestIndex, bindChartReader, drawScatter, mixOrderOf, openPropertyList,
-  switchView, redrawOnResize,
+  switchView, redrawOnResize, SCREEN_KEY,
 };

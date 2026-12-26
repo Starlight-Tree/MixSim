@@ -19,6 +19,24 @@ async function getJson<T>(path: string): Promise<T> {
   return (await response.json()) as T;
 }
 
+// 画面を待たせすぎない長さ（聞けなければ、ボタンを出さないだけ）
+const ME_TIMEOUT_MS = 5_000;
+
+/** ログイン中の人が、登録できる人か（GET /api/me）。画面がボタンを出すかを決めるためだけの物で、登録のたびに API が確かめる。聞けないときは false。 */
+export async function fetchCanRegister(token: string): Promise<boolean> {
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/me`, {
+      headers: { authorization: `Bearer ${token}` },
+      cache: "no-store",
+      redirect: "manual",
+      signal: AbortSignal.timeout(ME_TIMEOUT_MS),
+    });
+    return response.ok && ((await response.json()) as { can_register?: unknown } | null)?.can_register === true;
+  } catch {
+    return false;
+  }
+}
+
 export async function fetchApiData(): Promise<ApiData> {
   const [reference, materials, mixes, testResults, insulation] = await Promise.all([
     getJson<ReferenceData>("/api/reference-data"),

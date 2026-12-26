@@ -6,8 +6,9 @@
 
 import { chatRestoring, recordLog } from "./history.ts";
 import { createElement } from "./dom.ts";
-import { statusLine, openPropertyList } from "./script.ts";
+import { MIXES, statusLine, openPropertyList } from "./script.ts";
 import { openDetail } from "./detail.ts";
+import { createNewMixLink } from "./measure.ts";
 import { createNote, createReportSection, createReportTable, createSummary } from "./report.ts";
 import {
   addChatDivider, addChatMessage, addUserChoice, chatBusy, createChatButton, getLastSentAt, revealChat, setMode, showWaiting, startGuideChat,
@@ -138,7 +139,11 @@ function refsOf(refs: NonNullable<TurnReply["refs"]>) {
   row.append(createElement("span", "search-refs__label", "参照"));
   let count = 0;
   refs.forEach(({ type, id, text }) => {
-    if ((type === "mix" || type === "material") && typeof id === "number") {
+    if (type === "mix" && typeof id === "number" && !MIXES.has(id)) {
+      // 履歴の回答の配合が、取り消されて一覧にない
+      row.append(createElement("span", "search-refs__gone", `${text}（今の一覧にありません）`));
+      count += 1;
+    } else if ((type === "mix" || type === "material") && typeof id === "number") {
       row.append(createChatButton(text, "chip search-ref", () => openDetail(type, id)));
       count += 1;
     } else if (type === "property_list") {
@@ -179,6 +184,8 @@ function showSearchReply(data: TurnResponse) {
       report.append(createNote(left > 0 ? `今日の自由入力は、あと ${left} 回です（${reset}）。ボタンの操作は、回数に関係なく使えます。` : `今日の自由入力は、これで上限です。${reset}。ボタンの操作は使えます。`));
     }
   }
+  // 予測した配合の登録（許可した人だけ）
+  report.append(...createNewMixLink(reply.new_mix));
   const message = addChatMessage("bot", report);
 
   const actions = listOf(reply.actions);

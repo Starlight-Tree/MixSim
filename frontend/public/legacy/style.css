@@ -2299,6 +2299,7 @@ button.chat-option:hover { background: var(--tag-bg); }
 }
 
 .search-ref { min-height: 28px; font-size: 12px; }
+.search-refs__gone { color: var(--muted); font-size: 12px; }
 
 /* ガイドモードの案内 */
 .mode-suggest {
@@ -2786,3 +2787,47 @@ button.chat-option:hover { background: var(--tag-bg); }
 .donut-legend__chip { flex: none; width: 10px; height: 10px; border-radius: 2px; }
 .donut-legend__name { flex: 1; min-width: 0; }
 .donut-legend__share { font-variant-numeric: tabular-nums; color: var(--text-body); }
+
+/* ===== 測定値の登録（詳細の小窓の中。measure.ts） ===== */
+.measure-entry { margin: 8px 0 0; }
+/* 入力のときだけ、小窓を画面の下まで伸ばす（詳細の高さは今のまま） */
+.detail.is-form { max-height: calc(100dvh - 60px); }
+.detail.is-form #detail-body { mask-image: none; padding-bottom: 12px; }
+.measure-fiction { margin: 2px 0 0; }
+.measure-first { margin-top: 10px; }
+.measure-row { display: grid; grid-template-columns: 9.25rem minmax(0, 1fr); align-items: center; gap: 0 8px; padding: 3px 0; font-size: 13px; }
+.measure-row--wide { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.measure-label { color: var(--muted); }
+.measure-optional { margin-left: 4px; font-size: 11px; }
+.measure-control input { width: 100%; min-width: 0; min-height: 32px; padding: 0 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; }
+.measure-control input[inputmode='decimal'], .measure-amount input { text-align: right; }
+.measure-control input::placeholder { color: var(--muted); }
+.measure-control input[aria-invalid='true'], .measure-amount input[aria-invalid='true'] { border-color: var(--danger); }
+.measure-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.measure-three input { padding: 0 6px; }
+.measure-choice { display: flex; gap: 4px; }
+.measure-choice button { flex: 1; min-height: 32px; padding: 0 8px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--muted); font-size: 13px; cursor: pointer; }
+.measure-choice button[aria-pressed='true'] { background: var(--surface-muted); color: var(--text); font-weight: 600; }
+.measure-fixed { padding: 4px 9px; text-align: right; font-variant-numeric: tabular-nums; }
+.measure-error { grid-column: 1 / -1; margin: 2px 0 2px; color: var(--danger); font-size: 12px; text-align: right; }
+/* 2 つ目からの養生・材齢の組 */
+.measure-test + .measure-test { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border-soft); }
+.measure-more { margin: 4px 0 0; }
+.measure-facts { margin-top: 4px; }
+.measure-amount { display: inline-flex; align-items: center; gap: 6px; }
+.measure-amount input { width: 5.5rem; min-height: 32px; padding: 0 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; }
+.measure-amount > span { width: 1.4rem; text-align: left; color: var(--muted); }
+.measure-foot { flex: none; padding: 10px 12px 12px; border-top: 1px solid var(--border); }
+.measure-foot[hidden] { display: none; }
+.measure-buttons { display: flex; justify-content: flex-end; gap: 8px; }
+.measure-buttons .chip:disabled { opacity: 0.6; cursor: default; }
+.measure-count { margin-bottom: 8px; color: var(--danger); font-size: 13px; }
+.auth-alert.measure-alert { margin: 0 0 10px; font-size: 13px; }
+.measure-alert a { color: inherit; }
+.measure-danger, .measure-danger:hover { border-color: var(--danger-border); background: var(--danger-bg); color: var(--danger-text); }
+.measure-saved { margin: 4px 0 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--tag-bg); }
+.measure-compare { margin-top: 4px; }
+.measure-compare tbody tr:last-child > * { border-bottom: 0; }
+.measure-compare td:last-child { font-weight: 600; }
+.measure-ask { margin: 4px 0 8px; }
+.measure-follow { margin-top: 14px; }

@@ -52,6 +52,16 @@ type TurnReply = {
   question?: string;
   divider?: string;
   prompt?: { placeholder: string; hint: string } | null;
+  new_mix?: TurnNewMix | null;
+};
+// 予測した配合を、新しい配合として登録するときの値と、1 m³ の量（水は有効水量）。登録できない配合には付かない
+type TurnNewMix = {
+  aggregate_id: number;
+  cement_id: number;
+  ratio: number;
+  water_cement_pct: number;
+  air_content_pct: number;
+  materials: { material_id: number; ratio: number; unit_kg_per_m3: number | null }[];
 };
 
 // 実際に行った処理。lines は計算の式（名前と式）
@@ -74,5 +84,5 @@ type TurnResponse = {
 
 export type {
   TurnOp, TurnInput, TurnColumn, TurnCell, TurnItem, TurnStrengthCurve, TurnConductivityChart, TurnBlock, TurnAction, TurnReply,
-  TurnStep, TurnTrail, TurnResponse,
+  TurnNewMix, TurnStep, TurnTrail, TurnResponse,
 };

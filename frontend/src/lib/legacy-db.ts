@@ -15,7 +15,8 @@ function required<T>(value: T | null | undefined, what: string): T {
   return value;
 }
 
-export function toLegacyDb(data: ApiData) {
+// canRegister は、ログイン中の人が測定値を登録できる人か（app/page.tsx）。登録と取り消しのボタンを出すかだけに使う
+export function toLegacyDb(data: ApiData, canRegister = false) {
   const { reference, materials, mixes, testResults, insulation } = data;
   const batches = mixes
     .flatMap((mix) => mix.batches.map((batch) => ({ ...batch, mix_id: mix.id })))
@@ -66,6 +67,8 @@ export function toLegacyDb(data: ApiData) {
         batch_id: batch.id,
         material_id: row.material_id,
         weighed_kg: row.mass_kg === null ? null : round3(row.mass_kg),
+        // 丸める前の kg（記録を取り消したあとの 1 m³ の量を見るため）
+        mass_kg: row.mass_kg,
         moisture_pct: row.moisture_pct,
       })),
     ),
@@ -99,6 +102,7 @@ export function toLegacyDb(data: ApiData) {
     conductivity_temperature: conductivityTemperature(screenResults, conductivityMethods),
     insulation: toLegacyInsulation(insulation),
     chat_settings: CHAT_SETTINGS,
+    can_register: canRegister,
   };
 }
 

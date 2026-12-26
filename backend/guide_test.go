@@ -318,7 +318,7 @@ func TestValidateGuideOp(t *testing.T) {
 		"知らない分野の選択":          {Type: opGuideField, Field: "木材"},
 		"分野の選択に条件":           {Type: opGuideField, Field: guideFieldConcrete, StrengthMin: fp(1)},
 		"配合の印がない":            {Type: opGuidePick},
-		"知らない配合の印":           {Type: opGuidePick, PickKey: "m99"},
+		"配合の印の番号が 0":         {Type: opGuidePick, PickKey: "m0"},
 		"印の形":                {Type: opGuidePick, PickKey: "x1"},
 		"印の数":                {Type: opGuidePick, PickKey: "r04.7"},
 		"P:C が範囲外":           {Type: opGuidePick, PickKey: "r1000"},
@@ -357,7 +357,7 @@ func TestParseGuideState(t *testing.T) {
 		"ない種類":       `{"mode":"guide","design":` + strings.Replace(design, `"type_id":null`, `"type_id":9`, 1) + `}`,
 		"未回答に値":      `{"mode":"guide","design":` + strings.Replace(design, `"strength":{"answered":false,"value":null}`, `"strength":{"answered":false,"value":3}`, 1) + `}`,
 		"負の目標":       `{"mode":"guide","design":` + strings.Replace(design, `"value":0.1`, `"value":-1`, 1) + `}`,
-		"ない配合の選択":    `{"mode":"guide","design":` + strings.Replace(design, `"mix_id":2`, `"mix_id":99`, 1) + `}`,
+		"選んだ配合の番号":   `{"mode":"guide","design":` + strings.Replace(design, `"mix_id":2`, `"mix_id":0`, 1) + `}`,
 		"配合と P:C":    `{"mode":"guide","design":` + strings.Replace(design, `"mix_id":2`, `"mix_id":2,"ratio":4.7`, 1) + `}`,
 		"量の形":        `{"mode":"guide","design":` + strings.Replace(design, `"volume":1`, `"volume":-1`, 1) + `}`,
 		"割増が大きすぎる":   `{"mode":"guide","design":` + strings.Replace(design, `"spare_pct":5`, `"spare_pct":1000`, 1) + `}`,
@@ -602,5 +602,87 @@ func TestGuideReport(t *testing.T) {
 	}
 	if err := d.validateOp(chatOp{Type: opGuideReport, Ratio: fp(1)}); err == nil {
 		t.Error("項目つきの guide_report は受け付けません")
+	}
+}
+
+// 画面から登録した配合が、2 配合の間と同じ比でも、候補に同じ比が 2 つ出ない。違う骨材の配合を、真珠岩の比と取り違えない。
+func TestGuideWithRegisteredMixes(t *testing.T) {
+	// add は、サンプルの配合 from の写しを、P:C が ratio の配合として足す（名前は、比と関係なくてよい）
+	add := func(st *fixtureStore, from int, ratio, bulk float64, name string, measured bool) {
+		mix := st.mixes[from-1]
+		mix.ID, mix.Name, mix.BaseMixID = len(st.mixes)+1, name, nil
+		mix.Materials = slices.Clone(mix.Materials)
+		for i := range mix.Materials {
+			if m := &mix.Materials[i]; isLightweight(&st.materials[m.MaterialID-1]) {
+				m.Ratio = float64(ratio*100*cementLitresPerKg) * bulk
+			}
+		}
+		specimen := Specimen{ID: 1000 + mix.ID, CuringConditionID: chatCuringWaterID, SpecimenNo: 1}
+		mix.Batches = []Batch{{ID: 1000 + mix.ID, BatchNo: 1, MixedOn: "2026-11-20", FreshVolumeL: fp(40), AbsorbedWaterKg: fp(1), Specimens: []Specimen{specimen}}}
+		st.mixes = append(st.mixes, mix)
+		if !measured {
+			return
+		}
+		for method, value := range map[int]float64{1: 1.7, 2: 0.099, 3: 0.48} {
+			row := TestResult{ID: 1000 + len(st.results), SpecimenID: specimen.ID, TestMethodID: method, AgeDays: 28, MoistureState: "絶乾", Value: value}
+			if method == 2 {
+				row.TestTemperatureC = fp(23)
+			}
+			st.results = append(st.results, row)
+		}
+	}
+	build := func(change func(*fixtureStore)) *chatData {
+		t.Helper()
+		st := newFixtureStore(t)
+		change(st)
+		d, err := newChatData(st.reference, st.materials, st.mixes, st.results)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	keys := func(d *chatData) []string {
+		return planKeys(d.guideAllPlans(d.defaultCondition(), intPtr(guideTypeID)))
+	}
+	resolve := func(d *chatData, ratio float64) string {
+		if plan := d.guideResolve(guidePick{Ratio: fp(ratio)}, d.defaultCondition()); plan != nil {
+			return plan.key()
+		}
+		return ""
+	}
+	seed := build(func(*fixtureStore) {})
+	for _, c := range []struct {
+		name        string
+		change      func(*fixtureStore)
+		added, gone string // 登録で増える候補と、出なくなる候補
+		picked      string // P:C=5:1 の配合
+	}{
+		{"真珠岩", func(st *fixtureStore) { add(st, 1, 5, 0.11, "試し練り", true) }, "m8", "r5", "m8"},
+		{"黒曜石", func(st *fixtureStore) { add(st, 3, 5, 0.18, "パーライトコンクリート（P:C=5:1）", true) }, "m8", "", "r5"},
+		{"4週の値がない真珠岩", func(st *fixtureStore) { add(st, 1, 5, 0.11, "パーライトコンクリート（P:C=5:1）", false) }, "", "", "r5"},
+	} {
+		d := build(c.change)
+		var want []string
+		for _, key := range keys(seed) {
+			if key != c.gone {
+				want = append(want, key)
+			}
+			// 登録の配合は、サンプルの断熱コンクリート（m1〜m4）の後に並ぶ
+			if key == "m4" && c.added != "" {
+				want = append(want, c.added)
+			}
+		}
+		if got := keys(d); !slices.Equal(got, want) {
+			t.Errorf("%s: 候補 = %v, want %v", c.name, got, want)
+		}
+		if got := resolve(d, 5); got != c.picked {
+			t.Errorf("%s: P:C=5:1 = %q, want %q", c.name, got, c.picked)
+		}
+		// ほかの比は変わらない（端は登録の配合、3:1 は範囲の外の黒曜石、ビーズの 4.5:1 とは取り違えない）
+		for ratio, key := range map[float64]string{4.5: "m2", 6: "m1", 3: "m3", 5.1: "r5.1", 5.05: "r5.05", 7: ""} {
+			if got := resolve(d, ratio); got != key || resolve(seed, ratio) != key {
+				t.Errorf("%s: P:C=%v:1 = %q（登録の前は %q）, want %q", c.name, ratio, got, resolve(seed, ratio), key)
+			}
+		}
 	}
 }

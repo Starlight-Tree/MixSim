@@ -32,6 +32,8 @@ type chatState struct {
 	ShownKeys    []string     `json:"shown_keys"`
 	Candidates   []string     `json:"candidates"` // 直前に出した候補の印（質問に答えたあと、選択肢を出し直すため）
 	LastResult   *guideDesign `json:"last_result"`
+
+	pickGone bool // 決めた配合が、もう登録にない（forgetGoneMixes。ガイドの続きで知らせる。画面には返さない）
 }
 
 var errChatState = errors.New("会話の状態が正しくありません")
@@ -56,6 +58,7 @@ func (d *chatData) parseState(raw json.RawMessage) (chatState, error) {
 	if err := decoder.Decode(&state); err != nil {
 		return chatState{}, errChatState
 	}
+	d.forgetGoneMixes(&state)
 	if state.Mode != modeSearch && state.Mode != modeGuide {
 		return chatState{}, errChatState
 	}
@@ -106,6 +109,26 @@ func (d *chatData) parseState(raw json.RawMessage) (chatState, error) {
 		}
 	}
 	return state, nil
+}
+
+// forgetGoneMixes は、もう登録にない配合への参照を、状態から外す。画面から登録した配合は、取り消すと消えるので、
+// 消える前の会話の続きを、状態ごと断らないようにする。形の誤りは残す（このあとの検査で断る）。
+func (d *chatData) forgetGoneMixes(state *chatState) {
+	gone := func(id int) bool { return id > 0 && d.mixByID[id] == nil }
+	picksGone := func(g *guideDesign) bool {
+		return g != nil && g.Pick != nil && g.Pick.Ratio == nil && g.Pick.MixID != nil && gone(*g.Pick.MixID)
+	}
+	state.RecentMixIDs = slices.DeleteFunc(state.RecentMixIDs, gone)
+	state.Candidates = slices.DeleteFunc(state.Candidates, func(key string) bool {
+		return isPickKey(key) && key[0] == 'm' && gone(*parsePickKey(key).MixID)
+	})
+	if picksGone(state.LastResult) {
+		state.LastResult = nil
+	}
+	if picksGone(state.Design) {
+		// 作る量などは残し、配合を選ぶところへ戻す
+		state.Design.Pick, state.Step, state.pickGone = nil, nil, true
+	}
 }
 
 func isKeyText(s string) bool {

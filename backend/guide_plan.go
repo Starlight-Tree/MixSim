@@ -236,14 +236,26 @@ func (d *chatData) guideResolve(pick guidePick, c chatCondition) *guidePlan {
 		return nil
 	}
 	ratio := *pick.Ratio
-	name := "P:C=" + plainNumber(ratio) + ":1"
-	for i := range d.mixes {
-		if d.mixes[i].MixTypeID == guideTypeID && shortMixName(&d.mixes[i]) == name {
-			return d.guideRegistered(&d.mixes[i], c)
-		}
+	// 2 配合の間と同じ骨材の登録 → 2 配合の間 → ほかの骨材のパーライトの登録（範囲の外の P:C）の順
+	if plan := d.guideRegisteredAt(ratio, c, d.guideCovers); plan != nil {
+		return plan
 	}
 	if ratio >= guideAnchors[0].ratio && ratio <= guideAnchors[1].ratio {
 		return d.guideAt(ratio, c)
+	}
+	return d.guideRegisteredAt(ratio, c, func(light *Material) bool { return d.lightKind(light) == lightKinds[0] })
+}
+
+// guideRegisteredAt は、P:C が ratio の登録の断熱コンクリートのうち、covers に合う軽量骨材の、先の物の値。値がある配合がなければ nil。
+// 名前は登録のときに変えられるので、比は材料の比率から見る。
+func (d *chatData) guideRegisteredAt(ratio float64, c chatCondition, covers func(light *Material) bool) *guidePlan {
+	for _, b := range d.predictionBases() {
+		if math.Abs(b.ratio-ratio) >= planEpsilon || !covers(b.light) {
+			continue
+		}
+		if plan := d.guideRegistered(b.mix, c); plan != nil {
+			return plan
+		}
 	}
 	return nil
 }
@@ -261,7 +273,7 @@ func (d *chatData) guideCandidates(c chatCondition) []*guidePlan {
 	return plans
 }
 
-// guideAllPlans は、登録の配合と、2 配合の間の配合。
+// guideAllPlans は、登録の配合と、2 配合の間の配合。同じ骨材で同じ比の登録があれば、間の配合は出さない（同じ比が 2 つ並ばないように）。
 func (d *chatData) guideAllPlans(c chatCondition, typeID *int) []*guidePlan {
 	var plans []*guidePlan
 	for i := range d.mixes {
@@ -274,7 +286,7 @@ func (d *chatData) guideAllPlans(c chatCondition, typeID *int) []*guidePlan {
 	}
 	if typeID == nil || *typeID == guideTypeID {
 		for _, plan := range d.guideCandidates(c) {
-			if plan.interpolated {
+			if plan.interpolated && d.guideRegisteredAt(plan.ratio, c, d.guideCovers) == nil {
 				plans = append(plans, plan)
 			}
 		}

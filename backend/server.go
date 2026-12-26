@@ -30,6 +30,8 @@ type store interface {
 	TestResults(ctx context.Context) ([]TestResult, error)
 	Insulation(ctx context.Context) (Insulation, error)
 	CreateMaterial(ctx context.Context, material NewMaterial) (int, error)
+	CreateMeasurement(ctx context.Context, record measurementRecord) (CreatedMeasurement, error)
+	DeleteMeasurement(ctx context.Context, batchID int) error
 }
 
 // authenticator は、ログインの確認。本番の実装は *auth.Verifier。
@@ -40,14 +42,14 @@ type authenticator interface {
 
 type server struct {
 	store       store
-	authn       authenticator // nil = ログインは未設定（材料の登録は 503）
-	allowed     registrants   // 材料を登録してよい人
+	authn       authenticator // nil = ログインは未設定（登録は 503）
+	allowed     registrants   // 材料と測定値を登録してよい人
 	logf        func(string, ...any)
 	chat        *chatService       // nil = チャットの自由入力は 503（ボタンの操作は使える）
 	predictions *predictionService // nil = 予測は 503
 }
 
-// newServer は経路を組み立てる。書くのは POST /api/materials（許可した人のログインが必要）・POST /api/chat/turn（回数）・POST /api/predictions（最初の学習）だけで、決めた方法以外は 405。
+// newServer は経路を組み立てる。書くのは POST /api/materials・POST /api/measurements・DELETE /api/measurements/{id}（この 3 つは、許可した人のログインが必要）・POST /api/chat/turn（回数）・POST /api/predictions（最初の学習）だけで、決めた方法以外は 405。
 // チャットと予測は未設定（自由入力と予測は 503）。
 func newServer(s store, authn authenticator, allowed registrants, logf func(string, ...any)) http.Handler {
 	return newServerWithChat(s, authn, allowed, logf, nil)
@@ -79,11 +81,17 @@ func newFullServer(s store, authn authenticator, allowed registrants, logf func(
 		mux.HandleFunc("GET "+route.path, route.handler)
 		allow := "GET, HEAD"
 		if route.path == "/api/materials" {
-			mux.HandleFunc("POST "+route.path, srv.requireRegistrant(srv.createMaterial))
+			mux.HandleFunc("POST "+route.path, srv.requireRegistrant("材料を登録する権限がありません", srv.createMaterial))
 			allow += ", POST"
 		}
 		mux.HandleFunc(route.path, methodNotAllowed(allow))
 	}
+	mux.HandleFunc("GET /api/me", srv.me)
+	mux.HandleFunc("/api/me", methodNotAllowed("GET, HEAD"))
+	mux.HandleFunc("POST /api/measurements", srv.requireRegistrant(textNotRegistrant, srv.createMeasurement))
+	mux.HandleFunc("/api/measurements", methodNotAllowed("POST"))
+	mux.HandleFunc("DELETE /api/measurements/{id}", srv.requireRegistrant(textNotRegistrant, srv.deleteMeasurement))
+	mux.HandleFunc("/api/measurements/{id}", methodNotAllowed("DELETE"))
 	mux.HandleFunc("POST /api/chat/turn", srv.chatTurn)
 	mux.HandleFunc("/api/chat/turn", methodNotAllowed("POST"))
 	mux.HandleFunc("POST /api/chat/report-pdf", srv.chatReportPDF)
@@ -217,7 +225,7 @@ func (s *server) material(w http.ResponseWriter, r *http.Request) {
 	serveOne(s, w, r, s.store.Materials)
 }
 
-// verifyLogin は、正しい JWT（Authorization: Bearer）の人だけを通す（材料の登録とチャットで同じ確認）。
+// verifyLogin は、正しい JWT（Authorization: Bearer）の人だけを通す（登録とチャットで同じ確認）。
 // 断る応答は固定の文で、理由は返さない。書くのは refuse（誤りの形が経路で違うため）。
 // ログに残すのは失敗の種類だけ（トークン・ヘッダーの値・メールアドレスは出さない）。logLabel は、その行の頭に付ける。
 func (s *server) verifyLogin(w http.ResponseWriter, r *http.Request, logLabel string, refuse func(w http.ResponseWriter, status int, code, detail string)) (auth.Identity, bool) {
@@ -246,19 +254,31 @@ func (s *server) verifyLogin(w http.ResponseWriter, r *http.Request, logLabel st
 	return identity, true
 }
 
-// requireRegistrant は、ログインしていて、材料の登録を許可した人の要求だけを通す。本文を読む前に確かめる。
-func (s *server) requireRegistrant(next http.HandlerFunc) http.HandlerFunc {
+// login は、ログインの確認（誤りの応答は、登録の経路の形）。
+func (s *server) login(w http.ResponseWriter, r *http.Request) (auth.Identity, bool) {
+	return s.verifyLogin(w, r, "", func(w http.ResponseWriter, status int, _, detail string) { writeError(w, status, detail) })
+}
+
+// requireRegistrant は、ログインしていて、登録を許可した人の要求だけを通す。本文を読む前に確かめる。forbidden は、許可していない人への文。
+func (s *server) requireRegistrant(forbidden string, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		identity, ok := s.verifyLogin(w, r, "", func(w http.ResponseWriter, status int, _, detail string) { writeError(w, status, detail) })
+		identity, ok := s.login(w, r)
 		if !ok {
 			return
 		}
 		if !s.allowed.allows(identity) {
-			s.logf("材料の登録を断りました（許可していない人）")
-			writeError(w, http.StatusForbidden, "材料を登録する権限がありません")
+			s.logf("%s を断りました（許可していない人）", r.Pattern)
+			writeError(w, http.StatusForbidden, forbidden)
 			return
 		}
 		next(w, r)
+	}
+}
+
+// me は、ログイン中の人が登録できる人か。画面がボタンを出すかを決めるためだけの物で、登録の経路は、いつも自分で確かめる（requireRegistrant）。
+func (s *server) me(w http.ResponseWriter, r *http.Request) {
+	if identity, ok := s.login(w, r); ok {
+		writeJSON(w, http.StatusOK, map[string]bool{"can_register": s.allowed.allows(identity)})
 	}
 }
 
@@ -289,13 +309,18 @@ func readNewMaterial(w http.ResponseWriter, r *http.Request) (NewMaterial, bool)
 		return material, false
 	}
 	for _, field := range []*string{&material.Name, &material.Category, &material.NameKana} {
-		*field = strings.TrimSpace(*field)
-		// 制御文字の NUL は、DB が受け付けない
-		if *field == "" || utf8.RuneCountInString(*field) > 100 || strings.ContainsFunc(*field, unicode.IsControl) {
+		if !trimLine(field) {
 			return material, false
 		}
 	}
 	return material, true
+}
+
+// trimLine は、前後の空白を取る。空でない 100 文字までの 1 行なら true。
+func trimLine(field *string) bool {
+	*field = strings.TrimSpace(*field)
+	// 制御文字の NUL は、DB が受け付けない
+	return *field != "" && utf8.RuneCountInString(*field) <= 100 && !strings.ContainsFunc(*field, unicode.IsControl)
 }
 
 func (s *server) createMaterial(w http.ResponseWriter, r *http.Request) {

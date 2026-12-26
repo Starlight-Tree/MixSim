@@ -30,9 +30,9 @@ VS Code の「Reopen in Container」で開きます。Node と Go が入りま�
 
 1. ブラウザーの Firebase SDK が、Google のログインの小窓を開きます。ログインすると、Google が発行した ID トークン（1 時間）が届きます。
 2. ブラウザーは、その ID トークンを `POST /api/auth/session` で画面のサーバーへ送ります。サーバーは、ID トークンを確かめ（Google の署名・Google でのログイン・メールがあること・つい先ほどのログイン）、セッション Cookie（14 日・HttpOnly）に替えます。
-3. 画面の描画は、その Cookie を確かめます。チャットの自由入力は、同じ Cookie の値（Google が署名した JWT）を API へ渡し、API が Google の公開鍵で検証します（[api.md](api.md#材料の登録)）。
+3. 画面の描画は、その Cookie を確かめます。画面を開いたとき（登録できる人かの確認。`GET /api/me`）・測定値の登録と取り消し・チャットの自由入力は、同じ Cookie の値（Google が署名した JWT）を API へ渡し、API が Google の公開鍵で検証します（[api.md](api.md#材料の登録)）。
 
-利用者の表・署名の鍵・Secret は、このアプリでは持ちません（利用者は Identity Platform にいます）。パスワードは預かりません。会員登録は誰でもできますが、API で材料を登録できるのは `MATERIAL_REGISTER_EMAILS` の人だけです。ログインは 14 日で切れます。値が足りない間は、ログインだけが使えません。
+利用者の表・署名の鍵・Secret は、このアプリでは持ちません（利用者は Identity Platform にいます）。パスワードは預かりません。会員登録は誰でもできますが、API で材料と測定値を登録できるのは `MATERIAL_REGISTER_EMAILS` の人だけです。ログインは 14 日で切れます。値が足りない間は、ログインだけが使えません。
 
 Google に求めるのは、本人の確認（`openid`）とメールアドレス（`email`）だけです。名前と写真は求めません。
 
@@ -42,7 +42,7 @@ Google Cloud のプロジェクトを `ops/terraform/` で作ります（`identi
 
 ### 手元の開発
 
-手元で `/login` からログインまで確かめるには、Google Cloud のプロジェクト（Identity Platform を設定したもの）と、そのプロジェクトでセッション Cookie を作れる資格情報（`GOOGLE_APPLICATION_CREDENTIALS`）が要ります。`.env.example` を `.env` にコピーして、`IDENTITY_PLATFORM_PROJECT_ID`・`IDENTITY_PLATFORM_API_KEY` と、材料を登録できる人の `MATERIAL_REGISTER_EMAILS` を入れます。資格情報は、`docker-compose.yml` のとおり、コンテナに渡しません（渡すなら、自分で `frontend` に足します）。ログインしなくても、画面と読み取りの API は動きます。ログインは、公開中の画面で確かめます。
+手元で `/login` からログインまで確かめるには、Google Cloud のプロジェクト（Identity Platform を設定したもの）と、そのプロジェクトでセッション Cookie を作れる資格情報（`GOOGLE_APPLICATION_CREDENTIALS`）が要ります。`.env.example` を `.env` にコピーして、`IDENTITY_PLATFORM_PROJECT_ID`・`IDENTITY_PLATFORM_API_KEY` と、材料と測定値を登録できる人の `MATERIAL_REGISTER_EMAILS` を入れます。資格情報は、`docker-compose.yml` のとおり、コンテナに渡しません（渡すなら、自分で `frontend` に足します）。ログインしなくても、画面と読み取りの API は動きます。ログインは、公開中の画面で確かめます。
 
 値やコードを変えたときの反映は、次のとおりです。
 
@@ -54,7 +54,7 @@ Google Cloud のプロジェクトを `ops/terraform/` で作ります（`identi
 
 注意:
 
-- **デモ用の共有アカウント:** `DEMO_LOGIN_EMAIL` があると、`/login` にメールとパスワードの入力欄が出ます。入れた値で Identity Platform にログインし、ID トークンを Google と同じ道でセッション Cookie に替えます。サーバーが通すメール・パスワードのログインは、このメール 1 つだけです（それ以外のメールは断ります）。パスワードは画面のサーバーに持たせません（README の値を入れます）。値は公開してよい前提で、材料の登録は許可しません（`MATERIAL_REGISTER_EMAILS` に入れない）。
+- **デモ用の共有アカウント:** `DEMO_LOGIN_EMAIL` があると、`/login` にメールとパスワードの入力欄が出ます。入れた値で Identity Platform にログインし、ID トークンを Google と同じ道でセッション Cookie に替えます。サーバーが通すメール・パスワードのログインは、このメール 1 つだけです（それ以外のメールは断ります）。パスワードは画面のサーバーに持たせません（README の値を入れます）。値は公開してよい前提で、登録は許可しません（`MATERIAL_REGISTER_EMAILS` に入れない）。
 - セッション Cookie は、サーバーに状態を持たず、ログアウトで Google 側の記録を消しません。Cookie を消すだけです。漏れたときの対処は [adr-0002](adr-0002-identity-platform.md#結果) にあります。
 - `/api/auth/` にあるのは、`session`（ログイン）と `sign-out`（ログアウト）の 2 つの経路だけです（`frontend/app/api/auth/`）。どちらも、この画面からの呼び出し（`Sec-Fetch-Site: same-origin`）だけを受けます。
 - ログインの小窓は、Google が `<プロジェクト ID>.firebaseapp.com` に置く画面を開きます。公開の画面の URL は、Identity Platform の「承認済みドメイン」に入れてあります（`identity_platform.tf`）。
@@ -82,6 +82,15 @@ Gemini のキーは、請求を付けていない、このアプリ専用の Goo
 - **操作:** 画面が送る操作の決まりは [api.md](api.md#操作) にあります。数値だけの入力は `guide-input.ts` が `guide_apply` にし、それ以外の自由入力は AI（`type:"text"`）に送ります。
 - **会話の履歴:** API の回答をブラウザーの `localStorage` に保存し、開き直すときは API を呼ばずに、保存した回答を出します（古い形の履歴は、作り直せるところまで）。
 - **テスト:** 使い捨ての DB と API から録った実際の回答（`frontend/src/legacy/fixtures/`。録り直す手順は「検査」の「ガイドモードの回答の録り直し」）を、jsdom の画面に流します（`cd frontend && npm test`）。
+
+## 測定値の登録の画面
+
+配合マスタの詳細の小窓から、測定値を登録・取り消しします（経路と範囲は [api.md](api.md#測定値の登録)）。
+
+- **ファイル:** 画面は `frontend/src/legacy/measure.ts`、計算と送る前の検査は `measure-input.ts`、小窓の開閉は `detail.ts` です。検査の範囲と文は、API の `backend/measurements.go` と同じにします。変えたら両方を直します。
+- **ボタンを出す人:** ログイン中の人だけ、画面のサーバーが `GET /api/me` に聞きます（`frontend/app/page.tsx`）。聞けないとき・許可のない人には、ボタンを出しません。これは見た目だけで、許すかどうかは API が毎回確かめます。
+- **登録のあと:** 画面のデータはページに埋め込みなので、ページを読み直して、同じ配合の詳細を開きます。平均の前と後の知らせは `sessionStorage` で渡し、1 回だけ出します。
+- **配備の順:** `0006_measurements.sql` の `migrate` → API → 画面。API は `entry_id` の列を読むので、`migrate` の前に API を替えると、配合の一覧が 500 になります。
 
 ## 検査
 
@@ -126,7 +135,7 @@ API を変えていなければ、`git status frontend/src/legacy/fixtures` に�
 
 - Cloud Run の設定（環境変数・台数・メモリーなど）は、Terraform で変えます（[ops/terraform/](../ops/terraform/README.md)）。
 - API の接続文字列は Git に入れず、Secret Manager から Cloud Run に渡します。
-- ログインはできますが、API の `MATERIAL_REGISTER_EMAILS` を設定していないので、材料はだれも登録できません。
+- ログインはできますが、API の `MATERIAL_REGISTER_EMAILS` を設定していないので、材料も測定値も、だれも登録できません。
 - 回数の制限は、画面のサーバーの入口（`frontend/proxy.ts`）で、同じ接続元から 60 秒に 60 回までにしています（数は Cloud Run の 1 台ごとの、おおよその値）。API（Cloud Run）を直接呼ぶ分の制限と、DB の定期バックアップは、まだ入れていません。
 - プライバシーポリシー（`/privacy`）は、受け取る情報・ブラウザーに保存するもの・使うサービスを変えたら直します。
 - 旧構成（Cloudflare Workers）のコードは、切り替えの前のコミット `6561d3d` にあります。

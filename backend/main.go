@@ -1,4 +1,4 @@
-// MixSim の API。REST API（利用者が書き込めるのは、許可した人の材料の登録だけ）と、DB の道具（マイグレーション・サンプルデータの投入）。
+// MixSim の API。REST API（利用者が書き込めるのは、許可した人の、材料と測定値の登録だけ）と、DB の道具（マイグレーション・サンプルデータの投入）。
 //
 //	api               API を起動する（PORT。既定 8000。DB の接続の上限は DB_MAX_CONNS。既定 5）
 //	api migrate       未適用のマイグレーションを流す（--status / --dry-run は DB を変えない）。MIGRATE_APP_ROLE があれば、流したあとに、そのロールへ表と連番の権限を付ける
@@ -105,7 +105,7 @@ func serveMain() int {
 func newAuthenticator(get func(string) string, logf func(string, ...any)) authenticator {
 	config := authFromEnv(get, logf)
 	if config == nil {
-		logf("ログインは未設定です（材料の登録は 503）")
+		logf("ログインは未設定です（登録は 503）")
 		return nil
 	}
 	verifier, err := auth.NewVerifier(*config, logf)
@@ -116,13 +116,13 @@ func newAuthenticator(get func(string) string, logf func(string, ...any)) authen
 	return verifier
 }
 
-// newRegistrants は、材料を登録してよい人の一覧。ログに出すのは人数だけ。
+// newRegistrants は、材料と測定値を登録してよい人の一覧。ログに出すのは人数だけ。
 func newRegistrants(get func(string) string, logf func(string, ...any)) registrants {
 	allowed := parseRegistrants(get("MATERIAL_REGISTER_EMAILS"))
 	if len(allowed) == 0 {
-		logf("MATERIAL_REGISTER_EMAILS が未設定です（材料は、だれも登録できません）")
+		logf("MATERIAL_REGISTER_EMAILS が未設定です（だれも登録できません）")
 	} else {
-		logf("材料を登録できる人: %d 人", len(allowed))
+		logf("登録できる人: %d 人", len(allowed))
 	}
 	return allowed
 }

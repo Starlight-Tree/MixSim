@@ -186,6 +186,8 @@ type Batch struct {
 	Materials        []BatchMaterial `json:"materials" db:"-"`
 	Results          []BatchResult   `json:"results" db:"-"`
 	Specimens        []Specimen      `json:"specimens" db:"-"`
+	// 画面から登録した記録（取り消せる）。サンプルデータでは項目を出さない
+	Registered bool `json:"registered,omitempty" db:"registered"`
 }
 
 type Mix struct {
@@ -210,6 +212,57 @@ type TestResult struct {
 	MoistureState    string   `json:"moisture_state" db:"moisture_state"`
 	Value            float64  `json:"value" db:"value"`
 	TestTemperatureC *float64 `json:"test_temperature_c" db:"test_temperature_c"`
+}
+
+/* ---------- 測定値の登録（POST /api/measurements） ---------- */
+
+// NewMeasurement は POST /api/measurements で受け取る本文（1 回の練混ぜと、その供試体の測定値）。
+type NewMeasurement struct {
+	EntryID string    `json:"entry_id"` // 画面が入力ごとに作る UUID。同じ番号の 2 回目は登録しない
+	MixID   *int      `json:"mix_id"`   // mix_id か new_mix の、どちらか 1 つ
+	NewMix  *NewMix   `json:"new_mix"`
+	Batch   NewBatch  `json:"batch"`
+	Tests   []NewTest `json:"tests"`
+}
+
+// NewMix は、一緒に登録する新しい配合（断熱コンクリートだけ）。
+type NewMix struct {
+	Name           string  `json:"name"`
+	AggregateID    int     `json:"aggregate_id"` // 軽量骨材
+	CementID       int     `json:"cement_id"`
+	Ratio          float64 `json:"ratio"` // P:C・B:C（かさ容積の比。セメントが 1）
+	WaterCementPct float64 `json:"water_cement_pct"`
+	AirContentPct  float64 `json:"air_content_pct"`
+}
+
+type NewBatch struct {
+	MixedOn       string      `json:"mixed_on"`
+	FreshVolumeL  float64     `json:"fresh_volume_l"`
+	Amounts       []NewAmount `json:"amounts"` // 配合の材料を全部
+	SlumpCm       *float64    `json:"slump_cm"`
+	AirContentPct *float64    `json:"air_content_pct"`
+}
+
+// NewAmount は、量った量。単位は API が決める（軽量骨材の配合の AE剤は ml、ほかは kg）。
+type NewAmount struct {
+	MaterialID int     `json:"material_id"`
+	Amount     float64 `json:"amount"`
+}
+
+// NewTest は、養生と材齢の 1 組の測定値。
+type NewTest struct {
+	CuringID     int       `json:"curing_id"`
+	AgeDays      int       `json:"age_days"`
+	Strengths    []float64 `json:"strengths"`    // 圧縮強度。供試体 1 本に 1 つ
+	DryGravity   float64   `json:"dry_gravity"`  // 絶乾比重
+	Conductivity float64   `json:"conductivity"` // 熱伝導率（平均温度 23℃）
+}
+
+// CreatedMeasurement は、登録した記録。
+type CreatedMeasurement struct {
+	MixID   int `json:"mix_id"`
+	BatchID int `json:"batch_id"`
+	BatchNo int `json:"batch_no"`
 }
 
 /* ---------- 保温材（GET /api/insulation-products） ---------- */

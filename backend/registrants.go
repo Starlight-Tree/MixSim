@@ -6,7 +6,7 @@ import (
 	"mixsim/api/internal/auth"
 )
 
-// registrants は、材料を登録してよい人のメールアドレス（環境変数 MATERIAL_REGISTER_EMAILS。カンマ区切り）。
+// registrants は、材料と測定値を登録してよい人のメールアドレス（環境変数 MATERIAL_REGISTER_EMAILS。カンマ区切り）。
 // 空なら、だれも登録できない。
 type registrants map[string]bool
 

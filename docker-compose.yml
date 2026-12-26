@@ -85,7 +85,7 @@ services:
       start_period: 10s
     restart: unless-stopped
 
-  # REST API（利用者が書き込めるのは、許可した人の材料の登録だけ）。コードを変えたら docker compose up -d --build api
+  # REST API（利用者が書き込めるのは、許可した人の、材料と測定値の登録だけ）。コードを変えたら docker compose up -d --build api
   api:
     build: ./backend
     container_name: mixsim-api
@@ -95,11 +95,11 @@ services:
       DATABASE_URL: *database_url
       # 予測のサービス。depends_on には入れない（止まっていても、API は起動する）
       PREDICTOR_URL: "http://predictor:8000"
-      # ログインの確認（Identity Platform のセッション Cookie の JWT）。プロジェクト ID から決まる値。IDENTITY_PLATFORM_PROJECT_ID が空なら、3 つとも空で、ログインの確認は無効（材料の登録は 503、自由入力は全員を未ログインとして数える）
+      # ログインの確認（Identity Platform のセッション Cookie の JWT）。プロジェクト ID から決まる値。IDENTITY_PLATFORM_PROJECT_ID が空なら、3 つとも空で、ログインの確認は無効（登録は 503、自由入力は全員を未ログインとして数える）
       AUTH_ISSUER: "${IDENTITY_PLATFORM_PROJECT_ID:+https://session.firebase.google.com/}${IDENTITY_PLATFORM_PROJECT_ID:-}"
       AUTH_KEYS_URL: "${IDENTITY_PLATFORM_PROJECT_ID:+https://www.googleapis.com/identitytoolkit/v3/relyingparty/publicKeys}"
       AUTH_AUDIENCE: "${IDENTITY_PLATFORM_PROJECT_ID:-}"
-      # 材料を登録できる人のメールアドレス（カンマ区切り。.env に書く）。空なら、だれも登録できない
+      # 材料と測定値を登録できる人のメールアドレス（カンマ区切り。.env に書く）。空なら、だれも登録できない
       MATERIAL_REGISTER_EMAILS: "${MATERIAL_REGISTER_EMAILS:-}"
       # チャットの自由入力（AI）。値は .env か環境変数に書く（ここには書かない）。CHAT_PROVIDER が空なら、自由入力だけ 503（ボタンの操作は使える）。説明は .env.example
       CHAT_PROVIDER: "${CHAT_PROVIDER:-}"

@@ -265,7 +265,7 @@ func TestChatDoesNotCallProvider(t *testing.T) {
 		if r := env.post(t, "u1", bad); r.Code != 400 {
 			t.Errorf("状態: %d %s", r.Code, r.Body)
 		}
-		bad["state"] = map[string]any{"mode": "search", "recent_mix_ids": []int{99}}
+		bad["state"] = map[string]any{"mode": "search", "recent_mix_ids": []int{0}}
 		if r := env.post(t, "u1", bad); r.Code != 400 {
 			t.Errorf("状態の配合 id: %d %s", r.Code, r.Body)
 		}

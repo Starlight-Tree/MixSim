@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// pgStore は Postgres の読み書き（書くのは CreateMaterial・SavePredictionModel と、チャットの回数の ReserveChatCall だけ）。NUMERIC は float8、DATE は 'YYYY-MM-DD' の文字にして返す。
+// pgStore は Postgres の読み書き（書くのは CreateMaterial・CreateMeasurement・DeleteMeasurement・SavePredictionModel と、チャットの回数の ReserveChatCall だけ）。NUMERIC は float8、DATE は 'YYYY-MM-DD' の文字にして返す。
 // 並びは id（や主キー）の順。画面は、この順を表示の順と色に使う。
 type pgStore struct{ pool *pgxpool.Pool }
 
@@ -43,6 +43,145 @@ func (s pgStore) CreateMaterial(ctx context.Context, material NewMaterial) (id i
 		return 0, errDuplicate
 	}
 	return id, err
+}
+
+// newMixLockKey は、新しい配合の登録を 1 つずつにする鍵（同じ配合かの確認と登録の間に、ほかの登録を挟まない）。
+const newMixLockKey = 7_204_103
+
+// CreateMeasurement は、1 回の練混ぜと測定値を登録する（新しい配合なら、配合も）。どこかで失敗したら、何も残さない。
+// 同じ entry_id がもうあれば errDuplicate（created は、その記録）、同じ配合がもうあれば errSameMix（created.MixID は、その配合）、配合がなければ errNotFound。
+func (s pgStore) CreateMeasurement(ctx context.Context, record measurementRecord) (created CreatedMeasurement, err error) {
+	err = s.inTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadWrite}, func(tx pgx.Tx) error {
+		// 押し直しの確認と、回の番号を決めるのは、同じ配合への登録を 1 つずつにしてから
+		mixID := record.mixID
+		var err error
+		if record.newMix != nil {
+			_, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", int64(newMixLockKey))
+		} else {
+			err = notFound(tx.QueryRow(ctx, "SELECT id FROM mixes WHERE id = $1 FOR UPDATE", mixID).Scan(&mixID))
+		}
+		if err != nil {
+			return err
+		}
+		err = tx.QueryRow(ctx, "SELECT mix_id, id, batch_no FROM batches WHERE entry_id = $1", record.entryID).
+			Scan(&created.MixID, &created.BatchID, &created.BatchNo)
+		if err == nil {
+			return errDuplicate
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if record.newMix != nil {
+			if mixID, err = createMix(ctx, tx, record.entryID, *record.newMix); err != nil {
+				created.MixID = mixID
+				return err
+			}
+		}
+		created.MixID = mixID
+		if err := tx.QueryRow(ctx, `
+			INSERT INTO batches (mix_id, batch_no, mixed_on, fresh_volume_l, absorbed_water_kg, entry_id)
+			SELECT $1::int, coalesce(max(batch_no), 0) + 1, $2::date, $3::numeric, $4::numeric, $5::uuid FROM batches WHERE mix_id = $1
+			RETURNING id, batch_no`,
+			mixID, record.mixedOn, record.freshVolumeL, record.absorbedWaterKg, record.entryID).Scan(&created.BatchID, &created.BatchNo); err != nil {
+			return err
+		}
+		batch := &pgx.Batch{}
+		for _, a := range record.amounts {
+			batch.Queue("INSERT INTO batch_materials (batch_id, material_id, amount, unit, moisture_pct) VALUES ($1, $2, $3, $4, $5)",
+				created.BatchID, a.materialID, a.amount, a.unit, a.moisturePct)
+		}
+		for _, r := range record.freshResults {
+			batch.Queue("INSERT INTO batch_results (batch_id, test_method_id, value) VALUES ($1, $2, $3)", created.BatchID, r.methodID, r.value)
+		}
+		for i, s := range record.specimens {
+			batch.Queue("INSERT INTO specimens (batch_id, curing_condition_id, specimen_no, shape) VALUES ($1, $2, $3, $4)",
+				created.BatchID, s.curingID, i+1, s.shape)
+			for _, r := range s.results {
+				batch.Queue(`
+					INSERT INTO test_results (specimen_id, test_method_id, age_days, moisture_state, value, test_temperature_c)
+					VALUES ((SELECT id FROM specimens WHERE batch_id = $1 AND specimen_no = $2), $3, $4, $5, $6, $7)`,
+					created.BatchID, i+1, r.methodID, s.ageDays, r.moisture, r.value, r.temperatureC)
+			}
+		}
+		return tx.SendBatch(ctx, batch).Close()
+	})
+	// 同じ番号が、別の配合の登録と同時に来た
+	if isUniqueViolation(err) {
+		return CreatedMeasurement{}, errDuplicate
+	}
+	return created, err
+}
+
+// createMix は、新しい配合と材料の比率を入れて id を返す。同じ材料・比・水セメント比・空気量の配合がもうあれば errSameMix と、その id。
+// 比（P:C・B:C）は、登録の比率から出した小数 1 桁の値で比べる（chat_data.go の volumeRatio と同じ計算）。
+func createMix(ctx context.Context, tx pgx.Tx, entryID string, mix measurementMix) (id int, err error) {
+	err = tx.QueryRow(ctx, `
+		SELECT m.id FROM mixes AS m
+		JOIN mix_materials AS light  ON light.mix_id = m.id AND light.material_id = $1
+		JOIN mix_materials AS cement ON cement.mix_id = m.id AND cement.material_id = $2
+		JOIN mix_materials AS water  ON water.mix_id = m.id
+		JOIN materials AS l ON l.id = light.material_id
+		JOIN materials AS w ON w.id = water.material_id AND w.category = '水'
+		WHERE m.air_content_pct = $3 AND round(water.ratio * 100 / cement.ratio, 1) = $4
+		  AND round(light.ratio / l.bulk_density_kg_per_l / (cement.ratio * $5), 1) = $6
+		ORDER BY m.id LIMIT 1`,
+		mix.lightID, mix.cementID, mix.airContentPct, mix.waterCementPct, cementLitresPerKg, mix.ratio).Scan(&id)
+	if err == nil {
+		return id, errSameMix
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return 0, err
+	}
+	if err := tx.QueryRow(ctx, "INSERT INTO mixes (name, air_content_pct, status, mix_type_id, entry_id) VALUES ($1, $2, '試験済み', $3, $4) RETURNING id",
+		mix.name, mix.airContentPct, guideTypeID, entryID).Scan(&id); err != nil {
+		return 0, err
+	}
+	batch := &pgx.Batch{}
+	for _, m := range mix.materials {
+		batch.Queue("INSERT INTO mix_materials (mix_id, material_id, ratio) VALUES ($1, $2, $3)", id, m.material.ID, m.ratio)
+	}
+	return id, tx.SendBatch(ctx, batch).Close()
+}
+
+// DeleteMeasurement は、画面から登録した記録を消す。なければ errNotFound、サンプルデータなら errSampleData。
+// 新しい配合として登録したもので、ほかの練混ぜが残っていなければ、配合も消す。
+func (s pgStore) DeleteMeasurement(ctx context.Context, batchID int) error {
+	return s.inTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadWrite}, func(tx pgx.Tx) error {
+		var mixID int
+		var registered bool
+		err := notFound(tx.QueryRow(ctx, `
+			SELECT m.id, b.entry_id IS NOT NULL FROM batches AS b JOIN mixes AS m ON m.id = b.mix_id WHERE b.id = $1 FOR UPDATE`, batchID).
+			Scan(&mixID, &registered))
+		if err != nil {
+			return err
+		}
+		if !registered {
+			return errSampleData
+		}
+		batch := &pgx.Batch{}
+		for _, sql := range []string{
+			"DELETE FROM test_results WHERE specimen_id IN (SELECT id FROM specimens WHERE batch_id = $1)",
+			"DELETE FROM specimens WHERE batch_id = $1",
+			"DELETE FROM batch_results WHERE batch_id = $1",
+			"DELETE FROM batch_materials WHERE batch_id = $1",
+			"DELETE FROM batches WHERE id = $1",
+		} {
+			batch.Queue(sql, batchID)
+		}
+		batch.Queue(`
+			DELETE FROM mix_materials AS mm USING mixes AS m
+			WHERE mm.mix_id = $1 AND m.id = mm.mix_id AND m.entry_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM batches WHERE mix_id = $1)`, mixID)
+		batch.Queue("DELETE FROM mixes WHERE id = $1 AND entry_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM batches WHERE mix_id = $1)", mixID)
+		return tx.SendBatch(ctx, batch).Close()
+	})
+}
+
+// notFound は、行がないときの誤りを errNotFound にする。
+func notFound(err error) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errNotFound
+	}
+	return err
 }
 
 func isUniqueViolation(err error) bool {
@@ -188,7 +327,7 @@ func (s pgStore) Mixes(ctx context.Context, id *int) (mixes []Mix, err error) {
 		collect(batch, &batches, `
 			SELECT id, mix_id, batch_no, to_char(mixed_on, 'YYYY-MM-DD') AS mixed_on,
 			       room_temperature_c::float8 AS room_temperature_c, fresh_volume_l::float8 AS fresh_volume_l,
-			       absorbed_water_kg::float8 AS absorbed_water_kg
+			       absorbed_water_kg::float8 AS absorbed_water_kg, entry_id IS NOT NULL AS registered
 			FROM batches WHERE $1::int IS NULL OR mix_id = $1 ORDER BY id`, id)
 		collect(batch, &weighed, `
 			SELECT bm.batch_id, bm.material_id, bm.amount::float8 AS amount, bm.unit,

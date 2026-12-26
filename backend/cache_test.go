@@ -75,6 +75,16 @@ func (s *countingStore) CreateMaterial(context.Context, NewMaterial) (int, error
 	return 3, s.createErr
 }
 
+func (s *countingStore) CreateMeasurement(context.Context, measurementRecord) (CreatedMeasurement, error) {
+	s.count("create")
+	return CreatedMeasurement{MixID: 1, BatchID: 8, BatchNo: 2}, s.createErr
+}
+
+func (s *countingStore) DeleteMeasurement(context.Context, int) error {
+	s.count("delete")
+	return s.createErr
+}
+
 // 画面が 1 回に呼ぶ 5 本
 var screenPaths = []string{"/api/reference-data", "/api/materials", "/api/mixes", "/api/test-results", "/api/insulation-products"}
 
@@ -184,6 +194,34 @@ func TestCreateReloadsOnlyMaterials(t *testing.T) {
 				t.Errorf("呼び出し = %v, want %v", got, want)
 			}
 		})
+	}
+}
+
+// 測定値の登録と取り消しの後は、失敗でも、配合と測定結果だけを読み直す。
+func TestMeasurementsReloadMixesAndResults(t *testing.T) {
+	for name, storeErr := range map[string]error{"成功": nil, "重複": errDuplicate, "同じ配合": errSameMix, "サンプルデータ": errSampleData, "失敗": errSecret} {
+		for call, write := range map[string]func(*cachedStore) error{
+			"create": func(s *cachedStore) error {
+				_, err := s.CreateMeasurement(t.Context(), measurementRecord{})
+				return err
+			},
+			"delete": func(s *cachedStore) error { return s.DeleteMeasurement(t.Context(), 8) },
+		} {
+			fake := newCountingStore()
+			fake.createErr = storeErr
+			store := newCachedStore(fake)
+			api := newServer(store, fakeAuth{}, testRegistrants, t.Logf)
+			get200(t, api, screenPaths...)
+			if err := write(store); !errors.Is(err, storeErr) {
+				t.Errorf("%s・%s = %v", name, call, err)
+			}
+			get200(t, api, screenPaths...)
+			get200(t, api, screenPaths...)
+			want := map[string]int{call: 1, "reference": 1, "materials": 1, "mixes": 2, "test results": 2, "insulation": 1}
+			if got := fake.snapshot(); !maps.Equal(got, want) {
+				t.Errorf("%s・%s: 呼び出し = %v, want %v", name, call, got, want)
+			}
+		}
 	}
 }
 

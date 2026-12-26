@@ -132,6 +132,10 @@ func (d *chatData) executeGuide(state chatState, op chatOp) (chatTurn, error) {
 	case opGuidePick:
 		pick := parsePickKey(op.PickKey)
 		r.design.Pick = &pick
+		if pick.MixID != nil && d.mixByID[*pick.MixID] == nil {
+			// 候補を出したあとに、登録が取り消された
+			r.design.Pick, r.state.pickGone = nil, true
+		}
 		return r.advance(), nil
 	case opGuideRank:
 		return r.rank(op.Mode), nil
@@ -147,7 +151,7 @@ func (d *chatData) executeGuide(state chatState, op chatOp) (chatTurn, error) {
 	return r.resume(), nil
 }
 
-// parsePickKey は、候補の印（m<配合の id>・r<P:C>）を決めた配合にする（検査は validateGuideOp が済ませている）。
+// parsePickKey は、候補の印（m<配合の id>・r<P:C>）を決めた配合にする（形の検査は、isPickKey が済ませている）。
 func parsePickKey(key string) guidePick {
 	if key[0] == 'm' {
 		id, _ := strconv.Atoi(key[1:])
@@ -157,14 +161,20 @@ func parsePickKey(key string) guidePick {
 	return guidePick{Ratio: &ratio}
 }
 
+// validPickKey は、候補の印の形と、配合が登録にあることを確かめる。
 func validPickKey(d *chatData, key string) bool {
+	return isPickKey(key) && (key[0] != 'm' || d.mixByID[*parsePickKey(key).MixID] != nil)
+}
+
+// isPickKey は、候補の印の形だけを確かめる。
+func isPickKey(key string) bool {
 	if len(key) < 2 || len(key) > maxShownKeyLen || !isKeyText(key) {
 		return false
 	}
 	switch key[0] {
 	case 'm':
 		id, err := strconv.Atoi(key[1:])
-		return err == nil && strconv.Itoa(id) == key[1:] && d.mixByID[id] != nil
+		return err == nil && id > 0 && strconv.Itoa(id) == key[1:]
 	case 'r':
 		ratio, err := strconv.ParseFloat(key[1:], 64)
 		return err == nil && ratio > 0 && ratio <= maxGuideRatio && numberText(ratio) == key[1:]
@@ -200,7 +210,7 @@ func (d *chatData) validateGuideOp(op chatOp) error {
 			return errChatOp
 		}
 	case opGuidePick:
-		if !onlyUses(op, func(o *chatOp) { o.PickKey = "" }) || !validPickKey(d, op.PickKey) {
+		if !onlyUses(op, func(o *chatOp) { o.PickKey = "" }) || !isPickKey(op.PickKey) {
 			return errChatOp
 		}
 	case opGuideRank:
@@ -360,6 +370,10 @@ func (r *guideRun) advance() chatTurn {
 			return r.askQuantity()
 		}
 		return r.showResult(plan)
+	}
+	if r.state.pickGone {
+		r.state.pickGone = false
+		r.notice("選んだ配合は、もう登録がありません。選び直してください。")
 	}
 	// 普通・高強度を指定したら、断熱性は聞かない
 	if !g.Conductivity.Answered && g.TypeID != nil && *g.TypeID != guideTypeID {

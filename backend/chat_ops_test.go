@@ -240,7 +240,7 @@ func TestParseState(t *testing.T) {
 		"ガイドのモード":     `{"mode":"guide"}`,
 		"設計の中身":       `{"mode":"search","design":{"field":"concrete"}}`,
 		"直前の結果":       `{"mode":"search","last_result":{"x":1}}`,
-		"ない配合":        `{"mode":"search","recent_mix_ids":[99]}`,
+		"配合の番号が 0":    `{"mode":"search","recent_mix_ids":[0]}`,
 		"配合の重なり":      `{"mode":"search","recent_mix_ids":[1,1]}`,
 		"配合が多すぎる":     `{"mode":"search","recent_mix_ids":[` + strings.TrimSuffix(strings.Repeat("1,", 33), ",") + `]}`,
 		"型が違う":        `{"mode":"search","recent_mix_ids":"1"}`,
@@ -255,6 +255,60 @@ func TestParseState(t *testing.T) {
 		if _, err := d.parseState(json.RawMessage(raw)); err == nil {
 			t.Errorf("%s: 通りました", name)
 		}
+	}
+}
+
+// 画面から登録した配合を取り消したあとも、その配合が出た会話を続けられる。
+func TestStateWithGoneMixes(t *testing.T) {
+	d := loadChatFixtureData(t)
+	state, err := d.parseState(json.RawMessage(`{"mode":"search","recent_mix_ids":[99,2]}`))
+	if err != nil || !slices.Equal(state.RecentMixIDs, []int{2}) {
+		t.Errorf("直前の配合: %+v %v", state, err)
+	}
+
+	design := func(id int) string {
+		return `{"field":"コンクリート","type_id":null,"conductivity":{"answered":true,"value":0.1},"strength":{"answered":true,"value":null},` +
+			`"pick":{"mix_id":` + itoa(id) + `},"quantity":{"method":"volume","volume":1},"spare_pct":5,"mixer_l":150,"wants_cost":false}`
+	}
+	const notice = "選んだ配合は、もう登録がありません。選び直してください。"
+	for name, raw := range map[string]string{
+		"作る量を聞いている": `{"mode":"guide","step":"quantity","design":` + design(99) + `,"shown_keys":["m99"],"candidates":["m99","m1"]}`,
+		"結果のあと":     `{"mode":"search","done":true,"step":"result","design":` + design(99) + `,"last_result":` + design(99) + `}`,
+	} {
+		state, err := d.parseState(json.RawMessage(raw))
+		if err != nil || state.Design.Pick != nil || state.LastResult != nil || slices.Contains(state.Candidates, "m99") {
+			t.Fatalf("%s: %+v %v", name, state, err)
+		}
+		for _, op := range []string{opGuideResume, opShowResult, opGuideReport} {
+			turn, err := d.execute(state, chatOp{Type: op})
+			if err != nil || !slices.Contains(turn.reply.Notices, notice) || *turn.state.Step != stepCandidates || turn.state.Design.Quantity == nil {
+				t.Errorf("%s・%s: %+v %v", name, op, turn, err)
+			}
+		}
+		// 選び直せば、残っている作る量で結果が出る
+		turn, err := d.execute(state, chatOp{Type: opGuidePick, PickKey: "m2"})
+		if err != nil || len(turn.reply.Notices) > 0 || *turn.state.Step != stepResult {
+			t.Errorf("%s・選び直し: %+v %v", name, turn, err)
+		}
+		// 別の設計を始めるときは、知らせない
+		if turn, err := d.execute(state, chatOp{Type: opNewDesign}); err != nil || len(turn.reply.Notices) > 0 {
+			t.Errorf("%s・別の設計: %+v %v", name, turn, err)
+		}
+	}
+
+	// 結果を出したあとに、別の配合を選び直していれば、その続きになる
+	state, err = d.parseState(json.RawMessage(`{"mode":"search","done":true,"step":"quantity","design":` + design(2) + `,"last_result":` + design(99) + `}`))
+	if err != nil || state.LastResult != nil || *state.Design.Pick.MixID != 2 || *state.Step != stepQuantity {
+		t.Errorf("前の結果だけ: %+v %v", state, err)
+	}
+	// 候補を出したあとに、取り消された
+	op := chatOp{Type: opGuidePick, PickKey: "m99"}
+	state, err = d.parseState(json.RawMessage(`{"mode":"guide","step":"candidates","design":` + strings.Replace(design(1), `{"mix_id":1}`, "null", 1) + `,"candidates":["m99"]}`))
+	if err != nil || d.validateOp(op) != nil {
+		t.Fatalf("候補のボタン: %v %v", err, d.validateOp(op))
+	}
+	if turn, err := d.execute(state, op); err != nil || !slices.Contains(turn.reply.Notices, notice) || *turn.state.Step != stepCandidates {
+		t.Errorf("候補のボタン: %+v %v", turn, err)
 	}
 }
 

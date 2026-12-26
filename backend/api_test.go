@@ -340,6 +340,7 @@ func (brokenStore) Materials(context.Context, *int) ([]Material, error) { return
 func (brokenStore) CreateMaterial(context.Context, NewMaterial) (int, error) {
 	return 0, errSecret
 }
+func (brokenStore) DeleteMeasurement(context.Context, int) error { return errSecret }
 
 func TestFailuresDoNotLeak(t *testing.T) {
 	var logged strings.Builder
@@ -360,6 +361,16 @@ func TestFailuresDoNotLeak(t *testing.T) {
 	response := post(api, "application/json", `{"name":"a","category":"b","name_kana":"c"}`)
 	if response.Code != http.StatusInternalServerError || strings.Contains(response.Body.String(), "secret") {
 		t.Errorf("POST = %d %s", response.Code, response.Body)
+	}
+	for _, r := range []*http.Request{
+		httptest.NewRequest(http.MethodPost, "/api/measurements", strings.NewReader(`{"mix_id":1}`)),
+		httptest.NewRequest(http.MethodDelete, "/api/measurements/8", nil),
+	} {
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Authorization", "Bearer good")
+		if got := serve(api, r); got.Code != http.StatusInternalServerError || strings.Contains(got.Body.String(), "secret") {
+			t.Errorf("%s = %d %s", r.Method, got.Code, got.Body)
+		}
 	}
 	if strings.Contains(logged.String(), "secret") {
 		t.Errorf("ログに例外の文が出た: %s", logged.String())

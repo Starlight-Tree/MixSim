@@ -1,9 +1,9 @@
 # ER 図
 
-[backend/migrations/0001_schema.sql](../backend/migrations/0001_schema.sql) と、予測の [0005_predictions.sql](../backend/migrations/0005_predictions.sql) のテーブルと外部キーを図にしたものです。ビュー（計算した値）、チャットの使用回数の表（`0003_chat_usage.sql` の `chat_usage_daily`）、今は使わないログインの表（`0002_better_auth.sql` の `auth_` の 5 つ。[adr-0002](adr-0002-identity-platform.md#結果)）は含みません。
+[backend/migrations/0001_schema.sql](../backend/migrations/0001_schema.sql) と、予測の [0005_predictions.sql](../backend/migrations/0005_predictions.sql)、測定値の登録の [0006_measurements.sql](../backend/migrations/0006_measurements.sql) のテーブルと外部キーを図にしたものです。ビュー（計算した値）、チャットの使用回数の表（`0003_chat_usage.sql` の `chat_usage_daily`）、今は使わないログインの表（`0002_better_auth.sql` の `auth_` の 5 つ。[adr-0002](adr-0002-identity-platform.md#結果)）は含みません。
 
 - 線の `||` の側が「1」、`o{` の側が「多」です。`|o` は、外部キーが空でもよい関係です。
-- 線の文字は、「多」の側が持つ外部キーの列です。`PK` は主キー、`FK` は外部キーです。
+- 線の文字は、「多」の側が持つ外部キーの列です。`PK` は主キー、`FK` は外部キー、`UK` は重複を許さない列です。
 
 ## 中心のテーブル（材料 → 配合 → 練混ぜ → 供試体 → 測定結果）
 
@@ -39,6 +39,7 @@ erDiagram
         numeric air_content_pct
         text status
         int mix_type_id FK
+        uuid entry_id UK
     }
     mix_materials {
         int mix_id PK, FK
@@ -53,6 +54,7 @@ erDiagram
         numeric room_temperature_c
         numeric fresh_volume_l
         numeric absorbed_water_kg
+        uuid entry_id UK
     }
     specimens {
         int id PK
@@ -71,6 +73,8 @@ erDiagram
         numeric test_temperature_c
     }
 ```
+
+`entry_id` は、画面から登録した記録の番号です（1 回の入力に 1 つ。同じ番号は 2 回入らない）。新しい配合と一緒に登録したときは、`mixes` と `batches` に同じ番号が入ります。空はサンプルデータで、画面からは取り消せません。
 
 ## 予測のテーブル（学習データ → モデル → 予測値）
 

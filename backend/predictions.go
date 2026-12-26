@@ -163,6 +163,15 @@ func learnedRanges(model *PredictionModel) map[string]map[string][2]float64 {
 	return learned.Ranges
 }
 
+// learnedCement は、モデルがそのセメントを学習しているか（モデルの mixes は、軽量骨材・セメント・比・水セメント比・空気量の並び）。
+func learnedCement(model *PredictionModel, cement string) bool {
+	var learned struct{ Mixes [][]any }
+	if json.Unmarshal(model.Model, &learned) != nil {
+		return false
+	}
+	return slices.ContainsFunc(learned.Mixes, func(mix []any) bool { return len(mix) > 1 && mix[1] == cement })
+}
+
 // trainFirst は、学習データだけで最初のモデルを作って保存する。
 func (p *predictionService) trainFirst(ctx context.Context, rows []TrainingRow) error {
 	if len(rows) == 0 {
@@ -377,7 +386,6 @@ func (p *predictionService) compute(ctx context.Context, model *PredictionModel,
 
 // rounded は、POST /api/predictions で返す、小数 3 桁（測定結果の列と同じ桁）の写し。覚えている値は、丸めずに残す（チャットは、表示の桁へ 1 回だけ丸める）。
 func (r PredictionResult) rounded() PredictionResult {
-	round3 := func(v float64) float64 { return jsRound(v*1000) / 1000 }
 	r.OutOfRange, r.Predictions = slices.Clone(r.OutOfRange), slices.Clone(r.Predictions)
 	for i := range r.OutOfRange {
 		item := &r.OutOfRange[i]

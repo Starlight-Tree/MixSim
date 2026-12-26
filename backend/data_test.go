@@ -13,7 +13,12 @@ import (
 )
 
 func TestSampleDataIsConsistent(t *testing.T) {
-	conn := connect(t, newSeededDB(t))
+	checkDataIsConsistent(t, connect(t, newSeededDB(t)))
+}
+
+// checkDataIsConsistent は、配合・練混ぜ・測定のつじつま（画面から登録した記録にも使う。measurements_test.go）。
+func checkDataIsConsistent(t *testing.T, conn *pgx.Conn) {
+	t.Helper()
 	ctx := context.Background()
 	// どれも「違反の行の数」を返す。0 が正しい
 	checks := map[string]string{

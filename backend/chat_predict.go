@@ -309,8 +309,8 @@ func (m predictionMix) otherRatios() []chatRatio {
 	return others
 }
 
-// units は、容積の合計が 1 m³ になる量（guideAt と同じ計算）。比重か単位容積質量の登録がない材料があれば ok=false。
-func (m predictionMix) units() (units []chatUnit, ok bool) {
+// ratios は、セメントを 100 とした質量の比率（軽量骨材・セメント・水・混和剤の順）。
+func (m predictionMix) ratios() []chatRatio {
 	ratios := []chatRatio{
 		{material: m.light, ratio: float64(m.ratio*100*cementLitresPerKg) * num(m.light.BulkDensityKgPerL)},
 		{material: m.cement, ratio: 100},
@@ -320,7 +320,12 @@ func (m predictionMix) units() (units []chatUnit, ok bool) {
 			ratios = append(ratios, chatRatio{material: item.material, ratio: m.waterCement})
 		}
 	}
-	ratios = append(ratios, m.otherRatios()...)
+	return append(ratios, m.otherRatios()...)
+}
+
+// units は、容積の合計が 1 m³ になる量（guideAt と同じ計算）。比重か単位容積質量の登録がない材料があれば ok=false。
+func (m predictionMix) units() (units []chatUnit, ok bool) {
+	ratios := m.ratios()
 	var litres float64
 	for _, r := range ratios {
 		gravity := num(r.material.SpecificGravity)
@@ -568,11 +573,26 @@ func (d *chatData) predictionTurn(op chatOp, mix predictionMix, ref ReferenceDat
 			packages += len(u.material.Packages)
 		}
 		steps = append(steps, chatStep{Title: "材料の荷姿と単価を調べる", Count: packages})
+		reply.NewMix = d.registrableMix(mix, units, learnedRanges(&result.Model)[mix.light.Name])
 	}
 	for _, source := range mix.sources {
 		reply.Refs = append(reply.Refs, d.mixRef(source))
 	}
 	return chatTurn{reply: reply, understood: d.predictionUnderstood(op), steps: steps, state: recentState(nil)}
+}
+
+// registrableMix は、この配合を新しい配合として登録するときの値（measurements.go の newMixOf が受け付ける物）。学習した範囲の外と、もう登録がある配合は nil。
+func (d *chatData) registrableMix(m predictionMix, units []chatUnit, learned map[string][2]float64) *chatNewMix {
+	if learned == nil || len(m.newMixProblems(learned)) > 0 || slices.ContainsFunc(d.predictionBases(), func(b predictionBase) bool {
+		return b.light.ID == m.light.ID && b.cement.ID == m.cement.ID && b.ratio == m.ratio && b.waterCement == m.waterCement && b.mix.AirContentPct == m.air
+	}) {
+		return nil
+	}
+	mix := &chatNewMix{AggregateID: m.light.ID, CementID: m.cement.ID, Ratio: m.ratio, WaterCementPct: m.waterCement, AirContentPct: m.air}
+	for i, r := range m.ratios() {
+		mix.Materials = append(mix.Materials, MixMaterial{MaterialID: r.material.ID, Ratio: round3(r.ratio), UnitKgPerM3: units[i].kg})
+	}
+	return mix
 }
 
 // learnedMixes は、モデルの学習に使った配合の数（読めなければ 0）。

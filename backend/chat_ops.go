@@ -197,6 +197,18 @@ type chatReply struct {
 	Question string      `json:"question,omitempty"`
 	Divider  string      `json:"divider,omitempty"`
 	Prompt   *chatPrompt `json:"prompt,omitempty"`
+	// 予測だけ。この配合で測定値を登録するときの値（登録できない配合なら、項目を出さない）
+	NewMix *chatNewMix `json:"new_mix,omitempty"`
+}
+
+// chatNewMix は、POST /api/measurements の new_mix の値（名前のほか）と、1 m³ の量（kg。水は有効水量）。
+type chatNewMix struct {
+	AggregateID    int           `json:"aggregate_id"`
+	CementID       int           `json:"cement_id"`
+	Ratio          float64       `json:"ratio"`
+	WaterCementPct float64       `json:"water_cement_pct"`
+	AirContentPct  float64       `json:"air_content_pct"`
+	Materials      []MixMaterial `json:"materials"`
 }
 
 // chatStep は、実際に行った処理（件数つき）。計算の式は lines（名前と式）に入れる。

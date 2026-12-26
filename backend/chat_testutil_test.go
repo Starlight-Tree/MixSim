@@ -46,6 +46,12 @@ func (s *fixtureStore) Insulation(context.Context) (Insulation, error)       { r
 func (s *fixtureStore) CreateMaterial(context.Context, NewMaterial) (int, error) {
 	return 0, fmt.Errorf("テストでは使いません")
 }
+func (s *fixtureStore) CreateMeasurement(context.Context, measurementRecord) (CreatedMeasurement, error) {
+	return CreatedMeasurement{}, fmt.Errorf("テストでは使いません")
+}
+func (s *fixtureStore) DeleteMeasurement(context.Context, int) error {
+	return fmt.Errorf("テストでは使いません")
+}
 
 // chatFakeAuth は、トークン "u1"・"u2"・"u3" を別々の人として受け付ける。"down" は鍵を取れないとき。
 type chatFakeAuth struct{}

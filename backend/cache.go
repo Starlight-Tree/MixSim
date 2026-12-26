@@ -9,7 +9,7 @@ import (
 )
 
 // 読み取りの結果を、API のプロセスの中で覚える。公開の URL は誰でも呼べるので、DB への問い合わせの回数が呼び出しの回数で増えないようにする。
-//   - 覚える時間は cacheTTL。このプロセスの材料の登録の後は、材料を読み直す。
+//   - 覚える時間は cacheTTL。このプロセスで材料・測定値を登録した（取り消した）後は、変わる物だけを読み直す。
 //   - DB を直接変えた分（seed・psql）と、ほかのプロセスの登録は、最大 cacheTTL 遅れて反映される（API を再起動すれば、すぐ反映される）。
 //   - 同じ種類の読み直しは、同時に 1 回。待っていた要求は、その結果（失敗も）を使う。失敗は覚えない。
 const (
@@ -150,6 +150,23 @@ func (s *cachedStore) CreateMaterial(ctx context.Context, material NewMaterial) 
 	// 失敗でも捨てる（書けたのに応答だけ届かなかった場合や、同じ材料が別の経路で入っていた場合がある）
 	defer s.materials.forget()
 	return s.inner.CreateMaterial(ctx, material)
+}
+
+// CreateMeasurement の後は、配合と測定結果を読み直す。学習したモデルと予測の結果（predictions.go）は、学習し直すまで変わらないので捨てない。
+func (s *cachedStore) CreateMeasurement(ctx context.Context, record measurementRecord) (CreatedMeasurement, error) {
+	defer s.forgetMeasurements()
+	return s.inner.CreateMeasurement(ctx, record)
+}
+
+func (s *cachedStore) DeleteMeasurement(ctx context.Context, batchID int) error {
+	defer s.forgetMeasurements()
+	return s.inner.DeleteMeasurement(ctx, batchID)
+}
+
+// forgetMeasurements は、失敗のときも呼ぶ（CreateMaterial と同じ理由）。
+func (s *cachedStore) forgetMeasurements() {
+	s.mixes.forget()
+	s.testResults.forget()
 }
 
 // only は、条件に合う最初の 1 件だけの一覧。なければ空の一覧。

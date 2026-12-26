@@ -87,5 +87,21 @@ func TestCreateMaterialWithRealVerifier(t *testing.T) {
 		if got := send(c.token); got != c.status {
 			t.Errorf("%s = %d, want %d", c.name, got, c.status)
 		}
+		// 測定値の登録と取り消しも、同じ確認。通ったあとは、本文の誤り（400）・ない記録（404）になる
+		for _, other := range []struct {
+			method, path string
+			passed       int
+		}{{http.MethodPost, "/api/measurements", http.StatusBadRequest}, {http.MethodDelete, "/api/measurements/999", http.StatusNotFound}} {
+			r := httptest.NewRequest(other.method, other.path, strings.NewReader(`{}`))
+			r.Header.Set("Content-Type", "application/json")
+			r.Header.Set("Authorization", "Bearer "+c.token)
+			want := c.status
+			if want == http.StatusCreated {
+				want = other.passed
+			}
+			if got := serve(api, r); got.Code != want {
+				t.Errorf("%s: %s %s = %d, want %d", c.name, other.method, other.path, got.Code, want)
+			}
+		}
 	}
 }

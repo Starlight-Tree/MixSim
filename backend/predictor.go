@@ -94,8 +94,13 @@ func newPredictorClient(baseURL string) *predictorClient {
 	return &predictorClient{baseURL: baseURL, http: newProviderHTTPClient(nil, cacheLoadTimeout, predictorMaxResponse)}
 }
 
-func (c *predictorClient) train(ctx context.Context, rows []TrainingRow) (out predictorTrained, err error) {
-	err = c.call(ctx, "/train", map[string]any{"rows": rows}, &out)
+// train は、学習データと、画面から登録した値（なければ nil）で学習する。
+func (c *predictorClient) train(ctx context.Context, rows, registered []TrainingRow) (out predictorTrained, err error) {
+	body := map[string]any{"rows": rows}
+	if len(registered) > 0 {
+		body["registered"] = registered
+	}
+	err = c.call(ctx, "/train", body, &out)
 	if err == nil && len(out.Scores) != len(predictorProperties) {
 		err = providerFailure(errPredictionUnavailable, "bad_response")
 	}

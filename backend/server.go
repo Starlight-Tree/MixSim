@@ -49,7 +49,7 @@ type server struct {
 	predictions *predictionService // nil = 予測は 503
 }
 
-// newServer は経路を組み立てる。書くのは POST /api/materials・POST /api/measurements・DELETE /api/measurements/{id}（この 3 つは、許可した人のログインが必要）・POST /api/chat/turn（回数）・POST /api/predictions（最初の学習）だけで、決めた方法以外は 405。
+// newServer は経路を組み立てる。書くのは POST /api/materials・POST /api/measurements・DELETE /api/measurements/{id}・POST /api/prediction-models と、その activate（ここまでは、許可した人のログインが必要）・POST /api/chat/turn（回数）・POST /api/predictions（最初の学習）だけで、決めた方法以外は 405。
 // チャットと予測は未設定（自由入力と予測は 503）。
 func newServer(s store, authn authenticator, allowed registrants, logf func(string, ...any)) http.Handler {
 	return newServerWithChat(s, authn, allowed, logf, nil)
@@ -98,6 +98,11 @@ func newFullServer(s store, authn authenticator, allowed registrants, logf func(
 	mux.HandleFunc("/api/chat/report-pdf", methodNotAllowed("POST"))
 	mux.HandleFunc("POST /api/predictions", srv.createPrediction)
 	mux.HandleFunc("/api/predictions", methodNotAllowed("POST"))
+	mux.HandleFunc("GET /api/prediction-models", srv.requireRegistrant(textNotRegistrant, srv.withPredictions(srv.predictionModels)))
+	mux.HandleFunc("POST /api/prediction-models", srv.requireRegistrant(textNotRegistrant, srv.withPredictions(srv.createPredictionModel)))
+	mux.HandleFunc("/api/prediction-models", methodNotAllowed("GET, HEAD, POST"))
+	mux.HandleFunc("POST /api/prediction-models/{id}/activate", srv.requireRegistrant(textNotRegistrant, srv.withPredictions(srv.activatePredictionModel)))
+	mux.HandleFunc("/api/prediction-models/{id}/activate", methodNotAllowed("POST"))
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "見つかりません")
 	})

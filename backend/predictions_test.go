@@ -158,6 +158,14 @@ func (m *memoryPredictions) SavePredictionModel(_ context.Context, model newPred
 	return nil
 }
 
+func (m *memoryPredictions) PredictionVersions(context.Context) ([]PredictionVersion, registeredValues, error) {
+	return nil, registeredValues{}, errors.New("このテストでは使わない")
+}
+
+func (m *memoryPredictions) ActivatePredictionModel(context.Context, int) error {
+	return errors.New("このテストでは使わない")
+}
+
 func TestPredictionUsesTheModelSavedByAnotherProcess(t *testing.T) {
 	_, client := newFakePredictor(t)
 	db := &memoryPredictions{basis: predictionBasis{Rows: []TrainingRow{{MixNo: 1}}}, racing: &PredictionModel{ID: 9}}

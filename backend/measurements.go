@@ -362,6 +362,14 @@ func methodID(ref ReferenceData, property, method string) (int, error) {
 	return 0, errors.New("測定方法がありません: " + property)
 }
 
+// strengthMoisture は、圧縮強度を測るときの含水状態。
+func strengthMoisture(curingID int) string {
+	if curingID == chatCuringAirID {
+		return "気乾"
+	}
+	return "湿潤"
+}
+
 // measurementOf は、本文を確かめて、書く形にする。誤りがあれば problems に入る。配合がなければ errNotFound、学習した範囲を読めなければ errPredictionUnavailable。
 func (s *server) measurementOf(ctx context.Context, in *NewMeasurement) (record measurementRecord, problems fieldErrors, err error) {
 	problems = in.problems(time.Now())
@@ -423,10 +431,7 @@ func (s *server) measurementOf(ctx context.Context, in *NewMeasurement) (record 
 		record.freshResults = append(record.freshResults, measurementResult{methodID: methods["空気量"], value: *v})
 	}
 	for _, test := range in.Tests {
-		moist := "湿潤"
-		if test.CuringID == chatCuringAirID {
-			moist = "気乾"
-		}
+		moist := strengthMoisture(test.CuringID)
 		specimen := measurementSpecimen{curingID: test.CuringID, ageDays: test.AgeDays, shape: cylinderShape}
 		for _, v := range test.Strengths {
 			specimen.results = []measurementResult{{methodID: methods[measureStrengthProperty], value: v, moisture: moist}}

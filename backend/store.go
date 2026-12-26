@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// pgStore は Postgres の読み書き（書くのは CreateMaterial・CreateMeasurement・DeleteMeasurement・SavePredictionModel と、チャットの回数の ReserveChatCall だけ）。NUMERIC は float8、DATE は 'YYYY-MM-DD' の文字にして返す。
+// pgStore は Postgres の読み書き（書くのは CreateMaterial・CreateMeasurement・DeleteMeasurement・SavePredictionModel・ActivatePredictionModel と、チャットの回数の ReserveChatCall だけ）。NUMERIC は float8、DATE は 'YYYY-MM-DD' の文字にして返す。
 // 並びは id（や主キー）の順。画面は、この順を表示の順と色に使う。
 type pgStore struct{ pool *pgxpool.Pool }
 
@@ -168,9 +168,12 @@ func (s pgStore) DeleteMeasurement(ctx context.Context, batchID int) error {
 		} {
 			batch.Queue(sql, batchID)
 		}
-		batch.Queue(`
-			DELETE FROM mix_materials AS mm USING mixes AS m
-			WHERE mm.mix_id = $1 AND m.id = mm.mix_id AND m.entry_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM batches WHERE mix_id = $1)`, mixID)
+		// 最後の記録なら、一緒に登録した配合も消す（その配合の予測も）
+		for _, table := range []string{"predictions", "mix_materials"} {
+			batch.Queue(`
+				DELETE FROM `+table+` AS child USING mixes AS m
+				WHERE child.mix_id = $1 AND m.id = child.mix_id AND m.entry_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM batches WHERE mix_id = $1)`, mixID)
+		}
 		batch.Queue("DELETE FROM mixes WHERE id = $1 AND entry_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM batches WHERE mix_id = $1)", mixID)
 		return tx.SendBatch(ctx, batch).Close()
 	})
@@ -415,7 +418,10 @@ func (s pgStore) Insulation(ctx context.Context) (data Insulation, err error) {
 
 /* ---------- 予測 ---------- */
 
-// PredictionBasis は、いちばん新しいモデルと、学習データ（配合 × 養生 × 材齢の行）。
+// activeModelSQL は、使っている版の id（いちばん後に切り替えた版）。
+const activeModelSQL = "(SELECT id FROM prediction_models WHERE activated_at IS NOT NULL ORDER BY activated_at DESC, id DESC LIMIT 1)"
+
+// PredictionBasis は、使っている版のモデルと、学習データ（配合 × 養生 × 材齢の行）。
 func (s pgStore) PredictionBasis(ctx context.Context) (basis predictionBasis, err error) {
 	var (
 		models  []PredictionModel
@@ -423,11 +429,11 @@ func (s pgStore) PredictionBasis(ctx context.Context) (basis predictionBasis, er
 	)
 	err = s.readAll(ctx, func(batch *pgx.Batch) {
 		collect(batch, &models, `
-			SELECT id, name, version, description, model FROM prediction_models ORDER BY id DESC LIMIT 1`)
+			SELECT id, name, version, description, model FROM prediction_models WHERE id = `+activeModelSQL)
 		collect(batch, &targets, `
 			SELECT property_id, mean_error::float8 AS mean_error, mean_error_pct::float8 AS mean_error_pct,
 			       in_range_pct::float8 AS in_range_pct
-			FROM prediction_targets WHERE model_id = (SELECT max(id) FROM prediction_models) ORDER BY property_id`)
+			FROM prediction_targets WHERE model_id = `+activeModelSQL+` ORDER BY property_id`)
 		collect(batch, &basis.Rows, `
 			SELECT m.id AS mix_no, a.name AS aggregate, k.name AS cement, m.volume_ratio::float8 AS volume_ratio,
 			       m.water_cement_pct::float8 AS water_cement_pct, m.air_content_pct::float8 AS air_pct,
@@ -452,12 +458,14 @@ func (s pgStore) PredictionBasis(ctx context.Context) (basis predictionBasis, er
 	return basis, err
 }
 
-// SavePredictionModel は、学習したモデルと、物性ごとの誤差を保存する。
+// SavePredictionModel は、学習したモデルと、物性ごとの誤差・登録の配合の予測を保存する。
 func (s pgStore) SavePredictionModel(ctx context.Context, model newPredictionModel) error {
 	err := s.inTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadWrite}, func(tx pgx.Tx) error {
 		var id int
-		if err := tx.QueryRow(ctx, `INSERT INTO prediction_models (name, version, description, model) VALUES ($1, $2, $3, $4) RETURNING id`,
-			model.Name, model.Version, model.Description, model.Model).Scan(&id); err != nil {
+		if err := tx.QueryRow(ctx, `
+			INSERT INTO prediction_models (name, version, description, model, batch_ids, activated_at)
+			VALUES ($1, $2, $3, $4, $5, CASE WHEN $6 THEN clock_timestamp() END) RETURNING id`,
+			model.Name, model.Version, model.Description, model.Model, orEmpty(model.BatchIDs), model.Activate).Scan(&id); err != nil {
 			return err
 		}
 		batch := &pgx.Batch{}
@@ -467,10 +475,86 @@ func (s pgStore) SavePredictionModel(ctx context.Context, model newPredictionMod
 				VALUES ($1, $2, (SELECT id FROM properties WHERE name = $3), $4, $5, $6)`,
 				id, model.MixTypeID, target.Property, target.MeanError, target.MeanErrorPct, target.InRangePct)
 		}
+		queuePredictions(batch, id, model.Predictions)
+		queuePredictions(batch, model.PreviousID, model.PreviousPredictions)
 		return tx.SendBatch(ctx, batch).Close()
 	})
 	if isUniqueViolation(err) {
 		return errDuplicate
 	}
 	return err
+}
+
+// queuePredictions は、登録の配合の予測を入れる。もうある行と、途中で取り消された配合は、飛ばす。
+func queuePredictions(batch *pgx.Batch, modelID int, rows []mixPrediction) {
+	for _, p := range rows {
+		batch.Queue(`
+			INSERT INTO predictions (model_id, mix_id, mix_type_id, curing_condition_id, property_id, age_days, moisture_state, value, low, high)
+			SELECT $1, id, mix_type_id, $3, $4, $5, $6, $7, $8, $9 FROM mixes WHERE id = $2
+			ON CONFLICT DO NOTHING`,
+			modelID, p.MixID, p.CuringID, p.PropertyID, p.AgeDays, p.Moisture, p.Value, p.Low, p.High)
+	}
+}
+
+// PredictionVersions は、全部の版（新しい順）と、画面から登録した断熱コンクリートの測定値（配合 × 養生 × 材齢の平均）。
+func (s pgStore) PredictionVersions(ctx context.Context) (versions []PredictionVersion, registered registeredValues, err error) {
+	type versionTarget struct {
+		ModelID int `db:"model_id"`
+		PredictionTarget
+	}
+	type batchID struct {
+		ID int `db:"id"`
+	}
+	var (
+		targets []versionTarget
+		batches []batchID
+	)
+	err = s.readAll(ctx, func(batch *pgx.Batch) {
+		collect(batch, &versions, `
+			SELECT id, version, description, trained_at, batch_ids, id IS NOT DISTINCT FROM `+activeModelSQL+` AS active
+			FROM prediction_models ORDER BY id DESC`)
+		collect(batch, &targets, `
+			SELECT model_id, property_id, mean_error::float8 AS mean_error, mean_error_pct::float8 AS mean_error_pct,
+			       in_range_pct::float8 AS in_range_pct
+			FROM prediction_targets ORDER BY property_id`)
+		collect(batch, &batches, `
+			SELECT b.id FROM batches AS b JOIN mixes AS m ON m.id = b.mix_id
+			WHERE b.entry_id IS NOT NULL AND m.mix_type_id = $1 ORDER BY b.id`, guideTypeID)
+		collect(batch, &registered.Rows, `
+			SELECT b.mix_id, c.id AS curing_condition_id, c.name AS curing, r.age_days,
+			       (avg(r.value) FILTER (WHERE p.name = $2))::float8 AS gravity,
+			       (avg(r.value) FILTER (WHERE p.name = $3))::float8 AS conductivity,
+			       (avg(r.value) FILTER (WHERE p.name = $4))::float8 AS strength,
+			       avg(b.absorbed_water_kg * 1000 / b.fresh_volume_l)::float8 AS absorbed_water_kg_per_m3
+			FROM test_results      AS r
+			JOIN specimens         AS s ON s.id = r.specimen_id
+			JOIN batches           AS b ON b.id = s.batch_id
+			JOIN mixes             AS m ON m.id = b.mix_id
+			JOIN curing_conditions AS c ON c.id = s.curing_condition_id
+			JOIN test_methods      AS t ON t.id = r.test_method_id
+			JOIN properties        AS p ON p.id = t.property_id
+			WHERE b.entry_id IS NOT NULL AND m.mix_type_id = $1
+			GROUP BY b.mix_id, c.id, r.age_days
+			ORDER BY b.mix_id, c.id, r.age_days`,
+			guideTypeID, measureGravityProperty, measureConductivityProp, measureStrengthProperty)
+	})
+	targetsOf := groupBy(targets, func(t versionTarget) int { return t.ModelID })
+	for i := range versions {
+		v := &versions[i]
+		v.BatchCount, v.Targets = len(v.BatchIDs), []PredictionTarget{}
+		for _, t := range targetsOf[v.ID] {
+			v.Targets = append(v.Targets, t.PredictionTarget)
+		}
+	}
+	for _, b := range batches {
+		registered.BatchIDs = append(registered.BatchIDs, b.ID)
+	}
+	return versions, registered, err
+}
+
+// ActivatePredictionModel は、使う版を替える。
+func (s pgStore) ActivatePredictionModel(ctx context.Context, id int) error {
+	return s.inTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadWrite}, func(tx pgx.Tx) error {
+		return notFound(tx.QueryRow(ctx, "UPDATE prediction_models SET activated_at = clock_timestamp() WHERE id = $1 RETURNING id", id).Scan(&id))
+	})
 }

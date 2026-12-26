@@ -2,7 +2,7 @@ package main
 
 // POST /api/predictions。断熱コンクリートの配合から、物性の予測値・95% の幅・モデルの誤差・範囲外の項目を返す（docs/api.md「予測」）。
 //   - 計算は predictor（Python）。DB の読み書きは、ここ（Go）だけがする。
-//   - 学習したモデルが DB に無ければ、最初の予測のときに、学習データ（training_mixes・training_results）で 1 回学習して保存する。
+//   - 学習したモデルが DB に無ければ、最初の予測のときに、学習データ（training_mixes・training_results）で 1 回学習して保存する。登録した測定値も入れた学習は、retrain.go。
 //   - モデルは、API のプロセスが覚える。predictor が止まっていても、呼ばれる回数で DB への問い合わせは増えない。
 //   - 同じ条件の結果も覚える。計算する回数は、接続元ごとと全体で絞る（ログインも日の回数も要らないため）。
 // チャットの予測（predict_mix。chat_predict.go）も、ここの predict を通る。配合の提案（suggest_mixes。chat_suggest.go）は、predictGrids を通る。
@@ -11,7 +11,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"slices"
 	"sync"
@@ -30,7 +29,7 @@ const (
 	predictionFirstVersion = "1"
 )
 
-// predictionBasis は、DB にある、いちばん新しいモデル（無ければ nil）と学習データ。
+// predictionBasis は、DB にある、使っている版のモデル（無ければ nil）と学習データ。
 type predictionBasis struct {
 	Model *PredictionModel
 	Rows  []TrainingRow
@@ -42,6 +41,12 @@ type newPredictionModel struct {
 	MixTypeID                  int
 	Model                      json.RawMessage
 	Targets                    []newPredictionTarget
+	Activate                   bool            // この版に切り替える
+	BatchIDs                   []int           // 学習に入れた、登録の記録
+	Predictions                []mixPrediction // この版での、登録の配合の予測
+	// 前に使っていた版の予測（まだ残していない分だけを入れる）
+	PreviousID          int
+	PreviousPredictions []mixPrediction
 }
 
 type newPredictionTarget struct {
@@ -54,6 +59,10 @@ type predictionStore interface {
 	PredictionBasis(ctx context.Context) (predictionBasis, error)
 	// SavePredictionModel は、同じ名前と版がもうあれば errDuplicate
 	SavePredictionModel(ctx context.Context, model newPredictionModel) error
+	// PredictionVersions は、全部の版（新しい順）と、画面から登録した測定値
+	PredictionVersions(ctx context.Context) ([]PredictionVersion, registeredValues, error)
+	// ActivatePredictionModel は、使う版を替える。なければ errNotFound
+	ActivatePredictionModel(ctx context.Context, id int) error
 }
 
 // predictionService は、予測の設定。nil は未設定（予測は 503）。
@@ -65,6 +74,7 @@ type predictionService struct {
 	limiter   *chatLimiter
 	basis     cached[predictionBasis]
 	model     cached[*PredictionModel]
+	training  sync.Mutex // 学習し直しは、同時に 1 つ
 
 	mu      sync.Mutex
 	results map[resultKey]*cached[PredictionResult] // 条件ごとの結果
@@ -178,28 +188,19 @@ func (p *predictionService) trainFirst(ctx context.Context, rows []TrainingRow) 
 		return providerFailure(errPredictionUnavailable, "no_training_data")
 	}
 	started := time.Now()
-	trained, err := p.predictor.train(ctx, rows)
+	trained, err := p.predictor.train(ctx, rows, nil)
 	if err != nil {
 		return err
 	}
-	mixes := map[int]bool{}
-	for _, row := range rows {
-		mixes[row.MixNo] = true
-	}
 	model := newPredictionModel{
 		Name: predictionModelName, Version: predictionFirstVersion, MixTypeID: guideTypeID, Model: trained.Model,
-		Description: fmt.Sprintf("断熱コンクリートの架空の学習データ %d 配合で学習", len(mixes)),
-	}
-	for key, score := range trained.Scores {
-		model.Targets = append(model.Targets, newPredictionTarget{
-			Property: predictorProperties[key], MeanError: score.Error, MeanErrorPct: score.ErrorPct, InRangePct: score.InRangePct,
-		})
+		Description: trainedDescription(rows, nil), Targets: trained.targets(), Activate: true,
 	}
 	// もう 1 つの API のプロセスが先に保存していたら、そちらを使う
 	if err := p.store.SavePredictionModel(ctx, model); err != nil && !errors.Is(err, errDuplicate) {
 		return err
 	}
-	p.logf("予測のモデルを学習しました（%d 配合, %s）", len(mixes), time.Since(started).Round(time.Millisecond))
+	p.logf("予測のモデルを学習しました（%s, %s）", model.Description, time.Since(started).Round(time.Millisecond))
 	return nil
 }
 

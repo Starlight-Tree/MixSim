@@ -78,7 +78,7 @@ erDiagram
 
 ## 予測のテーブル（学習データ → モデル → 予測値）
 
-学習データ（`training_mixes`・`training_results`）は、登録の配合と測定結果とは別の表で、画面の一覧には出ません。学習するとモデルが 1 行増え、物性ごとの誤差が `prediction_targets` に入ります。`predictions`（登録の配合の予測値）には、まだ何も入れていません。
+学習データ（`training_mixes`・`training_results`）は、登録の配合と測定結果とは別の表で、画面の一覧には出ません。学習するとモデル（版）が 1 行増え、物性ごとの誤差が `prediction_targets` に入ります。使う版は、`activated_at` がいちばん新しい行です（空は、まだ使ったことがない版）。`batch_ids` は、学習に入れた、画面から登録した記録の id です（取り消した記録の id も残すので、外部キーではありません）。`predictions` には、[学習し直した](api.md#学習し直し)ときに、登録の断熱コンクリートの予測値が、版ごとに入ります。
 
 ```mermaid
 erDiagram
@@ -108,6 +108,8 @@ erDiagram
         text description
         jsonb model
         timestamptz trained_at
+        timestamptz activated_at
+        int[] batch_ids
     }
     prediction_targets {
         int model_id PK, FK

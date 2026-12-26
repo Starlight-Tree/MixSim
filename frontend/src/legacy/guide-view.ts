@@ -635,6 +635,6 @@ const currentGuideField = () => guideField;
 const guideStep = (state: Record<string, unknown> | null) => (typeof state?.step === "string" ? state.step : null);
 
 export {
-  showGuideReply, setGuideState, reshowChoices, resetGuideView, renderGuideTrail, markPickedCandidate, guideBlockOf,
+  showGuideReply, setGuideState, reshowChoices, resetGuideView, renderGuideTrail, markPickedCandidate, guideBlockOf, createPremiseRow,
   createFollowUps, createReportSheet, createReportStage, showSteps, currentGuideTitle, currentGuideField, currentPromptHint, guideStep, actionLabeled,
 };

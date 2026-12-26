@@ -13,7 +13,7 @@ import {
   addChatDivider, addChatMessage, addUserChoice, chatBusy, createChatButton, getLastSentAt, revealChat, setMode, showWaiting, startGuideChat,
 } from "./simulate.ts";
 import {
-  actionLabeled, createFollowUps, currentPromptHint, guideBlockOf, guideStep, markPickedCandidate, reshowChoices, setGuideState, showGuideReply,
+  actionLabeled, createFollowUps, createPremiseRow, currentPromptHint, guideBlockOf, guideStep, markPickedCandidate, reshowChoices, setGuideState, showGuideReply,
   showSteps,
 } from "./guide-view.ts";
 import { numericOpOf } from "./guide-input.ts";
@@ -121,6 +121,16 @@ function blockOf(block: TurnBlock) {
   return guideBlockOf(block);
 }
 
+// 予測の警告（学習した範囲の外の条件）。結論のすぐ下に出す
+function warningOf(block: TurnBlock) {
+  const box = createElement("div", "predict-warning");
+  box.setAttribute("role", "note");
+  const list = createElement("ul");
+  listOf(block.items).forEach(({ term, text }) => list.append(createElement("li", "", `${term} ${text}`)));
+  box.append(createElement("strong", "", block.title ?? ""), list);
+  return box;
+}
+
 function refsOf(refs: NonNullable<TurnReply["refs"]>) {
   const row = createElement("div", "search-refs");
   row.append(createElement("span", "search-refs__label", "参照"));
@@ -147,10 +157,13 @@ function showSearchReply(data: TurnResponse) {
 
   const report = createElement("div", "report search-answer");
   report.append(createSummary(reply.headline, reply.detail ?? ""));
+  const blocks = listOf(reply.blocks);
+  blocks.filter(({ type }) => type === "warning").forEach((block) => report.append(warningOf(block)));
   const understood = listOf(data.understood);
   if (understood.length) report.append(createNote(`読み取った内容: ${understood.map(({ label, text }) => `${label} ${text}`).join("、")}`));
-  listOf(reply.premise).forEach((line) => report.append(createNote(line)));
-  listOf(reply.blocks).forEach((block) => {
+  const premise = createPremiseRow(listOf(reply.premise));
+  if (premise) report.append(premise);
+  blocks.filter(({ type }) => type !== "warning").forEach((block) => {
     const element = blockOf(block);
     if (element) report.append(element);
   });

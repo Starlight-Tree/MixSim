@@ -2272,6 +2272,19 @@ button.chat-option:hover { background: var(--tag-bg); }
 .search-answer { gap: 16px; }
 .search-answer > .report-summary { margin-bottom: -4px; }
 
+/* 予測の警告（学習した範囲の外の条件） */
+.predict-warning {
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--danger-border);
+  border-radius: 8px;
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  font-size: 13.5px;
+  line-height: 1.7;
+}
+
+.predict-warning ul { margin: 0; padding-left: 1.3em; list-style: disc; }
+
 .search-refs {
   display: flex;
   flex-wrap: wrap;

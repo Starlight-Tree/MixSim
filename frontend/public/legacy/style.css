@@ -2790,9 +2790,9 @@ button.chat-option:hover { background: var(--tag-bg); }
 
 /* ===== 測定値の登録（詳細の小窓の中。measure.ts） ===== */
 .measure-entry { margin: 8px 0 0; }
-/* 入力のときだけ、小窓を画面の下まで伸ばす（詳細の高さは今のまま） */
-.detail.is-form { max-height: calc(100dvh - 60px); }
-.detail.is-form #detail-body { mask-image: none; padding-bottom: 12px; }
+/* 入力と予測モデルのときだけ、小窓を画面の下まで伸ばす（詳細の高さは今のまま） */
+.detail:is(.is-form, .is-tall) { max-height: calc(100dvh - 60px); }
+.detail:is(.is-form, .is-tall) #detail-body { mask-image: none; padding-bottom: 12px; }
 .measure-fiction { margin: 2px 0 0; }
 .measure-first { margin-top: 10px; }
 .measure-row { display: grid; grid-template-columns: 9.25rem minmax(0, 1fr); align-items: center; gap: 0 8px; padding: 3px 0; font-size: 13px; }
@@ -2831,3 +2831,26 @@ button.chat-option:hover { background: var(--tag-bg); }
 .measure-compare td:last-child { font-weight: 600; }
 .measure-ask { margin: 4px 0 8px; }
 .measure-follow { margin-top: 14px; }
+
+/* ===== 予測モデルの学習し直し（詳細の小窓の中。model.ts） ===== */
+.detail.is-tall .note { text-wrap: pretty; }
+.model-next { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
+.model-entry { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.model-facts > div { grid-template-columns: minmax(0, 1fr) auto; }
+.model-facts dd { font-weight: 600; font-variant-numeric: tabular-nums; }
+.model-sub { display: block; color: var(--muted); font-size: 11px; font-weight: 400; line-height: 1.5; }
+.model-versions .model-sub { white-space: normal; }
+.model-versions .model-sub > span { white-space: nowrap; }
+.model-versions th:first-child, .model-versions td:first-child, .model-compare th:first-child { padding-left: 0; }
+.model-versions th:last-child, .model-versions td:last-child, .model-compare td:last-child, .model-compare th:last-child { padding-right: 0; }
+.model-use { min-height: 28px; padding: 0 9px; border: 1px solid var(--border); border-radius: 8px; background: transparent; font-size: 12.5px; cursor: pointer; }
+.model-use:hover { background: var(--surface-muted); }
+.model-use:disabled { opacity: 0.6; cursor: default; }
+.model-result { margin-bottom: 0; }
+.model-result--kept { background: var(--surface-muted); }
+.model-mix td, .model-mix tbody th { vertical-align: top; line-height: 1.5; }
+.model-worse, .model-worse .model-sub { color: var(--danger); }
+.model-worse { font-weight: 700; }
+.model-hint { margin-top: 8px; }
+.model-busy { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 13px; }
+.model-info { margin: 0 0 10px; padding: 0.6rem 0.75rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-muted); font-size: 13px; }

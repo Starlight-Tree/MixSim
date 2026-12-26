@@ -220,8 +220,8 @@ function createUsageSection(material: Material) {
   return createSection("使っている配合", list);
 }
 
-// 小窓の中身。parts は上から順に並べる。foot は、下に固定する帯。form は測定値の入力（外側を押しても、別の行を押しても、閉じない）
-type DetailContent = { title: string; parts: HTMLElement[]; foot?: HTMLElement; form?: boolean };
+// 小窓の中身。parts は上から順に並べる。foot は、下に固定する帯。form は測定値の入力（外側を押しても、別の行を押しても、閉じない）。tall は、画面の下まで伸ばす
+type DetailContent = { title: string; parts: HTMLElement[]; foot?: HTMLElement; form?: boolean; tall?: boolean };
 
 function buildMaterialDetail(id: number): DetailContent {
   const material: Material = required(MATERIALS.get(id), `材料 ${id}`);
@@ -484,6 +484,7 @@ function showDetail(target: DetailTarget | null, content: DetailContent) {
   if (foot) detailDialog.append(foot);
   isForm = content.form ?? false;
   detailDialog.classList.toggle("is-form", isForm);
+  detailDialog.classList.toggle("is-tall", content.tall ?? false);
   if (!detailDialog.open) detailDialog.show();
   setFolded(false);
   detailBody.scrollTop = 0;

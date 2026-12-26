@@ -353,7 +353,8 @@ describe("取り消し", () => {
 
     await loadPage(api.fetchImpl, { canRegister: true });
     expect(title()).toBe("パーライトコンクリート（P:C=6:1）");
-    expect(detail().querySelector(".measure-saved")).toBeNull();
+    expect(textOf(detail().querySelector(".measure-saved .card-main")!)).toBe("記録を取り消しました。");
+    expect(detail().querySelector(".measure-saved table")).toBeNull();
     expect(document.querySelector("#status")?.textContent).toBe("記録を取り消しました。");
   });
 

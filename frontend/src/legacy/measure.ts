@@ -15,6 +15,7 @@ import {
   AGES, CURING_IDS, FIRST_DAY, MAX_STRENGTHS, MAX_TESTS, daysBefore, defaultAmount, effectiveWaterOf, freshGravityOf, isLight, isWater, kgText, parseEntered, plain,
   problemsOf, todayInJapan, weighedUnitOf,
 } from "./measure-input.ts";
+import { canPredict, createModelLink, createModelNext } from "./model.ts";
 import { createElement, required } from "./dom.ts";
 import { isRecord } from "./turn-util.ts";
 import type { MeasureBody, MeasureNewMix, Problems, RecipeMaterial } from "./measure-input.ts";
@@ -94,7 +95,7 @@ function createFoot(...buttons: HTMLButtonElement[]) {
 
 type Answer = { status: number; body: Record<string, unknown> };
 
-async function callApi(method: "POST" | "DELETE", path: string, body?: MeasureBody): Promise<Answer> {
+async function callApi(method: "GET" | "POST" | "DELETE", path: string, body?: MeasureBody): Promise<Answer> {
   try {
     const response = await fetch(path, {
       method,
@@ -178,13 +179,14 @@ function createCompare(from: Averages, to: Averages, fromLabel: string, toLabel:
   return table;
 }
 
-// 詳細のいちばん上の知らせ（登録の前と、今の平均）
+// 詳細のいちばん上の知らせ（登録の前と、今の平均。予測に入れる入口）
 function createSavedNotice({ mixId, notice, before }: Saved): HTMLElement[] {
   if (!notice) return [];
   const box = createElement("div", "measure-saved");
   box.append(
     createElement("p", "card-main", notice),
     ...before.map((item) => createCompare(item, averagesOf(RESULTS, mixId, item.curing, item.age), "登録の前", "今")),
+    ...createModelNext(required(MIXES.get(mixId), `配合 ${mixId}`)),
   );
   return [box];
 }
@@ -623,7 +625,8 @@ function openCancel(mix: Mix, batch: Batch) {
       setBusy(true);
       const answer = await callApi("DELETE", `/api/measurements/${batch.id}`);
       if (answer.status === 204) {
-        reloadWith({ mixId: mix.id, text: isLast ? "記録と配合を取り消しました。" : "記録を取り消しました。", notice: null, before: [] });
+        const text = isLast ? "記録と配合を取り消しました。" : "記録を取り消しました。";
+        reloadWith({ mixId: mix.id, text, notice: text, before: [] });
         return;
       }
       setBusy(false);
@@ -666,6 +669,10 @@ function createEntryButton(mix: Mix): HTMLElement[] {
   if (!DB.can_register) return [];
   const entry = createElement("p", "measure-entry");
   entry.append(createButton("測定値を登録", "chip", () => openMixForm(mix)));
+  if (canPredict(mix)) {
+    entry.classList.add("model-entry");
+    entry.append(createModelLink(mix));
+  }
   return [entry];
 }
 
@@ -690,4 +697,4 @@ function createNewMixLink(value: TurnNewMix | null | undefined): HTMLElement[] {
 }
 
 export type { Saved };
-export { createEntryButton, createCancelButton, createNewMixLink, createSavedNotice, takeSaved };
+export { callApi, createButton, createFailure, createFoot, createEntryButton, createCancelButton, createNewMixLink, createSavedNotice, takeSaved };

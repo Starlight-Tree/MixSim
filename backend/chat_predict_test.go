@@ -32,13 +32,17 @@ var (
 		"0.348737 0.307718 0.395224", "0.071322 0.053554 0.094986", "0.462737 0.328008 0.652805")
 )
 
+// learnedRangesJSON は、本物のモデルの ranges（空気量を聞き返す 2 つの骨材だけ）。
+const learnedRangesJSON = `{"黒曜石パーライト":{"volume_ratio":[2.8,5.4],"water_cement_pct":[42.0,60.0],"air_pct":[4.2,24.4],"aggregate_bulk_l":[800.7444180108561,1060.9322706846804]},` +
+	`"発泡スチロールビーズ（50倍）":{"volume_ratio":[3.1,5.9],"water_cement_pct":[29.0,44.0],"air_pct":[9.1,27.5],"aggregate_bulk_l":[860.673458039733,1064.00263701295]}}`
+
 // newPredictEnv は、予測つきのチャット。interpreter が nil なら、自由入力は使えない（ボタンだけ）。
 func newPredictEnv(t *testing.T, interpreter *fakeInterpreter) (*chatEnv, *fakePredictor, *predictionService) {
 	t.Helper()
 	env := newChatEnv(t, interpreter, 50, 300)
 	fake, client := newFakePredictor(t)
 	fake.replies["/predict"] = predictedInside
-	model := &PredictionModel{ID: 1, Model: json.RawMessage(`{"mixes":[` + strings.TrimSuffix(strings.Repeat(`[],`, 42), ",") + `]}`), Targets: []PredictionTarget{
+	model := &PredictionModel{ID: 1, Model: json.RawMessage(`{"mixes":[` + strings.TrimSuffix(strings.Repeat(`[],`, 42), ",") + `],"ranges":` + learnedRangesJSON + `}`), Targets: []PredictionTarget{
 		{PropertyID: 1, MeanError: 0.0918, MeanErrorPct: 5.8}, {PropertyID: 2, MeanError: 0.0041, MeanErrorPct: 3.5}, {PropertyID: 3, MeanError: 0.0087, MeanErrorPct: 1.6},
 	}}
 	service := newPredictionService(&memoryPredictions{basis: predictionBasis{Model: model}}, client, env.logs.logf)
@@ -349,8 +353,9 @@ func TestPredictNotices(t *testing.T) {
 		{"条件がない", map[string]any{}, 0, "比が決まっていないので、予測できません。P:C（パーライトとセメントの容積比）を決めてください。"},
 		{"水セメント比と空気量だけ", map[string]any{"water_cement_pct": 52, "air_content_pct": 20}, 0, "水セメント比と空気量だけでは、予測できません。P:C（パーライトとセメントの容積比）も決めてください。"},
 		{"ビーズ", map[string]any{"water_cement_pct": 34, "material_ids": []int{11}}, 0, "水セメント比だけでは、予測できません。B:C（ビーズとセメントの容積比）も決めてください。"},
-		{"黒曜石で空気量がない", map[string]any{"ratio": 5, "water_cement_pct": 52, "material_ids": []int{8}}, 0, "P:Cと水セメント比だけでは、予測できません。空気量も決めてください。登録配合の P:C=3:1（黒曜石パーライト）は 5% です。"},
-		{"ビーズで空気量がない", map[string]any{"ratio": 5, "material_ids": []int{11}}, 0, "B:Cだけでは、予測できません。空気量も決めてください。登録配合の B:C=4.5:1（発泡スチロールビーズ（50倍））は 17.6% です。"},
+		{"黒曜石で空気量がない", map[string]any{"ratio": 5, "water_cement_pct": 52, "material_ids": []int{8}}, 0, "P:Cと水セメント比だけでは、予測できません。空気量も決めてください。この条件では、9.6〜24.4% が学習した範囲です。登録配合の P:C=3:1（黒曜石パーライト）は 5% です。"},
+		{"黒曜石で、比が学習した範囲の外", map[string]any{"ratio": 8, "material_ids": []int{8}}, 0, "P:Cだけでは、予測できません。空気量も決めてください。この条件では、どの空気量でも学習した範囲の外です。登録配合の P:C=3:1（黒曜石パーライト）は 5% です。"},
+		{"ビーズで空気量がない", map[string]any{"ratio": 5, "material_ids": []int{11}}, 0, "B:Cだけでは、予測できません。空気量も決めてください。この条件では、13.1〜27.5% が学習した範囲です。登録配合の B:C=4.5:1（発泡スチロールビーズ（50倍））は 17.6% です。"},
 		{"断熱でない種類", map[string]any{"ratio": 5, "type_id": 2}, 0, textPredictionType},
 		{"学習していない材料", map[string]any{"ratio": 5}, http.StatusBadRequest, textPredictionUnknown + textPredictionLearned},
 	} {
@@ -363,11 +368,14 @@ func TestPredictNotices(t *testing.T) {
 		if c.name == "ビーズ" && (len(got.Reply.Actions) != 1 || got.Reply.Actions[0].Label != "B:C=4.5:1、水セメント比 34% で予測する") {
 			t.Errorf("ビーズのボタン: %+v", got.Reply.Actions)
 		}
+		if c.name == "黒曜石で、比が学習した範囲の外" && len(got.Reply.Actions) != 0 {
+			t.Errorf("範囲の外にしかならないボタン: %+v", got.Reply.Actions)
+		}
 	}
 	// 空気量を聞き返すボタンと、空気量を言ったとき・登録の配合と同じ比のときは、予測する
-	env, _, _ := newPredictEnv(t, nil)
+	env, _, service := newPredictEnv(t, nil)
 	asked := decodeChat(t, env.post(t, "", predictOp(map[string]any{"ratio": 5, "material_ids": []int{8}})))
-	if len(asked.Reply.Actions) != 1 || asked.Reply.Actions[0].Label != "P:C=5:1、空気量 5% で予測する" {
+	if len(asked.Reply.Actions) != 1 || asked.Reply.Actions[0].Label != "P:C=5:1、空気量 9% で予測する" {
 		t.Fatalf("空気量のボタン: %+v", asked.Reply.Actions)
 	}
 	if got := decodeChat(t, env.post(t, "", map[string]any{"v": 1, "input": map[string]any{"type": "op", "op": asked.Reply.Actions[0].Op}})); got.Reply.Kind != kindPrediction {
@@ -376,12 +384,66 @@ func TestPredictNotices(t *testing.T) {
 	if got := decodeChat(t, env.post(t, "", predictOp(map[string]any{"ratio": 4.5, "material_ids": []int{11}}))); got.Reply.Kind != kindPrediction || !strings.Contains(strings.Join(got.Reply.Premise, ""), "空気量 17.6%") {
 		t.Errorf("登録の配合と同じ比: %s %v", got.Reply.Kind, got.Reply.Premise)
 	}
+	// 学習した範囲が分からないとき（モデルを使えない）は、登録の配合の値だけを示す
+	service.model.forget()
+	service.basis.forget()
+	service.store = &memoryPredictions{}
+	unknown := decodeChat(t, env.post(t, "", predictOp(map[string]any{"ratio": 5, "material_ids": []int{8}})))
+	if unknown.Reply.Detail != "空気量も決めてください。登録配合の P:C=3:1（黒曜石パーライト）は 5% です。" ||
+		len(unknown.Reply.Actions) != 1 || unknown.Reply.Actions[0].Label != "P:C=5:1、空気量 5% で予測する" {
+		t.Errorf("範囲が分からないとき: %s %+v", unknown.Reply.Detail, unknown.Reply.Actions)
+	}
 	for _, text := range []string{
 		textPredictionDown + textPredictionRetry, textPredictionTooFast + textPredictionRetry, textPredictionUnknown + textPredictionLearned,
 	} {
 		if problems := copyProblems(text, "予測"); len(problems) > 0 {
 			t.Errorf("%q: %v", text, problems)
 		}
+	}
+}
+
+// 聞き返しに出す空気量の両端は、学習した範囲に入り、0.1 外へ出すと範囲の外になる。
+func TestAirWithinLearnedRange(t *testing.T) {
+	d := loadChatFixtureData(t)
+	var learned map[string]map[string][2]float64
+	if err := json.Unmarshal([]byte(learnedRangesJSON), &learned); err != nil {
+		t.Fatal(err)
+	}
+	inside := func(mix predictionMix, air float64, ranges map[string][2]float64) bool {
+		mix.air = air
+		units, ok := mix.units()
+		if !ok {
+			t.Fatal("量を計算できません")
+		}
+		bulk := *units[0].kg / num(mix.light.BulkDensityKgPerL)
+		within := func(v float64, r [2]float64) bool { return v >= r[0] && v <= r[1] }
+		return within(air, ranges["air_pct"]) && within(bulk, ranges["aggregate_bulk_l"])
+	}
+	found := 0
+	for id, waters := range map[int][]float64{8: {42, 50, 60}, 11: {29, 36, 44}} {
+		ranges := learned[d.materialIDs[id].Name]
+		for ratio := ranges["volume_ratio"][0]; ratio <= ranges["volume_ratio"][1]; ratio += 0.2 {
+			for _, water := range waters {
+				mix, ok := d.predictionMixOf(chatOp{Type: opPredictMix, Ratio: fp(round1(ratio)), WaterCementPct: fp(water), MaterialIDs: []int{id}})
+				if !ok {
+					t.Fatal("配合を作れません")
+				}
+				low, high, ok := mix.airWithin(ranges)
+				if !ok {
+					continue
+				}
+				found++
+				if !inside(mix, low, ranges) || !inside(mix, high, ranges) || inside(mix, low-0.1, ranges) || inside(mix, high+0.1, ranges) {
+					t.Errorf("材料 %d 比 %.1f 水セメント比 %.0f: %.1f〜%.1f", id, ratio, water, low, high)
+				}
+				if air := nearestAir(mix.base.mix.AirContentPct, low, high); !inside(mix, air, ranges) {
+					t.Errorf("材料 %d 比 %.1f 水セメント比 %.0f: ボタンの空気量 %.1f", id, ratio, water, air)
+				}
+			}
+		}
+	}
+	if found < 50 {
+		t.Errorf("確かめた条件が少なすぎます: %d", found)
 	}
 }
 

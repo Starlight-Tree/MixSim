@@ -337,14 +337,14 @@ func (s *server) predictTurn(ctx context.Context, client string, d *chatData, op
 	if !ok {
 		return unknown, nil
 	}
+	ctx, cancel := context.WithTimeout(ctx, predictionTimeout)
+	defer cancel()
 	if mix.askAir {
-		return d.askPredictionAir(op, mix), nil
+		return d.askPredictionAir(op, mix, s.predictions.learnedRange(ctx, mix.light.Name)), nil
 	}
 	if s.predictions == nil {
 		return d.predictionDownTurn(op, textPredictionDown), nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, predictionTimeout)
-	defer cancel()
 	ref, err := s.store.ReferenceData(ctx)
 	var result PredictionResult
 	if err == nil {
@@ -417,15 +417,59 @@ func (d *chatData) notEnoughFor(op chatOp) string {
 }
 
 // askPredictionAir は、空気量の手がかりが足りないとき。比の違う登録の配合の値で補うと、強度が大きくずれるので、予測せずに聞き返す。
-// 登録の配合の値と、その値で予測するボタンを出す。
-func (d *chatData) askPredictionAir(op chatOp, mix predictionMix) chatTurn {
-	air := mix.base.mix.AirContentPct
-	registered := shortMixName(mix.base.mix) + "（" + d.materialLabel(mix.light) + "）"
-	turn := d.predictionNotice(op, kindClarify, d.notEnoughFor(op), "空気量も決めてください。登録配合の "+registered+"は "+plainNumber(air)+"% です。")
-	next := op
-	next.AirContentPct = ptrFloat(air)
-	turn.reply.Actions = []chatAction{{Label: d.predictionConditions(next) + " で予測する", Op: next}}
+// 学習した範囲（learned）に入る空気量と、登録の配合の値を示す。ボタンは、範囲の中で登録の配合にいちばん近い値。
+// 範囲に入る空気量がなければ、ボタンは付けない。範囲が分からなければ（learned が nil）、登録の配合の値のボタンだけ。
+func (d *chatData) askPredictionAir(op chatOp, mix predictionMix, learned map[string][2]float64) chatTurn {
+	registered := mix.base.mix.AirContentPct
+	detail, air := "空気量も決めてください。", ptrFloat(registered)
+	if learned != nil {
+		if low, high, ok := mix.airWithin(learned); ok {
+			detail += "この条件では、" + plainNumber(low) + "〜" + plainNumber(high) + "% が学習した範囲です。"
+			air = ptrFloat(nearestAir(registered, low, high))
+		} else {
+			detail += "この条件では、どの空気量でも学習した範囲の外です。"
+			air = nil
+		}
+	}
+	name := shortMixName(mix.base.mix) + "（" + d.materialLabel(mix.light) + "）"
+	turn := d.predictionNotice(op, kindClarify, d.notEnoughFor(op), detail+"登録配合の "+name+"は "+plainNumber(registered)+"% です。")
+	if air != nil {
+		next := op
+		next.AirContentPct = air
+		turn.reply.Actions = []chatAction{{Label: d.predictionConditions(next) + " で予測する", Op: next}}
+	}
 	return turn
+}
+
+// airWithin は、比と水セメント比を変えずに、学習した範囲に入る空気量（小数 1 桁。範囲の内側へ丸める）。入る値がなければ ok=false。
+func (m predictionMix) airWithin(learned map[string][2]float64) (low, high float64, ok bool) {
+	outside := func(key string, v float64) bool { return v < learned[key][0] || v > learned[key][1] }
+	if outside("volume_ratio", m.ratio) || outside("water_cement_pct", m.waterCement) {
+		return 0, 0, false
+	}
+	m.air = 0
+	units, ok := m.units()
+	if !ok {
+		return 0, 0, false
+	}
+	// 軽量骨材（units の先頭）のかさ容積は、空気 0% のときの (1 − 空気量) 倍
+	full := *units[0].kg / num(m.light.BulkDensityKgPerL)
+	air, bulk := learned["air_pct"], learned["aggregate_bulk_l"]
+	const slack = 1e-9 // 4.2 × 10 のような、計算の誤差で 1 目盛りずれるのを防ぐ
+	low = math.Ceil(max(air[0], 100*(1-bulk[1]/full))*10-slack) / 10
+	high = math.Floor(min(air[1], 100*(1-bulk[0]/full))*10+slack) / 10
+	return low, high, low <= high
+}
+
+// nearestAir は、low〜high の中で、登録の配合の空気量にいちばん近い値。登録の値が範囲の外なら、きりのよい整数にする（整数が入らなければ端の値）。
+func nearestAir(registered, low, high float64) float64 {
+	switch {
+	case registered < low:
+		return min(math.Ceil(low), high)
+	case registered > high:
+		return max(math.Floor(high), low)
+	}
+	return registered
 }
 
 // predictionTurn は、予測値・幅・誤差の表と、1 m³ の量の回答。

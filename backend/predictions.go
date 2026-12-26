@@ -109,6 +109,26 @@ func (p *predictionService) currentModel(ctx context.Context) (*PredictionModel,
 	})
 }
 
+// learnedRange は、いまのモデルが、その軽量骨材で学習した範囲（項目 → 下限と上限。項目の名前は predictor と同じ）。
+// 予測が未設定・モデルを使えない・学習していない骨材のときは nil。
+func (p *predictionService) learnedRange(ctx context.Context, aggregate string) map[string][2]float64 {
+	if p == nil {
+		return nil
+	}
+	model, err := p.currentModel(ctx)
+	if err != nil {
+		p.logf("学習した範囲を読めません reason=%s (%T)", providerReason(err), err)
+		return nil
+	}
+	var learned struct {
+		Ranges map[string]map[string][2]float64
+	}
+	if json.Unmarshal(model.Model, &learned) != nil {
+		return nil
+	}
+	return learned.Ranges[aggregate]
+}
+
 // trainFirst は、学習データだけで最初のモデルを作って保存する。
 func (p *predictionService) trainFirst(ctx context.Context, rows []TrainingRow) error {
 	if len(rows) == 0 {

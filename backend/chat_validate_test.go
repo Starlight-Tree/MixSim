@@ -386,7 +386,7 @@ func TestInterpretRequest(t *testing.T) {
 		}
 		return out
 	}
-	if got := strings.Join(enumOf(properties["action"]), ","); got != "lookup_mixes,search_mixes,lookup_materials,predict_mix,greeting,thanks,help,clarify,out_of_scope" {
+	if got := strings.Join(enumOf(properties["action"]), ","); got != "lookup_mixes,search_mixes,lookup_materials,predict_mix,suggest_mixes,greeting,thanks,help,clarify,out_of_scope" {
 		t.Errorf("action の enum: %s", got)
 	}
 	mixKeys := enumOf(properties["mix_keys"].(map[string]any)["items"])

@@ -5,7 +5,7 @@ package main
 //   - 学習したモデルが DB に無ければ、最初の予測のときに、学習データ（training_mixes・training_results）で 1 回学習して保存する。
 //   - モデルは、API のプロセスが覚える。predictor が止まっていても、呼ばれる回数で DB への問い合わせは増えない。
 //   - 同じ条件の結果も覚える。計算する回数は、接続元ごとと全体で絞る（ログインも日の回数も要らないため）。
-// チャットの予測（predict_mix。chat_predict.go）も、ここの predict を通る。
+// チャットの予測（predict_mix。chat_predict.go）も、ここの predict を通る。配合の提案（suggest_mixes。chat_suggest.go）は、predictGrids を通る。
 
 import (
 	"context"
@@ -67,13 +67,42 @@ type predictionService struct {
 	model     cached[*PredictionModel]
 
 	mu      sync.Mutex
-	results map[predictorMix]*cached[PredictionResult] // 条件ごとの結果（使うモデルを替えたら、ここも空にする）
+	results map[resultKey]*cached[PredictionResult] // 条件ごとの結果
+	grids   map[gridKey]*cached[[]gridPoint]        // 格子の予測（骨材・セメント・養生・材齢の組の数しか増えない）
+}
+
+// resultKey は、結果を覚える単位。モデルが替わったら、前のモデルの結果は使わない（gridKey と同じ）。
+type resultKey struct {
+	modelID int
+	mix     predictorMix
+}
+
+// gridKey は、格子の予測を覚える単位。目標には依らない。
+type gridKey struct {
+	modelID                   int
+	aggregate, cement, curing string
+	ageDays                   int
+}
+
+// gridQuery は、格子の予測の頼み方。mixes は、学習した範囲（learnedRange と同じ形。学習していない骨材は nil）から、容積比・水セメント比・空気量の組を作る。
+type gridQuery struct {
+	aggregate, cement, curing string
+	ageDays                   int
+	mixes                     func(learned map[string][2]float64) [][3]float64
+}
+
+type predictedRange struct{ value, low, high float64 }
+
+// gridPoint は、格子の 1 つの配合の予測。
+type gridPoint struct {
+	ratio, waterCement, air float64
+	strength, conductivity  predictedRange
 }
 
 func newPredictionService(store predictionStore, predictor *predictorClient, logf func(string, ...any)) *predictionService {
 	return &predictionService{
 		store: store, predictor: predictor, logf: logf, now: time.Now,
-		limiter: newPredictionLimiter(time.Now), results: map[predictorMix]*cached[PredictionResult]{},
+		limiter: newPredictionLimiter(time.Now), results: map[resultKey]*cached[PredictionResult]{}, grids: map[gridKey]*cached[[]gridPoint]{},
 	}
 }
 
@@ -120,13 +149,18 @@ func (p *predictionService) learnedRange(ctx context.Context, aggregate string) 
 		p.logf("学習した範囲を読めません reason=%s (%T)", providerReason(err), err)
 		return nil
 	}
+	return learnedRanges(model)[aggregate]
+}
+
+// learnedRanges は、モデルが学習した範囲（軽量骨材 → 項目 → 下限と上限。読めなければ nil）。
+func learnedRanges(model *PredictionModel) map[string]map[string][2]float64 {
 	var learned struct {
 		Ranges map[string]map[string][2]float64
 	}
 	if json.Unmarshal(model.Model, &learned) != nil {
 		return nil
 	}
-	return learned.Ranges[aggregate]
+	return learned.Ranges
 }
 
 // trainFirst は、学習データだけで最初のモデルを作って保存する。
@@ -161,9 +195,9 @@ func (p *predictionService) trainFirst(ctx context.Context, rows []TrainingRow) 
 }
 
 // remembered は、その条件の、覚えている結果。
-func (p *predictionService) remembered(mix predictorMix) (PredictionResult, bool) {
+func (p *predictionService) remembered(key resultKey) (PredictionResult, bool) {
 	p.mu.Lock()
-	entry := p.results[mix]
+	entry := p.results[key]
 	p.mu.Unlock()
 	if entry == nil {
 		return PredictionResult{}, false
@@ -172,10 +206,10 @@ func (p *predictionService) remembered(mix predictorMix) (PredictionResult, bool
 }
 
 // entryOf は、その条件の結果の置き場所。いっぱいなら、どれか 1 つを忘れてから作る。
-func (p *predictionService) entryOf(mix predictorMix) *cached[PredictionResult] {
+func (p *predictionService) entryOf(key resultKey) *cached[PredictionResult] {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	entry := p.results[mix]
+	entry := p.results[key]
 	if entry == nil {
 		if len(p.results) >= maxRememberedPredictions {
 			for old := range p.results {
@@ -184,23 +218,110 @@ func (p *predictionService) entryOf(mix predictorMix) *cached[PredictionResult] 
 			}
 		}
 		entry = &cached[PredictionResult]{}
-		p.results[mix] = entry
+		p.results[key] = entry
 	}
 	return entry
 }
 
-// predict は、覚えている結果があれば返し、なければ計算する。client は、連打を数える単位（anonymousKey）。続けて計算させすぎなら *chatTooFast。
-// 待つのは ctx の期限まで。計算は続けて結果を覚えるので、もう一度試したときに使える。
+// predict は、覚えている結果があれば返し、なければ計算する（limited）。
 func (p *predictionService) predict(ctx context.Context, client string, ref ReferenceData, mix predictorMix) (PredictionResult, error) {
-	if result, ok := p.remembered(mix); ok {
-		return result, nil
+	if model, ok := p.model.fresh(p.now); ok {
+		if result, ok := p.remembered(resultKey{modelID: model.ID, mix: mix}); ok {
+			return result, nil
+		}
 	}
+	return limited(ctx, p, client, func(ctx context.Context) (PredictionResult, error) {
+		model, err := p.currentModel(ctx)
+		if err != nil {
+			return PredictionResult{}, err
+		}
+		return p.entryOf(resultKey{modelID: model.ID, mix: mix}).get(ctx, p.now, cacheTTL, func(ctx context.Context) (PredictionResult, error) {
+			return p.compute(ctx, model, ref, mix)
+		})
+	})
+}
+
+// predictGrids は、格子の予測（queries と同じ順。学習していない骨材は空）。覚えていない格子があるときだけ、全部で 1 回と数えて計算する（limited）。
+func (p *predictionService) predictGrids(ctx context.Context, client string, queries []gridQuery) ([][]gridPoint, error) {
+	found := make([][]gridPoint, len(queries))
+	if model, ok := p.model.fresh(p.now); ok {
+		remembered := 0
+		for i, q := range queries {
+			if points, ok := p.gridOf(model, q).fresh(p.now); ok {
+				found[i] = points
+				remembered++
+			}
+		}
+		if remembered == len(queries) {
+			return found, nil
+		}
+	}
+	return limited(ctx, p, client, func(ctx context.Context) ([][]gridPoint, error) {
+		model, err := p.currentModel(ctx)
+		if err != nil {
+			return nil, err
+		}
+		learned := learnedRanges(model)
+		found := make([][]gridPoint, len(queries))
+		for i, q := range queries {
+			found[i], err = p.gridOf(model, q).get(ctx, p.now, cacheTTL, func(ctx context.Context) ([]gridPoint, error) {
+				return p.computeGrid(ctx, model, q, q.mixes(learned[q.aggregate]))
+			})
+			if err != nil {
+				return nil, err
+			}
+		}
+		return found, nil
+	})
+}
+
+// gridOf は、その格子の結果の置き場所。
+func (p *predictionService) gridOf(model *PredictionModel, q gridQuery) *cached[[]gridPoint] {
+	key := gridKey{modelID: model.ID, aggregate: q.aggregate, cement: q.cement, curing: q.curing, ageDays: q.ageDays}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	entry := p.grids[key]
+	if entry == nil {
+		entry = &cached[[]gridPoint]{}
+		p.grids[key] = entry
+	}
+	return entry
+}
+
+// computeGrid は、predictor に、格子をまとめて計算させる。
+func (p *predictionService) computeGrid(ctx context.Context, model *PredictionModel, q gridQuery, mixes [][3]float64) ([]gridPoint, error) {
+	if len(mixes) == 0 {
+		return nil, nil
+	}
+	found, err := p.predictor.predictMany(ctx, predictorGrid{
+		Model: model.Model, Aggregate: q.aggregate, Cement: q.cement, Curing: q.curing, AgeDays: q.ageDays,
+		Properties: []string{metricStrength, metricConductivity}, Mixes: mixes,
+	})
+	if err != nil {
+		return nil, err
+	}
+	points := make([]gridPoint, len(mixes))
+	for i, mix := range mixes {
+		strength, conductivity := found[metricStrength][i], found[metricConductivity][i]
+		points[i] = gridPoint{
+			ratio: mix[0], waterCement: mix[1], air: mix[2],
+			strength:     predictedRange{value: strength[0], low: strength[1], high: strength[2]},
+			conductivity: predictedRange{value: conductivity[0], low: conductivity[1], high: conductivity[2]},
+		}
+	}
+	return points, nil
+}
+
+// limited は、連打を数えてから計算する。client は、連打を数える単位（anonymousKey）。続けて計算させすぎなら *chatTooFast。
+// 待つのは ctx の期限まで。計算は続けて結果を覚えるので、もう一度試したときに使える。
+func limited[T any](ctx context.Context, p *predictionService, client string, compute func(context.Context) (T, error)) (T, error) {
+	var zero T
 	release, err := p.limiter.acquire(client)
 	if err != nil {
-		return PredictionResult{}, err
+		return zero, err
 	}
 	type outcome struct {
-		result PredictionResult
+		result T
 		err    error
 	}
 	done := make(chan outcome, 1)
@@ -214,9 +335,7 @@ func (p *predictionService) predict(ctx context.Context, client string, ref Refe
 			release()
 			done <- out
 		}()
-		out.result, out.err = p.entryOf(mix).get(ctx, p.now, cacheTTL, func(ctx context.Context) (PredictionResult, error) {
-			return p.compute(ctx, ref, mix)
-		})
+		out.result, out.err = compute(ctx)
 	}()
 	select {
 	case out := <-done:
@@ -225,16 +344,12 @@ func (p *predictionService) predict(ctx context.Context, client string, ref Refe
 		}
 		return out.result, out.err
 	case <-ctx.Done():
-		return PredictionResult{}, providerFailure(errPredictionUnavailable, "timeout")
+		return zero, providerFailure(errPredictionUnavailable, "timeout")
 	}
 }
 
 // compute は、predictor に計算させて、応答の形にする。
-func (p *predictionService) compute(ctx context.Context, ref ReferenceData, mix predictorMix) (PredictionResult, error) {
-	model, err := p.currentModel(ctx)
-	if err != nil {
-		return PredictionResult{}, err
-	}
+func (p *predictionService) compute(ctx context.Context, model *PredictionModel, ref ReferenceData, mix predictorMix) (PredictionResult, error) {
 	found, err := p.predictor.predict(ctx, model.Model, mix)
 	if err != nil {
 		return PredictionResult{}, err

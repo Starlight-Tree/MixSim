@@ -77,7 +77,7 @@ services:
     networks:
       - predictor-net
     healthcheck:
-      # 経路は /train と /predict だけなので、待ち受けているかだけを見る
+      # 経路は /train・/predict・/predict-many だけなので、待ち受けているかだけを見る
       test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2).close()"]
       interval: 10s
       timeout: 4s

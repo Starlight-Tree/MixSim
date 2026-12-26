@@ -120,6 +120,8 @@ type chatData struct {
 	absorbedWater map[int]float64
 	// 材料の名前ごとの件数（同名は会社名を添える）
 	nameCount map[string]int
+	// 予測（predictor）が設定されているか。なければ、提案のボタンを付けない（suggestAction）
+	canPredict bool
 }
 
 var errChatData = errors.New("チャットのデータを作れません")

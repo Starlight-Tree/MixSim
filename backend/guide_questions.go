@@ -260,6 +260,9 @@ func (r *guideRun) showRelaxations() chatTurn {
 		options = append(options, choice(label, r.d.shortTypeNames(fits)+": "+strings.Join(names, "、"), op))
 	}
 	relaxable := len(options) > 0
+	if action, ok := r.d.suggestAction(t, r.design.TypeID, nil, nil); ok {
+		options = append(options, choice(action.Label, "", action.Op))
+	}
 	options = append(options, choice("条件を直す", "", chatOp{Type: opGuideFix}))
 	reason := ""
 	if t.conductivity != nil && t.strength != nil {
@@ -679,6 +682,12 @@ func (d *chatData) inGuideAnswer(turn *chatTurn) {
 		label, divider = "直しの続き", "直しの続きです。"
 	}
 	turn.reply.Divider = divider
-	turn.reply.Actions = []chatAction{follow(label, chatOp{Type: opGuideResume})}
+	resume := follow(label, chatOp{Type: opGuideResume})
+	if turn.reply.Kind == kindSuggestions {
+		// 提案は、ボタンで配合を開くまでが答えなので、残す
+		turn.reply.Actions = append(turn.reply.Actions, resume)
+	} else {
+		turn.reply.Actions = []chatAction{resume}
+	}
 	turn.trail = d.trailOf(turn.state)
 }

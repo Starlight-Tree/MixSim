@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -22,6 +23,8 @@ type fakePredictor struct {
 	// path ごとの応答の状態（0 は 200）と、本文の差し替え
 	status  map[string]int
 	replies map[string]string
+	// path ごとに、本文から応答を作る（あれば replies より先）
+	respond map[string]func(body string) string
 }
 
 const (
@@ -37,7 +40,7 @@ const (
 
 func newFakePredictor(t *testing.T) (*fakePredictor, *predictorClient) {
 	t.Helper()
-	fake := &fakePredictor{calls: map[string]int{}, bodies: map[string]string{}, status: map[string]int{},
+	fake := &fakePredictor{calls: map[string]int{}, bodies: map[string]string{}, status: map[string]int{}, respond: map[string]func(string) string{},
 		replies: map[string]string{"/train": fakeTrained, "/predict": fakePredicted}}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
@@ -48,7 +51,11 @@ func newFakePredictor(t *testing.T) (*fakePredictor, *predictorClient) {
 		if status := fake.status[r.URL.Path]; status != 0 {
 			w.WriteHeader(status)
 		}
-		_, _ = io.WriteString(w, fake.replies[r.URL.Path])
+		reply := fake.replies[r.URL.Path]
+		if respond := fake.respond[r.URL.Path]; respond != nil {
+			reply = respond(string(body))
+		}
+		_, _ = io.WriteString(w, reply)
 	}))
 	t.Cleanup(server.Close)
 	return fake, newPredictorClient(server.URL)
@@ -158,6 +165,31 @@ func TestPredictionUsesTheModelSavedByAnotherProcess(t *testing.T) {
 	if got := postPrediction(api, validPrediction); got.Code != http.StatusOK || !strings.HasPrefix(got.Body.String(), `{"model":{"id":9,`) {
 		t.Errorf("予測 = %d %s", got.Code, got.Body)
 	}
+}
+
+// モデルが替わったら、前のモデルで計算した結果は、覚えていても使わない（提案の表と、開いた予測が食い違わないように）。
+func TestPredictionFollowsTheModel(t *testing.T) {
+	fake, client := newFakePredictor(t)
+	clock := &fakeClock{now: time.Date(2026, 12, 2, 12, 0, 0, 0, japanTime)}
+	db := &memoryPredictions{basis: predictionBasis{Model: &PredictionModel{ID: 1, Model: json.RawMessage(`{}`)}}}
+	service := newPredictionService(db, client, t.Logf)
+	service.now, service.limiter = clock.Now, newPredictionLimiter(clock.Now)
+	api := predictionAPI(t, newFixtureStore(t), service)
+	ask := func(when, body string, model, calls int) {
+		t.Helper()
+		got := postPrediction(api, body)
+		if got.Code != http.StatusOK || !strings.HasPrefix(got.Body.String(), `{"model":{"id":`+itoa(model)+`,`) || fake.calls["/predict"] != calls {
+			t.Errorf("%s = %d %s、計算 %d 回。期待はモデル %d・%d 回", when, got.Code, got.Body, fake.calls["/predict"], model, calls)
+		}
+	}
+	ask("モデルを読む", strings.Replace(validPrediction, "52", "61", 1), 1, 1)
+	clock.advance(cacheTTL - 10*time.Minute)
+	ask("別の条件", validPrediction, 1, 2)
+	db.basis.Model = &PredictionModel{ID: 2, Model: json.RawMessage(`{}`)}
+	ask("モデルを覚えている間", validPrediction, 1, 2)
+	clock.advance(10 * time.Minute)
+	ask("モデルが替わったあと", validPrediction, 2, 3)
+	ask("替わったあとの 2 回目", validPrediction, 2, 3)
 }
 
 // predictor が使えないときは 503。ほかの経路は動き、続けて呼ばれても DB は 1 回しか読まない。直ったら、そのまま使える。

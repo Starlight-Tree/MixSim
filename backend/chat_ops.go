@@ -1,7 +1,7 @@
 package main
 
 // チャットの操作（Execute）。AI は発話を操作に翻訳するだけで、計算・結論・表はここで作る（docs/api.md「チャット」）。
-// 通常の会話の操作は、登録の配合を答える・比べる／熱伝導率・強度で絞る／材料を答える・比べる／配合の条件から物性を予測する（chat_predict.go）。
+// 通常の会話の操作は、登録の配合を答える・比べる／熱伝導率・強度で絞る／材料を答える・比べる／配合の条件から物性を予測する（chat_predict.go）／目標の物性から配合を提案する（chat_suggest.go）。
 // 文の組み立ては、画面の JS（frontend/public/legacy/ask.js の mixAnswer・filterAnswer・materialAnswer）と同じ文字にする。
 // ガイドの操作（guideOps）の計算と流れは、guide_*.go にある。
 
@@ -19,6 +19,7 @@ const (
 	opSearchMixes    = "search_mixes"
 	opLookupMaterial = "lookup_materials"
 	opPredictMix     = "predict_mix"
+	opSuggestMixes   = "suggest_mixes"
 	opClarify        = "clarify"
 	opOutOfScope     = "out_of_scope"
 	// あいさつ・お礼・使い方の質問（AI が選ぶだけ。返事は固定の文）
@@ -211,6 +212,7 @@ const (
 	kindSearchResult   = "search_result"
 	kindMaterialLookup = "material_lookup"
 	kindPrediction     = "prediction"
+	kindSuggestions    = "mix_suggestions"
 	// いま予測できない（predictor が止まっている・時間切れ・続けて予測しすぎ）
 	kindPredictionDown = "prediction_unavailable"
 	kindClarify        = "clarify"
@@ -319,6 +321,8 @@ func (d *chatData) validateOp(op chatOp) error {
 		}
 	case opPredictMix:
 		return d.validatePredictOp(op)
+	case opSuggestMixes:
+		return d.validateSuggestOp(op)
 	default:
 		if slices.Contains(guideOps, op.Type) {
 			return d.validateGuideOp(op)
@@ -409,7 +413,7 @@ func (d *chatData) conditionOf(op chatOp) chatCondition {
 
 /* ---------- 実行 ---------- */
 
-// execute は、状態と操作から、回答と次の状態を作る。状態は、呼ぶ側が検査したもの。予測（predict_mix）は、predictor を呼ぶので server.runOp。
+// execute は、状態と操作から、回答と次の状態を作る。状態は、呼ぶ側が検査したもの。予測（predict_mix）と提案（suggest_mixes）は、predictor を呼ぶので server.runOp。
 func (d *chatData) execute(state chatState, op chatOp) (chatTurn, error) {
 	if err := d.validateOp(op); err != nil {
 		return chatTurn{}, err
@@ -820,6 +824,11 @@ func (d *chatData) searchMixes(op chatOp) chatTurn {
 			Label: "この条件で配合を決める（ガイドモードへ）",
 			Op:    chatOp{Type: opStartGuide, ConductivityMax: limits.conductivityMax, StrengthMin: limits.strengthMin},
 		})
+	}
+	if len(plans) == 0 && limits.conductivityMin == nil && limits.strengthMax == nil {
+		if action, ok := d.suggestAction(targetsOf(op), op.TypeID, op.CuringID, op.AgeDays); ok {
+			reply.Actions = append(reply.Actions, action)
+		}
 	}
 	answerMixes := make([]*Mix, len(plans))
 	for i, p := range plans {

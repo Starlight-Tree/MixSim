@@ -106,7 +106,7 @@ until docker exec mixsim-rec-db pg_isready -h 127.0.0.1 -U mixsim -d mixsim; do 
 DB=postgresql://mixsim:rec@mixsim-rec-db:5432/mixsim
 docker run --rm --network mixsim-rec -e DATABASE_URL=$DB mixsim-rec-api migrate
 docker run --rm --network mixsim-rec -e DATABASE_URL=$DB -e DEMO_DATA=allow mixsim-rec-api seed
-docker run -d --rm --name mixsim-rec-api --network mixsim-rec -e DATABASE_URL=$DB -p 127.0.0.1:18600:8000 mixsim-rec-api
+docker run -d --rm --name mixsim-rec-api --network mixsim-rec -e DATABASE_URL=$DB -e PREDICTOR_URL=http://127.0.0.1:1 -p 127.0.0.1:18600:8000 mixsim-rec-api   # 予測は呼ばない。URL があると、提案の選択肢が付く
 curl -fsS http://127.0.0.1:18600/health        # {"status":"ok"} になるまで、数秒待つ
 API=http://127.0.0.1:18600 node frontend/src/legacy/fixtures/record-guide.mjs     # Node 24 以上
 docker stop mixsim-rec-api mixsim-rec-db && docker network rm mixsim-rec && docker rmi mixsim-rec-api

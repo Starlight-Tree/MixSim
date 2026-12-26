@@ -355,6 +355,7 @@ var usableRoles = map[string][]string{
 	opSearchMixes:    {"conductivity_max", "conductivity_min", "strength_min", "strength_max", "age"},
 	opLookupMaterial: {},
 	opPredictMix:     {"pc_ratio", "water_cement", "air", "age"},
+	opSuggestMixes:   {"conductivity_max", "strength_min", "age"},
 }
 
 // interpret は、AI の出力（JSON）を検証して、操作にする。state は検査済みのもの。
@@ -434,6 +435,14 @@ func (d *chatData) interpret(output []byte, utterance string, state chatState) (
 		return nil
 	}
 
+	// 熱伝導率の上限。断熱の程度の言葉は、ガイドの選択肢と同じ値にする。数値もあれば、数値を使う
+	conductivityMax := func() *float64 {
+		if v := number("conductivity_max"); v != nil {
+			return v
+		}
+		return conductivityOfLevel(raw.Level)
+	}
+
 	switch raw.Action {
 	case opLookupMixes:
 		op.MixIDs = mixIDs
@@ -449,11 +458,7 @@ func (d *chatData) interpret(output []byte, utterance string, state chatState) (
 		}
 	case opSearchMixes:
 		op.TypeID = typeID
-		op.ConductivityMax, op.ConductivityMin = number("conductivity_max"), number("conductivity_min")
-		// 断熱の程度の言葉は、ガイドの選択肢と同じ熱伝導率の上限にする。数値もあれば、数値を使う
-		if op.ConductivityMax == nil {
-			op.ConductivityMax = conductivityOfLevel(raw.Level)
-		}
+		op.ConductivityMax, op.ConductivityMin = conductivityMax(), number("conductivity_min")
 		op.StrengthMin, op.StrengthMax = number("strength_min"), number("strength_max")
 		if raw.SortBy != "none" {
 			op.SortBy, op.Order = raw.SortBy, raw.Order
@@ -483,6 +488,9 @@ func (d *chatData) interpret(output []byte, utterance string, state chatState) (
 		if op.MaterialIDs, err = d.checkPredictRatio(op, mixIDs, normalized); err != nil {
 			return interpretation{}, err
 		}
+	case opSuggestMixes:
+		op.TypeID, op.MaterialIDs = typeID, materialIDs
+		op.ConductivityMax, op.StrengthMin = conductivityMax(), number("strength_min")
 	}
 	if err := d.validateOp(op); err != nil {
 		return interpretation{}, errUnreadable

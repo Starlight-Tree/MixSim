@@ -36,9 +36,19 @@ const predictionMiddleRatio = 5.0
 func (d *chatData) validatePredictOp(op chatOp) error {
 	if !onlyUses(op, func(o *chatOp) {
 		o.MaterialIDs, o.TypeID, o.CuringID, o.AgeDays, o.Ratio, o.WaterCementPct, o.AirContentPct = nil, nil, nil, nil, nil, nil, nil
-	}) {
+	}) || !d.validPredictionBase(op) {
 		return errChatOp
 	}
+	// 範囲は POST /api/predictions と同じ
+	below := func(v *float64, max float64) bool { return v == nil || (*v > 0 && *v < max) }
+	if !below(op.Ratio, 100) || !below(op.WaterCementPct, 1000) || (op.AirContentPct != nil && !(*op.AirContentPct >= 0 && *op.AirContentPct < 100)) {
+		return errChatOp
+	}
+	return nil
+}
+
+// validPredictionBase は、材料・種類・養生・材齢を検査する（配合の提案と同じ決まり）。
+func (d *chatData) validPredictionBase(op chatOp) bool {
 	// 軽量骨材とセメントを、多くても 1 つずつ
 	lights, cements := 0, 0
 	for _, id := range op.MaterialIDs {
@@ -48,29 +58,21 @@ func (d *chatData) validatePredictOp(op chatOp) error {
 		case m != nil && isCement(m):
 			cements++
 		default:
-			return errChatOp
+			return false
 		}
 	}
 	if lights > 1 || cements > 1 {
-		return errChatOp
+		return false
 	}
 	if op.TypeID != nil {
 		if _, ok := d.typeNames[*op.TypeID]; !ok {
-			return errChatOp
+			return false
 		}
 	}
 	if op.CuringID != nil && *op.CuringID != chatCuringWaterID && *op.CuringID != chatCuringAirID {
-		return errChatOp
+		return false
 	}
-	if op.AgeDays != nil && !slices.Contains(d.ages, *op.AgeDays) {
-		return errChatOp
-	}
-	// 範囲は POST /api/predictions と同じ
-	below := func(v *float64, max float64) bool { return v == nil || (*v > 0 && *v < max) }
-	if !below(op.Ratio, 100) || !below(op.WaterCementPct, 1000) || (op.AirContentPct != nil && !(*op.AirContentPct >= 0 && *op.AirContentPct < 100)) {
-		return errChatOp
-	}
-	return nil
+	return op.AgeDays == nil || slices.Contains(d.ages, *op.AgeDays)
 }
 
 /* ---------- 言われた条件 ---------- */
@@ -132,6 +134,7 @@ func (d *chatData) predictionConditions(op chatOp) string {
 
 func (d *chatData) predictionUnderstood(op chatOp) []chatUnderstood {
 	items := orEmpty(d.predictionNumbers(op))
+	items = append(items, targetsOf(op).understood()...)
 	if op.TypeID != nil {
 		items = append(items, chatUnderstood{Label: "種類", Text: d.typeName(*op.TypeID)})
 	}
@@ -209,15 +212,7 @@ func (m predictionMix) input() predictorMix {
 func (d *chatData) predictionMixOf(op chatOp) (mix predictionMix, ok bool) {
 	mix.light, mix.cement = d.predictionMaterials(op)
 	mix.ratio = *op.Ratio
-	for _, b := range d.predictionBases() {
-		if mix.light == nil && d.lightKind(b.light) != lightKinds[0] || mix.light != nil && b.light.ID != mix.light.ID {
-			continue
-		}
-		if !ok || math.Abs(b.ratio-mix.ratio) < math.Abs(mix.base.ratio-mix.ratio) {
-			mix.base, ok = b, true
-		}
-	}
-	if !ok {
+	if mix.base, ok = d.nearestBase(d.predictionBases(), mix.light, mix.ratio); !ok {
 		return mix, false
 	}
 	base := mix.base
@@ -254,10 +249,29 @@ func (d *chatData) predictionMixOf(op chatOp) (mix predictionMix, ok bool) {
 		mix.askAir = !d.guideCovers(mix.light) && base.ratio != mix.ratio
 		mix.premise = append(mix.premise, "空気量 "+fixedText(mix.air, 1)+"%"+near)
 	}
-	for _, item := range mix.otherRatios() {
-		mix.premise = append(mix.premise, item.material.Name+" セメントの "+plainNumber(item.ratio)+"%")
-	}
+	mix.premise = append(mix.premise, mix.otherPremise()...)
 	return mix, true
+}
+
+// otherPremise は、混和剤の割合の前提の文。
+func (m predictionMix) otherPremise() (premise []string) {
+	for _, item := range m.otherRatios() {
+		premise = append(premise, item.material.Name+" セメントの "+plainNumber(item.ratio)+"%")
+	}
+	return premise
+}
+
+// nearestBase は、その軽量骨材（指定がなければパーライト）の登録の配合のうち、比がいちばん近いもの。
+func (d *chatData) nearestBase(bases []predictionBase, light *Material, ratio float64) (nearest predictionBase, ok bool) {
+	for _, b := range bases {
+		if light == nil && d.lightKind(b.light) != lightKinds[0] || light != nil && b.light.ID != light.ID {
+			continue
+		}
+		if !ok || math.Abs(b.ratio-ratio) < math.Abs(nearest.ratio-ratio) {
+			nearest, ok = b, true
+		}
+	}
+	return nearest, ok
 }
 
 // guideCovers は、ガイドの直線（2 配合の間）が使える骨材か。骨材の指定がなければ、直線があるかだけを見る。
@@ -332,10 +346,9 @@ func (s *server) predictTurn(ctx context.Context, client string, d *chatData, op
 	if op.Ratio == nil {
 		return d.askPredictionRatio(op), nil
 	}
-	unknown := d.predictionNotice(op, kindClarify, textPredictionUnknown, textPredictionLearned)
 	mix, ok := d.predictionMixOf(op)
 	if !ok {
-		return unknown, nil
+		return s.predictionFailed(d, op, errUnpredictable)
 	}
 	ctx, cancel := context.WithTimeout(ctx, predictionTimeout)
 	defer cancel()
@@ -350,17 +363,23 @@ func (s *server) predictTurn(ctx context.Context, client string, d *chatData, op
 	if err == nil {
 		result, err = s.predictions.predict(ctx, client, ref, mix.input())
 	}
+	if err != nil {
+		return s.predictionFailed(d, op, err)
+	}
+	return d.predictionTurn(op, mix, ref, result), nil
+}
+
+// predictionFailed は、予測に失敗したときの案内。続けて予測しすぎ（*chatTooFast）だけは、誤りのまま返す。
+func (s *server) predictionFailed(d *chatData, op chatOp, err error) (chatTurn, error) {
 	var fast *chatTooFast
 	switch {
 	case errors.As(err, &fast):
 		return chatTurn{}, err
 	case errors.Is(err, errUnpredictable):
-		return unknown, nil
-	case err != nil:
-		s.logf("チャット 予測できません reason=%s (%T)", providerReason(err), err)
-		return d.predictionDownTurn(op, textPredictionDown), nil
+		return d.predictionNotice(op, kindClarify, textPredictionUnknown, textPredictionLearned), nil
 	}
-	return d.predictionTurn(op, mix, ref, result), nil
+	s.logf("チャット 予測できません reason=%s (%T)", providerReason(err), err)
+	return d.predictionDownTurn(op, textPredictionDown), nil
 }
 
 // predictionNotice は、予測しなかったときの短い回答。
@@ -374,7 +393,11 @@ func (d *chatData) predictionNotice(op chatOp, kind, headline, detail string) ch
 // predictionDownTurn は、いま予測できないときの案内。同じ操作を送り直すボタンを付ける（AI の回数を使わない）。
 func (d *chatData) predictionDownTurn(op chatOp, headline string) chatTurn {
 	turn := d.predictionNotice(op, kindPredictionDown, headline, textPredictionRetry)
-	turn.reply.Actions = []chatAction{{Label: "もう一度予測する", Op: op}}
+	label := "もう一度予測する"
+	if op.Type == opSuggestMixes {
+		label = "もう一度提案する"
+	}
+	turn.reply.Actions = []chatAction{{Label: label, Op: op}}
 	return turn
 }
 

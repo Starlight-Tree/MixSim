@@ -95,7 +95,7 @@ func readFixture[T any](t *testing.T, name string) T {
 	return out
 }
 
-// loadChatFixtureData は、固定した API の応答から、チャットのデータを作る。
+// loadChatFixtureData は、固定した API の応答から、チャットのデータを作る。正解データは、予測が設定されているときの回答。
 func loadChatFixtureData(t *testing.T) *chatData {
 	t.Helper()
 	reference := readFixture[ReferenceData](t, "api/reference-data.json")
@@ -108,6 +108,7 @@ func loadChatFixtureData(t *testing.T) *chatData {
 	if err != nil {
 		t.Fatal(err)
 	}
+	d.canPredict = true
 	return d
 }
 

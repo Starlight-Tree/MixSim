@@ -18,7 +18,7 @@ var (
 	errUnpredictable = errors.New("この配合は予測できません")
 )
 
-// predictorMaxResponse は、応答の大きさの上限（モデルは約 8 KB）。
+// predictorMaxResponse は、応答の大きさの上限（モデルは約 8 KB、格子の予測は骨材 1 つで約 0.5 MB）。
 const predictorMaxResponse = 1 << 20
 
 // TrainingRow は、学習データの 1 行（配合 × 養生 × 材齢）。JSON の名前は predictor/data/training.csv の列と同じ。
@@ -74,6 +74,17 @@ type predictorPrediction struct {
 	} `json:"predictions"`
 }
 
+// predictorGrid は、/predict-many に渡す格子。材料・養生・材齢は 1 つで、mixes は容積比・水セメント比・空気量。
+type predictorGrid struct {
+	Model      json.RawMessage `json:"model"`
+	Aggregate  string          `json:"aggregate"`
+	Cement     string          `json:"cement"`
+	Curing     string          `json:"curing"`
+	AgeDays    int             `json:"age_days"`
+	Properties []string        `json:"properties"`
+	Mixes      [][3]float64    `json:"mixes"`
+}
+
 type predictorClient struct {
 	baseURL string
 	http    *http.Client
@@ -94,6 +105,20 @@ func (c *predictorClient) train(ctx context.Context, rows []TrainingRow) (out pr
 func (c *predictorClient) predict(ctx context.Context, model json.RawMessage, mix predictorMix) (out predictorPrediction, err error) {
 	err = c.call(ctx, "/predict", map[string]any{"model": model, "mix": mix}, &out)
 	return out, err
+}
+
+// predictMany は、格子をまとめて予測する。物性ごとに、mixes と同じ順の {予測値, 95% の幅の下, 上}。
+func (c *predictorClient) predictMany(ctx context.Context, grid predictorGrid) (map[string][][3]float64, error) {
+	var out map[string][][3]float64
+	if err := c.call(ctx, "/predict-many", grid, &out); err != nil {
+		return nil, err
+	}
+	for _, property := range grid.Properties {
+		if len(out[property]) != len(grid.Mixes) {
+			return nil, providerFailure(errPredictionUnavailable, "bad_response")
+		}
+	}
+	return out, nil
 }
 
 // call は、1 回呼んで、応答の JSON を out に入れる。再試行はしない。400 は配合の誤り、ほかの失敗はいま予測できないとき。

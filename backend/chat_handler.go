@@ -196,7 +196,12 @@ func (s *server) loadChatData(ctx context.Context) (*chatData, error) {
 	if err != nil {
 		return nil, err
 	}
-	return newChatData(ref, materials, mixes, results)
+	data, err := newChatData(ref, materials, mixes, results)
+	if err != nil {
+		return nil, err
+	}
+	data.canPredict = s.predictions != nil
+	return data, nil
 }
 
 func (s *server) chatTurn(w http.ResponseWriter, r *http.Request) {
@@ -279,15 +284,20 @@ func (s *server) runChatOp(w http.ResponseWriter, r *http.Request, req chatReque
 	return turn, true
 }
 
-// runOp は、操作を実行する。予測だけは、predictor を呼ぶ（client は、予測の連打を数える単位）。
+// runOp は、操作を実行する。予測と配合の提案だけは、predictor を呼ぶ（client は、予測の連打を数える単位）。
 func (s *server) runOp(ctx context.Context, client string, data *chatData, state chatState, op chatOp) (chatTurn, error) {
-	if op.Type != opPredictMix {
+	answer := s.predictTurn
+	switch op.Type {
+	case opPredictMix:
+	case opSuggestMixes:
+		answer = s.suggestTurn
+	default:
 		return data.execute(state, op)
 	}
 	if err := data.validateOp(op); err != nil {
 		return chatTurn{}, err
 	}
-	turn, err := s.predictTurn(ctx, client, data, op)
+	turn, err := answer(ctx, client, data, op)
 	if err != nil {
 		return chatTurn{}, err
 	}

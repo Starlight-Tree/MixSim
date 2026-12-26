@@ -32,8 +32,9 @@ var (
 		"0.348737 0.307718 0.395224", "0.071322 0.053554 0.094986", "0.462737 0.328008 0.652805")
 )
 
-// learnedRangesJSON は、本物のモデルの ranges（空気量を聞き返す 2 つの骨材だけ）。
-const learnedRangesJSON = `{"黒曜石パーライト":{"volume_ratio":[2.8,5.4],"water_cement_pct":[42.0,60.0],"air_pct":[4.2,24.4],"aggregate_bulk_l":[800.7444180108561,1060.9322706846804]},` +
+// learnedRangesJSON は、本物のモデルの ranges。
+const learnedRangesJSON = `{"真珠岩パーライト":{"volume_ratio":[3.6,6.7],"water_cement_pct":[45.0,64.0],"air_pct":[10.5,31.0],"aggregate_bulk_l":[896.2817381084816,1083.673073021007]},` +
+	`"黒曜石パーライト":{"volume_ratio":[2.8,5.4],"water_cement_pct":[42.0,60.0],"air_pct":[4.2,24.4],"aggregate_bulk_l":[800.7444180108561,1060.9322706846804]},` +
 	`"発泡スチロールビーズ（50倍）":{"volume_ratio":[3.1,5.9],"water_cement_pct":[29.0,44.0],"air_pct":[9.1,27.5],"aggregate_bulk_l":[860.673458039733,1064.00263701295]}}`
 
 // newPredictEnv は、予測つきのチャット。interpreter が nil なら、自由入力は使えない（ボタンだけ）。
@@ -553,7 +554,7 @@ func TestPredictionLimits(t *testing.T) {
 func TestPredictionResultsAreBounded(t *testing.T) {
 	service := newPredictionService(&memoryPredictions{}, nil, t.Logf)
 	for i := range maxRememberedPredictions + 10 {
-		service.entryOf(predictorMix{VolumeRatio: float64(i)})
+		service.entryOf(resultKey{mix: predictorMix{VolumeRatio: float64(i)}})
 	}
 	if len(service.results) != maxRememberedPredictions {
 		t.Errorf("覚えた数 = %d", len(service.results))

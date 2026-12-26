@@ -52,6 +52,40 @@ def test_学習したモデルを渡すと予測が返る(url, rows, model):
         assert (p["value"], p["low"], p["high"]) == pytest.approx((want.value, want.low, want.high), rel=1e-6)
 
 
+def many(model, change: dict) -> dict:
+    """/predict-many の本文（材料は MIX と同じ）。"""
+    return {
+        "model": model.to_json(), "aggregate": MIX["aggregate"], "cement": MIX["cement"], "curing": CURINGS[0], "age_days": 28,
+        "properties": ["strength", "conductivity"], "mixes": [[5, 52, 18.7]], **change,
+    }
+
+
+@pytest.mark.parametrize(("aggregate", "cement"), [("真珠岩パーライト", "普通ポルトランドセメント"), ("黒曜石パーライト", "早強ポルトランドセメント")])
+def test_まとめた予測は_1_件ずつの予測と同じ(url, model, aggregate, cement):
+    grid = [[ratio, water, air] for ratio in (3.6, 4.7, 6.7) for water in (45, 53, 64) for air in (11, 20, 31)]
+    singles = [
+        server.predict({"model": model.to_json(), "mix": {"aggregate": aggregate, "cement": cement, "volume_ratio": r, "water_cement_pct": w, "air_pct": a}})
+        for r, w, a in grid
+    ]
+    for curing in CURINGS:
+        for age in AGES:
+            status, got = post(f"{url}/predict-many", many(model, {"aggregate": aggregate, "cement": cement, "curing": curing, "age_days": age, "mixes": grid}))
+            assert (status, list(got)) == (200, ["strength", "conductivity"])
+            for prop, values in got.items():
+                want = [p for s in singles for p in s["predictions"] if (p["curing"], p["age_days"], p["property"]) == (curing, age, prop)]
+                assert len(values) == len(want) == len(grid)
+                for row, p in zip(values, want):
+                    assert row == pytest.approx([p["value"], p["low"], p["high"]], rel=1e-9)
+
+
+@pytest.mark.parametrize(("change", "status"), [
+    ({"aggregate": "砂"}, 400), ({"cement": "砂"}, 400), ({"mixes": [[5, 52, 18.7], [-1, 52, 18.7]]}, 400), ({"mixes": [[5, 52]]}, 400),
+    ({"curing": "蒸気養生"}, 422), ({"age_days": 14}, 422), ({"properties": ["曲げ強度"]}, 422), ({"mixes": []}, 422), ({"model": {"format": 0}}, 422),
+])
+def test_まとめて予測できない本文を断る(url, model, change, status):
+    assert post(f"{url}/predict-many", many(model, change))[0] == status
+
+
 def test_範囲外の項目を返す(url, model):
     status, got = post(f"{url}/predict", {"model": model.to_json(), "mix": {**MIX, "water_cement_pct": 80}})
     assert status == 200

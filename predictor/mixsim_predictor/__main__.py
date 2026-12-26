@@ -5,7 +5,7 @@
     python -m mixsim_predictor train model.json    学習して、モデルを JSON で保存する
     python -m mixsim_predictor predict model.json --aggregate 真珠岩パーライト --cement 普通ポルトランドセメント \\
         --volume-ratio 5 --water-cement 52 --air 18.7
-    python -m mixsim_predictor serve               HTTP で受ける（POST /train と /predict。ポートは PORT。既定 8000）
+    python -m mixsim_predictor serve               HTTP で受ける（POST /train・/predict・/predict-many。ポートは PORT。既定 8000）
 """
 
 from __future__ import annotations

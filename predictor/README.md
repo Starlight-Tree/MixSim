@@ -4,7 +4,7 @@
 
 **学習データは、すべて自分で作った式から出した架空の値です。ここに出てくる「ずれ」は、その式に対する数字で、現実のコンクリートに対する精度ではありません。実際の配合の判断には使えません。**
 
-API の `POST /api/predictions`（[docs/api.md](../docs/api.md#予測)）が、HTTP で呼びます。画面は、まだ使っていません。
+API の `POST /api/predictions`（[docs/api.md](../docs/api.md#予測)）と、チャットの予測・配合の提案（[docs/api.md](../docs/api.md#チャットの予測)）が、HTTP で呼びます。
 
 ## 使い方
 
@@ -33,6 +33,9 @@ DB にも秘密にもつながらず、何も覚えません。学習データ�
 |---|---|---|
 | `POST /train` | `{"rows":[…]}`（1 行は `data/training.csv` と同じ列） | `model`（学習したモデル）と `scores`（交差検証の、物性ごとの誤差） |
 | `POST /predict` | `{"model":…,"mix":{"aggregate","cement","volume_ratio","water_cement_pct","air_pct"}}` | `predictions`（養生 × 材齢 × 物性の値と 95% の幅）と `out_of_range`（範囲外の項目） |
+| `POST /predict-many` | `{"model":…,"aggregate","cement","curing","age_days","properties":["strength","conductivity"],"mixes":[[容積比, 水セメント比, 空気量],…]}` | 物性ごとの `[[予測値, 95% の幅の下, 上],…]`（順は `mixes` と同じ） |
+
+`/predict-many` は、材料・養生・材齢が同じ配合を、1 回でまとめて予測します（API が、目標に合う配合を探すときに使います）。値は `/predict` と同じです。学習した範囲の外かどうかは返しません（呼ぶ側が、範囲の中の配合だけを渡します）。本文の上限は、どの経路も 1 MB です。
 
 予測できない配合（学習していない材料、おかしい値）は 400、学習データやモデルを読めないときは 422 です。
 

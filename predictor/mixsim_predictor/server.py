@@ -1,4 +1,4 @@
-"""HTTP の入口。POST /train（学習と交差検証）と POST /predict（予測）だけ。
+"""HTTP の入口。POST /train（学習と交差検証）・/predict（予測）・/predict-many（まとめて予測）だけ。
 
 DB にも秘密にもつながらず、何も覚えない。学習データとモデルは、呼ぶ側（Go の API）が毎回渡す。
 """
@@ -49,7 +49,23 @@ def predict(body: dict) -> dict:
     }
 
 
-ROUTES = {"/train": train, "/predict": predict}
+def predict_many(body: dict) -> dict:
+    """{"model", "aggregate", "cement", "curing", "age_days", "properties", "mixes": [[容積比, 水セメント比, 空気量], …]}
+    → 物性ごとの [[予測値, 95% の幅の下, 上], …]。順は mixes と同じ。値は /predict と同じで、範囲の外かは見ない。
+    """
+    model = Model.from_json(body["model"])
+    aggregate, cement = body["aggregate"], body["cement"]
+    if aggregate not in model.ranges:
+        raise MixError(f"{aggregate} は学習していない")
+    try:
+        mixes = [Mix(aggregate, cement, *row) for row in body["mixes"]]
+    except (TypeError, ValueError) as e:
+        raise MixError(str(e)) from e
+    found = model.predict_many(mixes, body["curing"], body["age_days"], body["properties"])
+    return {prop: [[p.value, p.low, p.high] for p in predictions] for prop, predictions in found.items()}
+
+
+ROUTES = {"/train": train, "/predict": predict, "/predict-many": predict_many}
 
 
 class Handler(BaseHTTPRequestHandler):

@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 import numpy as np
@@ -111,16 +112,22 @@ class Model:
         return cls(mixes, values)
 
     def predict(self, mix: Mix, curing: str, age: int) -> dict[str, Prediction]:
+        return {prop: found[0] for prop, found in self.predict_many([mix], curing, age, PROPERTIES).items()}
+
+    def predict_many(self, mixes: list[Mix], curing: str, age: int, properties: Iterable[str]) -> dict[str, list[Prediction]]:
+        """物性ごとの予測。順は mixes と同じ。"""
         if curing not in CURINGS:
             raise ValueError(f"知らない養生: {curing}（使えるのは {'・'.join(CURINGS)}）")
         if age not in AGES:
             raise ValueError(f"材齢 {age} 日は予測できない（使えるのは {'・'.join(map(str, AGES))} 日）")
-        x = np.array([features(mix)])
+        x = np.array([features(m) for m in mixes])
         out = {}
-        for prop in PROPERTIES:
+        for prop in properties:
             mean, std = self._gps[curing, age, prop].predict(x, return_std=True)
-            m, half = float(mean[0]), self._spread * float(std[0])
-            out[prop] = Prediction(math.exp(m), math.exp(m - half), math.exp(m + half))
+            out[prop] = [
+                Prediction(math.exp(m), math.exp(m - half), math.exp(m + half))
+                for m, half in zip(mean.tolist(), (self._spread * std).tolist())
+            ]
         return out
 
     def out_of_range(self, mix: Mix) -> list[OutOfRange]:

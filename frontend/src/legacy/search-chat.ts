@@ -6,6 +6,7 @@ import "./chat-parts.ts"; // 実行順: 1 つ前のファイル。必ず最初�
 import { MIXES, typeNameOf, statusLine } from "./script.ts";
 import { shortMixName, createSummary } from "./report.ts";
 import {
+  PLAN,
   parseRequest,
   quantityM3,
   plainNumber,
@@ -34,7 +35,16 @@ function setDeclinedSuggestion(value: string | null) {
 const MAKE_INTENT =
   /(?:作り|つくり|打ち|打設し|施工し|断熱し|使い)たい|(?:作る|打つ)(?:には|場合|なら|予定)|(?:作ります|打ちます|施工します)|配合を(?:決め|考え|作り|提案して)|シミュレーション(?:し|を|で)|ガイドモード(?:で|に|を)/;
 
-const isMakeIntent = (text: string, found: Found) => MAKE_INTENT.test(text) || Boolean(found.quantity);
+// 新しい配合の提案を求める発話は、案内を出さずに API に送る（目標に合う配合を、すぐに答える）。
+// 提案できるのは断熱コンクリートだけなので、熱伝導率の数値の目標か、「断熱コンクリート」と数値の目標があるとき。ガイドを名指しした文と、ほかの種類は送らない
+function asksNewMix(text: string, { target, quantity, typeId }: Found) {
+  if (!/提案して|考えて|新しい配合/.test(text) || /ガイドモード|シミュレーション/.test(text) || quantity) return false;
+  const conductivity = typeof target?.conductivity === "number";
+  if (typeId === undefined) return conductivity;
+  return typeId === PLAN.type_id && (conductivity || typeof target?.strength === "number");
+}
+
+const isMakeIntent = (text: string, found: Found) => (MAKE_INTENT.test(text) || Boolean(found.quantity)) && !asksNewMix(text, found);
 
 function carriedLinesOf(text: string, found: Found) {
   const lines: string[] = [];

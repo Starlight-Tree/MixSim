@@ -13,7 +13,7 @@ import {
   addChatDivider, addChatMessage, addUserChoice, chatBusy, createChatButton, getLastSentAt, revealChat, setMode, showWaiting, startGuideChat,
 } from "./simulate.ts";
 import {
-  actionLabeled, createFollowUps, createPremiseRow, currentPromptHint, guideBlockOf, guideStep, markPickedCandidate, reshowChoices, setGuideState, showGuideReply,
+  actionLabeled, addCellSubs, createFollowUps, createPremiseRow, currentPromptHint, guideBlockOf, guideStep, markPickedCandidate, reshowChoices, setGuideState, showGuideReply,
   showSteps,
 } from "./guide-view.ts";
 import { numericOpOf } from "./guide-input.ts";
@@ -106,7 +106,9 @@ function blockOf(block: TurnBlock) {
   if (block.type === "table") {
     const columns = listOf(block.columns).map(({ label, align }) => ({ label, className: alignClassOf(align) }));
     const rows = listOf(block.rows).map((row) => row.map((cell): Cell => cell.t));
-    return createReportTable(block.label ?? block.title ?? "表", columns, rows);
+    const table = createReportTable(block.label ?? block.title ?? "表", columns, rows);
+    addCellSubs(table, block);
+    return table;
   }
   // facts は項目と値、notes は名前ごとの説明
   const items = listOf(block.items);

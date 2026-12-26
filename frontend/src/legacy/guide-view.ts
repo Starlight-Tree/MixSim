@@ -56,14 +56,18 @@ function tableOf(block: TurnBlock) {
   const columns = listOf(block.columns).map(({ label, align }) => ({ label, className: alignClassOf(align) }));
   const rows = listOf(block.rows).map((row) => row.map((cell): Cell => cell.t));
   const table = createReportTable(block.label ?? block.title ?? "表", columns, rows, TABLE_CLASSES[block.id ?? ""] ?? "");
-  // 名前のマスの補足（かさ容積・水の扱いなど）は、名前の下に小さく添える
+  addCellSubs(table, block);
+  return table;
+}
+
+// マスの補足（かさ容積・水の扱い・予測の幅など）は、名前や値の下に小さく添える
+function addCellSubs(table: Element, block: TurnBlock) {
   const bodyRows = table.querySelectorAll("tbody tr");
   listOf(block.rows).forEach((row, index) => {
-    const sub = row[0]?.sub;
-    const cell = sub ? bodyRows[index]?.children[0] : null;
-    if (sub && cell) cell.append(createElement("span", "cell-sub", sub));
+    row.forEach(({ sub }, column) => {
+      if (sub) bodyRows[index]?.children[column]?.append(createElement("span", "cell-sub", sub));
+    });
   });
-  return table;
 }
 
 function factsOf(block: TurnBlock) {
@@ -635,6 +639,6 @@ const currentGuideField = () => guideField;
 const guideStep = (state: Record<string, unknown> | null) => (typeof state?.step === "string" ? state.step : null);
 
 export {
-  showGuideReply, setGuideState, reshowChoices, resetGuideView, renderGuideTrail, markPickedCandidate, guideBlockOf, createPremiseRow,
+  showGuideReply, setGuideState, reshowChoices, resetGuideView, renderGuideTrail, markPickedCandidate, guideBlockOf, addCellSubs, createPremiseRow,
   createFollowUps, createReportSheet, createReportStage, showSteps, currentGuideTitle, currentGuideField, currentPromptHint, guideStep, actionLabeled,
 };

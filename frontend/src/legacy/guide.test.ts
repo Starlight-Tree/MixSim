@@ -83,7 +83,7 @@ describe("通しの道（分野 → 断熱性 → 強度 → 候補の表 → �
     // 緩和案: 理由の文（summary）と、ゆるめる条件の選択肢
     expect(textOf(lastBot())).toContain("この条件を満たす配合は、今のデータにありません。");
     expect(textOf(lastBot().querySelector(".report-summary")!)).toContain("両立しません");
-    expect(panelOptions()).toEqual(["断熱は不要にする", "圧縮強度を 0.80 以上に下げる", "条件を直す"]);
+    expect(panelOptions()).toEqual(["断熱は不要にする", "圧縮強度を 0.80 以上に下げる", "この目標で、新しい配合を提案する", "条件を直す"]);
     expect(document.querySelector("#chat-panel-slot .chat-option--other")).toBeNull();
 
     await play("relax", { api, from: 4 });

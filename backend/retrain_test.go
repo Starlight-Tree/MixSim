@@ -296,6 +296,10 @@ func TestRetrainRunsOnce(t *testing.T) {
 	if got := e.must(t, http.StatusConflict, e.send(http.MethodPost, "/api/prediction-models", "good", "")); !strings.Contains(got, `"code":"training"`) {
 		t.Errorf("学習中の 2 回目 = %s", got)
 	}
+	// 学習の途中の切り替えも断る（学習の完了が、選んだ版を上書きするため）
+	if got := e.must(t, http.StatusConflict, e.send(http.MethodPost, "/api/prediction-models/1/activate", "good", "")); !strings.Contains(got, `"code":"training"`) {
+		t.Errorf("学習中の切り替え = %s", got)
+	}
 	close(release)
 	e.must(t, http.StatusCreated, <-first)
 	if e.fake.calls["/train"] != 2 || len(e.list(t).Models) != 2 { // 最初の版と、学習し直しの 1 回
@@ -313,4 +317,44 @@ func TestRetrainRunsOnce(t *testing.T) {
 		t.Errorf("失敗のあとの一覧 = %+v", got)
 	}
 	e.retrain(t)
+}
+
+// 学習を保存する間に、登録した新しい配合が取り消されても、版は残る（その配合の予測だけを飛ばす）。
+func TestRetrainSkipsAMixCancelledMeanwhile(t *testing.T) {
+	e := newRetrainEnv(t)
+	e.must(t, http.StatusCreated, e.register(t, newMixBody(1)))
+	e.wantStrength(t, "最初", "1", 1)
+
+	// DeleteMeasurement と同じ行を消して、確定の前で止める
+	tx, err := e.conn.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sql := range []string{
+		"SELECT 1 FROM mixes WHERE id = 8 FOR UPDATE",
+		"DELETE FROM test_results WHERE specimen_id IN (SELECT id FROM specimens WHERE batch_id = 8)",
+		"DELETE FROM specimens WHERE batch_id = 8", "DELETE FROM batch_results WHERE batch_id = 8", "DELETE FROM batch_materials WHERE batch_id = 8",
+		"DELETE FROM batches WHERE id = 8", "DELETE FROM mix_materials WHERE mix_id = 8", "DELETE FROM mixes WHERE id = 8",
+	} {
+		if _, err := tx.Exec(t.Context(), sql); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() { done <- e.send(http.MethodPost, "/api/prediction-models", "good", "") }()
+	for waiting := 0; waiting == 0; {
+		if len(done) > 0 {
+			t.Fatalf("取り消しを待たずに終わった: %s", (<-done).Body)
+		}
+		if err := tx.QueryRow(t.Context(), "SELECT count(*) FROM pg_locks WHERE NOT granted").Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	e.must(t, http.StatusCreated, <-done)
+	if got := e.savedPredictions(t); len(got) != 8 {
+		t.Errorf("残した予測 = %v", got)
+	}
 }

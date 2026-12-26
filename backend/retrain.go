@@ -17,7 +17,7 @@ import (
 )
 
 var (
-	// errTraining は、ほかの学習が動いているとき。
+	// errTraining は、ほかの学習（か、版の切り替え）が動いているとき。
 	errTraining = errors.New("training")
 	// errNothingNew は、登録した測定値が、いちばん新しい版の学習から変わっていないとき。
 	errNothingNew = errors.New("nothing new")
@@ -415,14 +415,20 @@ func (s *server) createPredictionModel(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) activatePredictionModel(w http.ResponseWriter, r *http.Request) {
+	// 学習の途中で切り替えると、学習の完了が、選んだ版を上書きしてしまうので、断る
+	if !s.predictions.training.TryLock() {
+		s.predictionFailure(w, r, errTraining)
+		return
+	}
+	defer s.predictions.training.Unlock()
 	id, err := pathID(r)
 	if err == nil {
 		err = s.predictions.store.ActivatePredictionModel(r.Context(), id)
+		s.predictions.forgetModel() // 失敗でも捨てる（確定の応答だけが届かないことがある）
 	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	s.predictions.forgetModel()
 	w.WriteHeader(http.StatusNoContent)
 }

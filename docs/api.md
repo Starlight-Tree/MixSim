@@ -518,7 +518,7 @@ curl -s http://localhost:8600/api/predictions -H 'Content-Type: application/json
 |---|---|---|
 | `GET /api/prediction-models` | 200。版の一覧（新しい順）と、`pending`（使っている版の学習と、いまの登録で、違っている記録の数。取り消した分も数える） | |
 | `POST /api/prediction-models` | 201。学習して、新しい版として保存する | 409 `training`（ほかの学習が動いている）・409 `unchanged`（登録が、いちばん新しい版の学習から変わっていない） |
-| `POST /api/prediction-models/{id}/activate` | 204。その版に切り替える | 404（版がない） |
+| `POST /api/prediction-models/{id}/activate` | 204。その版に切り替える | 404（版がない）・409 `training`（学習が動いている。切り替えても、学習の完了で上書きされるため） |
 
 ```jsonc
 // POST の 201

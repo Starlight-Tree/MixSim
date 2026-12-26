@@ -485,12 +485,12 @@ func (s pgStore) SavePredictionModel(ctx context.Context, model newPredictionMod
 	return err
 }
 
-// queuePredictions は、登録の配合の予測を入れる。もうある行と、途中で取り消された配合は、飛ばす。
+// queuePredictions は、登録の配合の予測を入れる。もうある行と、途中で取り消された配合は、飛ばす（取り消しの途中なら、FOR KEY SHARE が終わるのを待つ）。
 func queuePredictions(batch *pgx.Batch, modelID int, rows []mixPrediction) {
 	for _, p := range rows {
 		batch.Queue(`
 			INSERT INTO predictions (model_id, mix_id, mix_type_id, curing_condition_id, property_id, age_days, moisture_state, value, low, high)
-			SELECT $1, id, mix_type_id, $3, $4, $5, $6, $7, $8, $9 FROM mixes WHERE id = $2
+			SELECT $1, id, mix_type_id, $3, $4, $5, $6, $7, $8, $9 FROM mixes WHERE id = $2 FOR KEY SHARE
 			ON CONFLICT DO NOTHING`,
 			modelID, p.MixID, p.CuringID, p.PropertyID, p.AgeDays, p.Moisture, p.Value, p.Low, p.High)
 	}

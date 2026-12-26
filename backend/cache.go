@@ -63,6 +63,16 @@ func (c *cached[T]) get(ctx context.Context, now func() time.Time, ttl time.Dura
 	return mine.value, mine.err
 }
 
+// fresh は、覚えている値。覚えていないか、古ければ ok が false（読み直しはしない）。
+func (c *cached[T]) fresh(now func() time.Time) (value T, ok bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !now().Before(c.expires) {
+		return value, false
+	}
+	return c.value, true
+}
+
 func (c *cached[T]) finish(mine *loading[T], now func() time.Time, ttl time.Duration) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

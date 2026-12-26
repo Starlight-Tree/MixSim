@@ -87,7 +87,7 @@ func TestPredictionTrainsOnceAndKeepsTheModel(t *testing.T) {
 		`"out_of_range":[{"item":"air_content_pct","value":40,"low":5.123,"high":31}],` +
 		`"predictions":[{"curing_condition_id":1,"property_id":3,"age_days":28,"value":0.48,"low":0.469,"high":0.492},` +
 		`{"curing_condition_id":2,"property_id":1,"age_days":7,"value":1.2,"low":1,"high":1.4}]}`
-	// 2 つ目の API は、作り直したプロセスの代わり（DB のモデルを使い、学習し直さない）
+	// 2 つ目の API は、作り直したプロセスの代わり（DB のモデルを使い、学習し直さない）。同じ条件の 2 回目は、覚えた結果を返す
 	for range 2 {
 		api := predictionAPI(t, db, newPredictionService(db, client, t.Logf))
 		for range 2 {
@@ -96,7 +96,7 @@ func TestPredictionTrainsOnceAndKeepsTheModel(t *testing.T) {
 			}
 		}
 	}
-	if fake.calls["/train"] != 1 || fake.calls["/predict"] != 4 {
+	if fake.calls["/train"] != 1 || fake.calls["/predict"] != 2 {
 		t.Errorf("呼び出し = %v", fake.calls)
 	}
 

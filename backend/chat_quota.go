@@ -23,6 +23,8 @@ const (
 	// 同じ人の 1 分あたりの回数、全体の同時の数（同じ人の同時は 1）
 	chatPerUserPerMinute = 6
 	chatGlobalConcurrent = 4
+	// 予測の計算の、全体の 1 分あたりの回数。予測はログインも日の回数も要らず、同じ人の単位（接続元）は偽れるので、全体でも止める
+	predictionAllPerMinute = 20
 	// 古い行は、全体の行が新しくできた回に、この日数より前を消す
 	chatUsageKeepDays = 90
 )
@@ -81,16 +83,24 @@ func (s pgStore) ReserveChatCall(ctx context.Context, day time.Time, subject str
 
 // chatLimiter は、同時と短時間の連打の数え方（メモリー）と、その日に上限へ達した人・全体の記憶。
 type chatLimiter struct {
-	mu        sync.Mutex
-	now       func() time.Time
-	inflight  map[string]bool
-	recent    map[string][]time.Time
-	global    int
-	exhausted map[string]bool // 日付|subject
+	mu           sync.Mutex
+	now          func() time.Time
+	inflight     map[string]bool
+	recent       map[string][]time.Time
+	global       int
+	allPerMinute int             // 全体の 1 分あたりの回数（0 は数えない）
+	exhausted    map[string]bool // 日付|subject
 }
 
 func newChatLimiter(now func() time.Time) *chatLimiter {
 	return &chatLimiter{now: now, inflight: map[string]bool{}, recent: map[string][]time.Time{}, exhausted: map[string]bool{}}
+}
+
+// newPredictionLimiter は、予測の計算の連打の見張り（predictions.go）。チャットと同じ数え方に、全体の 1 分あたりの上限を足す。
+func newPredictionLimiter(now func() time.Time) *chatLimiter {
+	l := newChatLimiter(now)
+	l.allPerMinute = predictionAllPerMinute
+	return l
 }
 
 // chatTooFast は、同時・短時間の連打で断るとき。retry は、待つ秒数（切り上げ）。
@@ -109,14 +119,16 @@ func (l *chatLimiter) acquire(subject string) (release func(), err error) {
 	if l.global >= chatGlobalConcurrent {
 		return nil, &chatTooFast{retry: time.Second}
 	}
-	recent := l.recent[subject][:0:0]
-	for _, at := range l.recent[subject] {
-		if now.Sub(at) < time.Minute {
-			recent = append(recent, at)
-		}
-	}
+	recent := l.lastMinute(subject, now)
 	if len(recent) >= chatPerUserPerMinute {
 		return nil, &chatTooFast{retry: time.Minute - now.Sub(recent[0])}
+	}
+	if l.allPerMinute > 0 {
+		all := l.lastMinute(chatSubjectAll, now)
+		if len(all) >= l.allPerMinute {
+			return nil, &chatTooFast{retry: time.Minute - now.Sub(all[0])}
+		}
+		l.recent[chatSubjectAll] = append(all, now)
 	}
 	l.recent[subject] = append(recent, now)
 	l.sweep(now)
@@ -128,6 +140,17 @@ func (l *chatLimiter) acquire(subject string) (release func(), err error) {
 		delete(l.inflight, subject)
 		l.global--
 	}, nil
+}
+
+// lastMinute は、その人（全体は chatSubjectAll）の、1 分以内の記録。
+func (l *chatLimiter) lastMinute(subject string, now time.Time) []time.Time {
+	recent := l.recent[subject][:0:0]
+	for _, at := range l.recent[subject] {
+		if now.Sub(at) < time.Minute {
+			recent = append(recent, at)
+		}
+	}
+	return recent
 }
 
 // sweep は、1 分より前の記録だけの人を忘れる（人数分の記憶が増え続けないように。多いときだけ流す）。

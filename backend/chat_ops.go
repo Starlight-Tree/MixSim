@@ -1,7 +1,7 @@
 package main
 
 // チャットの操作（Execute）。AI は発話を操作に翻訳するだけで、計算・結論・表はここで作る（docs/api.md「チャット」）。
-// 通常の会話の 3 操作（登録の配合を答える・比べる／熱伝導率・強度で絞る／材料を答える・比べる）。
+// 通常の会話の操作は、登録の配合を答える・比べる／熱伝導率・強度で絞る／材料を答える・比べる／配合の条件から物性を予測する（chat_predict.go）。
 // 文の組み立ては、画面の JS（frontend/public/legacy/ask.js の mixAnswer・filterAnswer・materialAnswer）と同じ文字にする。
 // ガイドの操作（guideOps）の計算と流れは、guide_*.go にある。
 
@@ -18,6 +18,7 @@ const (
 	opLookupMixes    = "lookup_mixes"
 	opSearchMixes    = "search_mixes"
 	opLookupMaterial = "lookup_materials"
+	opPredictMix     = "predict_mix"
 	opClarify        = "clarify"
 	opOutOfScope     = "out_of_scope"
 	// あいさつ・お礼・使い方の質問（AI が選ぶだけ。返事は固定の文）
@@ -78,6 +79,10 @@ type chatOp struct {
 	SortBy          string   `json:"sort_by,omitempty"`
 	Order           string   `json:"order,omitempty"`
 
+	// 予測（predict_mix）だけ。比（P:C・B:C）は、下の Ratio
+	WaterCementPct *float64 `json:"water_cement_pct,omitempty"`
+	AirContentPct  *float64 `json:"air_content_pct,omitempty"`
+
 	// ガイドの操作（ボタン専用）。条件（start_guide・new_design・guide_apply）は、画面の Found と同じ項目
 	NoConductivity bool          `json:"no_conductivity,omitempty"` // 断熱は条件にしない
 	NoStrength     bool          `json:"no_strength,omitempty"`     // 強度は指定しない
@@ -96,9 +101,10 @@ type chatOp struct {
 	Step           string        `json:"step,omitempty"`     // guide_redo
 }
 
-// hasGuideFields は、ガイドの操作だけが使う項目があるか（検索の操作には付けない）。
+// hasGuideFields は、ガイドか予測の操作だけが使う項目があるか（検索の操作には付けない）。
 func (op chatOp) hasGuideFields() bool {
-	return op.NoConductivity || op.NoStrength || op.SparePct != nil || op.MixerL != nil || op.Quantity != nil || op.Ratio != nil ||
+	return op.WaterCementPct != nil || op.AirContentPct != nil ||
+		op.NoConductivity || op.NoStrength || op.SparePct != nil || op.MixerL != nil || op.Quantity != nil || op.Ratio != nil ||
 		op.Nominal != nil || op.Beads || op.Priority != "" || op.More || op.OtherField != "" || op.Field != "" || op.PickKey != "" ||
 		op.Mode != "" || op.Step != ""
 }
@@ -138,6 +144,7 @@ type chatItem struct {
 }
 
 // chatBlock は、回答の部品。type は table・facts（項目と値の並び）・notes（名前ごとの説明）。
+// 予測は、warning（学習した範囲の外の項目。title と items。結論のすぐ下に出す）も使う。
 // ガイドは、summary（結論の文。title が太字、text が続き）・paragraph・note（text）・
 // section（title の見出しの下に children）・strength_curve・conductivity_chart（グラフの値。描画は画面と PDF）も使う。
 type chatBlock struct {
@@ -203,6 +210,9 @@ const (
 	kindMixLookup      = "mix_lookup"
 	kindSearchResult   = "search_result"
 	kindMaterialLookup = "material_lookup"
+	kindPrediction     = "prediction"
+	// いま予測できない（predictor が止まっている・時間切れ・続けて予測しすぎ）
+	kindPredictionDown = "prediction_unavailable"
 	kindClarify        = "clarify"
 	kindOutOfScope     = "out_of_scope"
 	kindSmalltalk      = "smalltalk"
@@ -307,6 +317,8 @@ func (d *chatData) validateOp(op chatOp) error {
 		if op.hasGuideFields() {
 			return errChatOp
 		}
+	case opPredictMix:
+		return d.validatePredictOp(op)
 	default:
 		if slices.Contains(guideOps, op.Type) {
 			return d.validateGuideOp(op)
@@ -397,7 +409,7 @@ func (d *chatData) conditionOf(op chatOp) chatCondition {
 
 /* ---------- 実行 ---------- */
 
-// execute は、状態と操作から、回答と次の状態を作る。状態は、呼ぶ側が検査したもの。
+// execute は、状態と操作から、回答と次の状態を作る。状態は、呼ぶ側が検査したもの。予測（predict_mix）は、predictor を呼ぶので server.runOp。
 func (d *chatData) execute(state chatState, op chatOp) (chatTurn, error) {
 	if err := d.validateOp(op); err != nil {
 		return chatTurn{}, err
@@ -411,14 +423,21 @@ func (d *chatData) execute(state chatState, op chatOp) (chatTurn, error) {
 		turn = d.lookupMixes(op)
 	case opSearchMixes:
 		turn = d.searchMixes(op)
-	default:
+	case opLookupMaterial:
 		turn = d.lookupMaterials(op)
+	default:
+		return chatTurn{}, errChatOp
 	}
+	return d.answered(state, turn), nil
+}
+
+// answered は、通常の会話の回答に、次の状態を付ける。
+func (d *chatData) answered(state chatState, turn chatTurn) chatTurn {
 	// 直前の回答の配合を覚える（材料の回答は空に戻る）。ガイドの状態（モード・設計・進み）は、そのまま残す
 	state.RecentMixIDs = turn.state.RecentMixIDs
 	turn.state = state
 	d.inGuideAnswer(&turn)
-	return turn, nil
+	return turn
 }
 
 func (d *chatData) mixRef(mix *Mix) chatRef {
@@ -706,6 +725,11 @@ func (d *chatData) recipeBlocks(plan *chatPlan) []chatBlock {
 	)
 	facts := chatBlock{Type: "facts", ID: "mix_facts", Title: "この配合（1 m³）", Items: items}
 
+	return []chatBlock{facts, d.recipeTable(plan)}
+}
+
+// recipeTable は、1 m³ の量の表。
+func (d *chatData) recipeTable(plan *chatPlan) chatBlock {
 	var rows [][]chatCell
 	for _, u := range plan.units {
 		value, text, ok := d.tableAmount(u.material, *u.kg, plan.mix)
@@ -715,12 +739,11 @@ func (d *chatData) recipeBlocks(plan *chatPlan) []chatBlock {
 		}
 		rows = append(rows, []chatCell{textCell(d.materialLabel(u.material)), amount, numberCell(*u.kg, smallText(*u.kg))})
 	}
-	recipe := table("mix_recipe", "1 m³ あたりの量", []chatColumn{
+	return table("mix_recipe", "1 m³ あたりの量", []chatColumn{
 		{Key: "material", Label: "材料", Align: "name"},
 		{Key: "amount", Label: "量 (/m³)", Align: "num"},
 		{Key: "mass_kg", Label: "質量 (kg)", Align: "num"},
 	}, rows)
-	return []chatBlock{facts, recipe}
 }
 
 /* ---------- 熱伝導率・強度で絞る ---------- */

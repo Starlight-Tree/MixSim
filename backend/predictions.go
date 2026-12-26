@@ -4,6 +4,8 @@ package main
 //   - 計算は predictor（Python）。DB の読み書きは、ここ（Go）だけがする。
 //   - 学習したモデルが DB に無ければ、最初の予測のときに、学習データ（training_mixes・training_results）で 1 回学習して保存する。
 //   - モデルは、API のプロセスが覚える。predictor が止まっていても、呼ばれる回数で DB への問い合わせは増えない。
+//   - 同じ条件の結果も覚える。計算する回数は、接続元ごとと全体で絞る（ログインも日の回数も要らないため）。
+// チャットの予測（predict_mix。chat_predict.go）も、ここの predict を通る。
 
 import (
 	"context"
@@ -12,8 +14,12 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"sync"
 	"time"
 )
+
+// maxRememberedPredictions は、結果を覚える条件の数の上限。
+const maxRememberedPredictions = 256
 
 // predictionTimeout は、1 回の予測の全体の上限（チャットの chatTotalTimeout と同じ考え。WriteTimeout の 30 秒より短く）。
 const predictionTimeout = 22 * time.Second
@@ -56,12 +62,19 @@ type predictionService struct {
 	predictor *predictorClient
 	logf      func(string, ...any)
 	now       func() time.Time
+	limiter   *chatLimiter
 	basis     cached[predictionBasis]
 	model     cached[*PredictionModel]
+
+	mu      sync.Mutex
+	results map[predictorMix]*cached[PredictionResult] // 条件ごとの結果（使うモデルを替えたら、ここも空にする）
 }
 
 func newPredictionService(store predictionStore, predictor *predictorClient, logf func(string, ...any)) *predictionService {
-	return &predictionService{store: store, predictor: predictor, logf: logf, now: time.Now}
+	return &predictionService{
+		store: store, predictor: predictor, logf: logf, now: time.Now,
+		limiter: newPredictionLimiter(time.Now), results: map[predictorMix]*cached[PredictionResult]{},
+	}
 }
 
 // newPredictionsFromEnv は、PREDICTOR_URL（predictor の URL）を読む。空・形が不正なら nil（予測だけが使えない。起動は止めない）。
@@ -127,7 +140,77 @@ func (p *predictionService) trainFirst(ctx context.Context, rows []TrainingRow) 
 	return nil
 }
 
-func (p *predictionService) predict(ctx context.Context, ref ReferenceData, mix predictorMix) (PredictionResult, error) {
+// remembered は、その条件の、覚えている結果。
+func (p *predictionService) remembered(mix predictorMix) (PredictionResult, bool) {
+	p.mu.Lock()
+	entry := p.results[mix]
+	p.mu.Unlock()
+	if entry == nil {
+		return PredictionResult{}, false
+	}
+	return entry.fresh(p.now)
+}
+
+// entryOf は、その条件の結果の置き場所。いっぱいなら、どれか 1 つを忘れてから作る。
+func (p *predictionService) entryOf(mix predictorMix) *cached[PredictionResult] {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	entry := p.results[mix]
+	if entry == nil {
+		if len(p.results) >= maxRememberedPredictions {
+			for old := range p.results {
+				delete(p.results, old)
+				break
+			}
+		}
+		entry = &cached[PredictionResult]{}
+		p.results[mix] = entry
+	}
+	return entry
+}
+
+// predict は、覚えている結果があれば返し、なければ計算する。client は、連打を数える単位（anonymousKey）。続けて計算させすぎなら *chatTooFast。
+// 待つのは ctx の期限まで。計算は続けて結果を覚えるので、もう一度試したときに使える。
+func (p *predictionService) predict(ctx context.Context, client string, ref ReferenceData, mix predictorMix) (PredictionResult, error) {
+	if result, ok := p.remembered(mix); ok {
+		return result, nil
+	}
+	release, err := p.limiter.acquire(client)
+	if err != nil {
+		return PredictionResult{}, err
+	}
+	type outcome struct {
+		result PredictionResult
+		err    error
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		out := outcome{err: errLoadAborted}
+		defer func() {
+			// 要求とは別の goroutine なので、panic をここで止める（API を落とさない）
+			if recovered := recover(); recovered != nil {
+				p.logf("予測の計算の panic (%T)", recovered)
+			}
+			release()
+			done <- out
+		}()
+		out.result, out.err = p.entryOf(mix).get(ctx, p.now, cacheTTL, func(ctx context.Context) (PredictionResult, error) {
+			return p.compute(ctx, ref, mix)
+		})
+	}()
+	select {
+	case out := <-done:
+		if errors.Is(out.err, context.DeadlineExceeded) || errors.Is(out.err, context.Canceled) {
+			out.err = providerFailure(errPredictionUnavailable, "timeout")
+		}
+		return out.result, out.err
+	case <-ctx.Done():
+		return PredictionResult{}, providerFailure(errPredictionUnavailable, "timeout")
+	}
+}
+
+// compute は、predictor に計算させて、応答の形にする。
+func (p *predictionService) compute(ctx context.Context, ref ReferenceData, mix predictorMix) (PredictionResult, error) {
 	model, err := p.currentModel(ctx)
 	if err != nil {
 		return PredictionResult{}, err
@@ -142,7 +225,6 @@ func (p *predictionService) predict(ctx context.Context, ref ReferenceData, mix 
 		if item.Item == "air_pct" {
 			item.Item = "air_content_pct" // 受け取る本文と同じ名前にする
 		}
-		item.Value, item.Low, item.High = round3(item.Value), round3(item.Low), round3(item.High)
 	}
 	for _, row := range found.Predictions {
 		curing := slices.IndexFunc(ref.CuringConditions, func(c CuringCondition) bool { return c.Name == row.Curing })
@@ -152,14 +234,26 @@ func (p *predictionService) predict(ctx context.Context, ref ReferenceData, mix 
 		}
 		result.Predictions = append(result.Predictions, PredictedValue{
 			CuringConditionID: ref.CuringConditions[curing].ID, PropertyID: ref.Properties[property].ID, AgeDays: row.AgeDays,
-			Value: round3(row.Value), Low: round3(row.Low), High: round3(row.High),
+			Value: row.Value, Low: row.Low, High: row.High,
 		})
 	}
 	return result, nil
 }
 
-// round3 は、小数 3 桁（測定結果の列と同じ桁）。
-func round3(v float64) float64 { return jsRound(v*1000) / 1000 }
+// rounded は、POST /api/predictions で返す、小数 3 桁（測定結果の列と同じ桁）の写し。覚えている値は、丸めずに残す（チャットは、表示の桁へ 1 回だけ丸める）。
+func (r PredictionResult) rounded() PredictionResult {
+	round3 := func(v float64) float64 { return jsRound(v*1000) / 1000 }
+	r.OutOfRange, r.Predictions = slices.Clone(r.OutOfRange), slices.Clone(r.Predictions)
+	for i := range r.OutOfRange {
+		item := &r.OutOfRange[i]
+		item.Value, item.Low, item.High = round3(item.Value), round3(item.Low), round3(item.High)
+	}
+	for i := range r.Predictions {
+		row := &r.Predictions[i]
+		row.Value, row.Low, row.High = round3(row.Value), round3(row.Low), round3(row.High)
+	}
+	return r
+}
 
 /* ---------- 経路 ---------- */
 
@@ -187,19 +281,23 @@ func (s *server) createPrediction(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), predictionTimeout)
 	defer cancel()
-	result, err := s.predict(ctx, input)
+	result, err := s.predict(ctx, anonymousKey(r), input)
+	var fast *chatTooFast
 	switch {
+	case errors.As(err, &fast):
+		setRetryAfter(w, fast.retry)
+		writeError(w, http.StatusTooManyRequests, "続けて予測しすぎです。しばらくしてから、もう一度試してください")
 	case errors.Is(err, errUnpredictable):
 		writeError(w, http.StatusBadRequest, "この材料の組み合わせは、予測できません")
 	case errors.Is(err, errPredictionUnavailable):
 		s.logf("予測できません reason=%s", providerReason(err))
 		writeError(w, http.StatusServiceUnavailable, "いま予測を使えません。しばらくしてから、もう一度試してください")
 	default:
-		s.respond(w, r, result, err)
+		s.respond(w, r, result.rounded(), err)
 	}
 }
 
-func (s *server) predict(ctx context.Context, input NewPrediction) (PredictionResult, error) {
+func (s *server) predict(ctx context.Context, client string, input NewPrediction) (PredictionResult, error) {
 	materials, err := s.store.Materials(ctx, nil)
 	if err != nil {
 		return PredictionResult{}, err
@@ -222,5 +320,5 @@ func (s *server) predict(ctx context.Context, input NewPrediction) (PredictionRe
 	if err != nil {
 		return PredictionResult{}, err
 	}
-	return s.predictions.predict(ctx, ref, mix)
+	return s.predictions.predict(ctx, client, ref, mix)
 }

@@ -145,6 +145,16 @@ var numberRules = map[string]numberRule{
 	"height":           {units: lengthMm, max: 10000},
 	"spare":            {units: map[string]func(float64) float64{"percent": identity}, max: 100, allowZero: true},
 	"mixer":            {units: map[string]func(float64) float64{"L": identity, "m3": times(1000)}, max: 100000},
+	"water_cement":     {units: map[string]func(float64) float64{"percent": identity, "none": waterCementPct}, max: 1000},
+	"air":              {units: map[string]func(float64) float64{"percent": identity, "none": identity}, max: 100, allowZero: true},
+}
+
+// waterCementPct は、単位のない水セメント比を % にする。2 以下は比で書いた値（0.52 は 52%）、ほかは % の書き忘れ（52 は 52%）。
+func waterCementPct(v float64) float64 {
+	if v <= 2 {
+		return round1(v * 100)
+	}
+	return v
 }
 
 // normalizeUtterance は、NFKC（全角の数字・記号を半角にする）にして、桁区切りの「,」を除く。
@@ -183,6 +193,28 @@ func quoteNumberEnd(quote string) int {
 		}
 	}
 	return end
+}
+
+// ratioPattern は、比（「5:1」「5対1」）。1 つ目の数が、比の値
+var ratioPattern = regexp.MustCompile(`(\d+(?:\.\d+)?|\.\d+)\s*[:∶対]\s*(\d+(?:\.\d+)?|\.\d+)`)
+
+// numberLabels は、数の直前に書かれる条件の名前（小文字）。直前にほかの条件の名前がある数は、その役割に使わない（水セメント比と空気量の取り違え）。
+var numberLabels = map[string][]string{"water_cement": {"水セメント比", "w/c"}, "air": {"空気量"}}
+
+// misplacedNumber は、発話の at から始まる数が、その役割の数ではないか（比の中の数か、直前にほかの条件の名前がある）。
+func misplacedNumber(role, utterance string, at int) bool {
+	for _, span := range ratioPattern.FindAllStringIndex(utterance, -1) {
+		if at >= span[0] && at < span[1] {
+			return true
+		}
+	}
+	before := strings.TrimRight(strings.ToLower(utterance[:at]), " =:はがをも約")
+	for other, labels := range numberLabels {
+		if other != role && slices.ContainsFunc(labels, func(label string) bool { return strings.HasSuffix(before, label) }) {
+			return true
+		}
+	}
+	return false
 }
 
 func isDigitRune(r rune) bool { return r >= '0' && r <= '9' }
@@ -256,6 +288,7 @@ func statedUnit(after string) string {
 
 // checkNumber は、1 つの数値を検査して、決めた単位の値にする。
 // quote が（正規化した）発話の部分文字列で（数の途中で切れていないこと）、quote の中の数字が value と一致すること（比は「A:1」の A）。
+// 比の役割（pc_ratio）は、比の形の抜き出しだけを通す。ほかの役割には、比の中の数を使わせない。
 // 単位（none 以外）は、発話の数の直後に書かれた単位の語と一致すること。漢数字は照合できないので通らない。
 func checkNumber(n rawNumber, utterance string) (role string, value float64, err error) {
 	if n.Role == nil || n.Value == nil || n.Unit == nil || n.Quote == nil {
@@ -277,11 +310,18 @@ func checkNumber(n rawNumber, utterance string) (role string, value float64, err
 	tokens := quoteTokens(quote)
 	if *n.Role == "pc_ratio" {
 		// 「6:1」「6対1」の 6
-		if len(tokens) != 2 || tokens[1] != "1" {
+		if ratio := ratioPattern.FindStringSubmatch(quote); len(tokens) != 2 || ratio == nil || ratio[2] != "1" {
 			return "", 0, errUnreadable
 		}
-	} else if len(tokens) != 1 {
-		return "", 0, errUnreadable
+	} else {
+		if len(tokens) != 1 {
+			return "", 0, errUnreadable
+		}
+		numberStart := strings.Index(quote, tokens[0])
+		positions = slices.DeleteFunc(positions, func(start int) bool { return misplacedNumber(*n.Role, utterance, start+numberStart) })
+		if len(positions) == 0 {
+			return "", 0, errUnreadable
+		}
 	}
 	if quoted, err := strconv.ParseFloat(tokens[0], 64); err != nil || quoted != *n.Value {
 		return "", 0, errUnreadable
@@ -292,6 +332,13 @@ func checkNumber(n rawNumber, utterance string) (role string, value float64, err
 		if numberEnd < 0 || !slices.ContainsFunc(positions, func(start int) bool {
 			return statedUnit(utterance[start+numberEnd:]) == *n.Unit
 		}) {
+			return "", 0, errUnreadable
+		}
+	} else if len(rule.units) > 1 {
+		// 単位を省いてもよい役割で「単位なし」と読んだときは、発話の数にも単位が付いていないこと（0.52% を 0.52 と読んだら通さない）
+		numberEnd := quoteNumberEnd(quote)
+		positions = slices.DeleteFunc(positions, func(start int) bool { return statedUnit(utterance[start+numberEnd:]) != "" })
+		if len(positions) == 0 {
 			return "", 0, errUnreadable
 		}
 	}
@@ -307,6 +354,7 @@ var usableRoles = map[string][]string{
 	opLookupMixes:    {"age"},
 	opSearchMixes:    {"conductivity_max", "conductivity_min", "strength_min", "strength_max", "age"},
 	opLookupMaterial: {},
+	opPredictMix:     {"pc_ratio", "water_cement", "air", "age"},
 }
 
 // interpret は、AI の出力（JSON）を検証して、操作にする。state は検査済みのもの。
@@ -429,12 +477,71 @@ func (d *chatData) interpret(output []byte, utterance string, state chatState) (
 		if len(op.MaterialIDs) == 0 {
 			return clarifyOf(result), nil
 		}
+	case opPredictMix:
+		op.TypeID, op.MaterialIDs = typeID, materialIDs
+		op.Ratio, op.WaterCementPct, op.AirContentPct = number("pc_ratio"), number("water_cement"), number("air")
+		if op.MaterialIDs, err = d.checkPredictRatio(op, mixIDs, normalized); err != nil {
+			return interpretation{}, err
+		}
 	}
 	if err := d.validateOp(op); err != nil {
 		return interpretation{}, errUnreadable
 	}
 	result.op = &op
 	return result, nil
+}
+
+// ratioLabel は、比の呼び名（P:C・B:C。「P/C」も）。
+var ratioLabel = regexp.MustCompile(`(?i)([pbc])\s*[:/]\s*([pbc])`)
+
+// checkPredictRatio は、予測の比を発話と照合して、使う材料を返す。比の落とし（発話に比があるのに読んでいない）・
+// 逆の比（C:P）・比の呼び名と合わない骨材（B:C なのにパーライト）・比と違う登録の配合は、読み取れなかったことにする。
+func (d *chatData) checkPredictRatio(op chatOp, mixIDs []int, utterance string) (materialIDs []int, err error) {
+	if op.Ratio == nil && ratioPattern.MatchString(utterance) {
+		return nil, errUnreadable
+	}
+	// 登録の配合の key は、言われた比と同じ配合だけ（同じ内容の重なり）
+	for _, id := range mixIDs {
+		if !slices.ContainsFunc(d.predictionBases(), func(b predictionBase) bool { return b.mix.ID == id && op.Ratio != nil && b.ratio == *op.Ratio }) {
+			return nil, errUnreadable
+		}
+	}
+	kinds := map[string]bool{}
+	for _, label := range ratioLabel.FindAllStringSubmatch(utterance, -1) {
+		if !strings.EqualFold(label[2], "c") {
+			return nil, errUnreadable
+		}
+		for kind, symbol := range lightSymbols {
+			if strings.EqualFold(label[1], symbol) {
+				kinds[kind] = true
+			}
+		}
+	}
+	if strings.Contains(utterance, "ビーズ") {
+		kinds["ビーズ"] = true
+	}
+	if len(kinds) == 0 {
+		return op.MaterialIDs, nil
+	}
+	if len(kinds) > 1 {
+		return nil, errUnreadable
+	}
+	light, _ := d.predictionMaterials(op)
+	if light != nil {
+		if !kinds[d.lightKind(light)] {
+			return nil, errUnreadable
+		}
+		return op.MaterialIDs, nil
+	}
+	if kinds["ビーズ"] {
+		// 骨材を読んでいなければ、B:C の B を補う（何も言われなければパーライトになるため）
+		for i := range d.materials {
+			if m := &d.materials[i]; isLightweight(m) && d.lightKind(m) == "ビーズ" {
+				return append([]int{m.ID}, op.MaterialIDs...), nil
+			}
+		}
+	}
+	return op.MaterialIDs, nil
 }
 
 // conductivityOfLevel は、断熱の程度の語（level）に当たる、ガイドの選択肢の熱伝導率の上限。上限のない語（断熱は不要・none）は nil。

@@ -105,12 +105,17 @@ func writeChatError(w http.ResponseWriter, status int, code, detail string) {
 	writeJSON(w, status, map[string]string{"detail": detail, "code": code})
 }
 
-func writeTooFast(w http.ResponseWriter, retry time.Duration, code string, detail string) {
+// setRetryAfter は、待つ秒数（切り上げ。1 以上）を Retry-After に入れる。
+func setRetryAfter(w http.ResponseWriter, retry time.Duration) {
 	seconds := int((retry + time.Second - 1) / time.Second)
 	if seconds < 1 {
 		seconds = 1
 	}
 	w.Header().Set("Retry-After", strconv.Itoa(seconds))
+}
+
+func writeTooFast(w http.ResponseWriter, retry time.Duration, code string, detail string) {
+	setRetryAfter(w, retry)
 	writeChatError(w, http.StatusTooManyRequests, code, detail)
 }
 
@@ -257,8 +262,12 @@ func (s *server) runChatOp(w http.ResponseWriter, r *http.Request, req chatReque
 		writeChatError(w, http.StatusBadRequest, codeInvalidRequest, "会話の状態が正しくありません")
 		return chatTurn{}, false
 	}
-	turn, err := data.execute(state, *req.Input.Op)
+	turn, err := s.runOp(r.Context(), anonymousKey(r), data, state, *req.Input.Op)
+	var fast *chatTooFast
 	switch {
+	case errors.As(err, &fast):
+		writeTooFast(w, fast.retry, codeTooFast, "続けて予測しすぎです。しばらくしてから、もう一度送ってください")
+		return chatTurn{}, false
 	case errors.Is(err, errGuideData):
 		// ガイドに使う配合が登録にない（データの問題。操作の誤りではない）
 		s.chatFail(w, r, err)
@@ -268,6 +277,21 @@ func (s *server) runChatOp(w http.ResponseWriter, r *http.Request, req chatReque
 		return chatTurn{}, false
 	}
 	return turn, true
+}
+
+// runOp は、操作を実行する。予測だけは、predictor を呼ぶ（client は、予測の連打を数える単位）。
+func (s *server) runOp(ctx context.Context, client string, data *chatData, state chatState, op chatOp) (chatTurn, error) {
+	if op.Type != opPredictMix {
+		return data.execute(state, op)
+	}
+	if err := data.validateOp(op); err != nil {
+		return chatTurn{}, err
+	}
+	turn, err := s.predictTurn(ctx, client, data, op)
+	if err != nil {
+		return chatTurn{}, err
+	}
+	return data.answered(state, turn), nil
 }
 
 func responseOf(turn chatTurn, quota *chatQuota) chatResponse {
@@ -401,7 +425,12 @@ func (s *server) chatText(w http.ResponseWriter, r *http.Request, req chatReques
 	var turn chatTurn
 	switch {
 	case read.op != nil:
-		turn, err = data.execute(state, *read.op)
+		turn, err = s.runOp(ctx, anonymousKey(r), data, state, *read.op)
+		var fast *chatTooFast
+		if errors.As(err, &fast) {
+			// AI の回数は使ったので、断らずに、読み取った内容と、押し直すボタンを返す
+			turn, err = data.answered(state, data.predictionDownTurn(*read.op, textPredictionTooFast)), nil
+		}
 		if err != nil {
 			s.logf("チャット 操作を実行できません %s", logTail)
 			writeJSON(w, http.StatusOK, responseOf(data.fixedTurn(state, kindUnreadable, textUnreadable), quota))

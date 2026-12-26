@@ -71,13 +71,21 @@ def _fit(x: np.ndarray, y: np.ndarray, kernel) -> GaussianProcessRegressor:
         return gp.fit(x, y)
 
 
+def _by_mix(rows: Iterable[Row]) -> dict[int, dict[tuple[str, int], Row]]:
+    groups: dict[int, dict[tuple[str, int], Row]] = {}
+    for r in rows:
+        groups.setdefault(r.mix_no, {})[r.curing, r.age_days] = r
+    return groups
+
+
 class Model:
-    def __init__(self, mixes: list[Mix], values: dict[tuple[str, int, str], list[float]], thetas: dict | None = None):
-        """thetas（学習済みの係数）があれば、探し直さずにそのまま使う。"""
+    def __init__(self, mixes: list[Mix], values: dict[tuple[str, int, str], list[float | None]], thetas: dict | None = None):
+        """values は mixes と同じ順で、測っていない組は None。thetas（学習済みの係数）があれば、探し直さずにそのまま使う。"""
         self.mixes, self.values = mixes, values
-        x = np.array([features(m) for m in mixes])
-        self._gps = {}
-        for key, y in values.items():
+        self._gps, self._spreads = {}, {}
+        for key, measured in values.items():
+            x = np.array([features(m) for m, v in zip(mixes, measured, strict=True) if v is not None])
+            y = [v for v in measured if v is not None]
             # 係数は 3 つだけ（変化の大きさ・なめらかさ・ばらつき）。項目ごとになめらかさを変えると係数が 8 つになり、
             # 42 配合では合わせすぎて、95% の幅に約 90% しか入らなかった
             kernel = ConstantKernel(1.0, (1e-2, 1e3)) * RBF(3.0, (1e-1, 1e3)) + WhiteKernel(1e-2, (1e-5, 1.0))
@@ -87,8 +95,8 @@ class Model:
             else:
                 fixed = kernel.clone_with_theta(np.array(thetas[key]))
                 self._gps[key] = GaussianProcessRegressor(fixed, normalize_y=True, optimizer=None).fit(x, np.log(y))
-        # 95% の幅 = 平均 ± この値 × 標準偏差。配合が少ない分だけ、正規分布の 1.96 より少し広くする
-        self._spread = float(t.ppf(0.975, len(mixes) - 1))
+            # 95% の幅 = 平均 ± この値 × 標準偏差。配合が少ない分だけ、正規分布の 1.96 より少し広くする
+            self._spreads[key] = float(t.ppf(0.975, len(y) - 1))
         self.ranges = {}
         for aggregate in AGGREGATES:
             used = [range_values(m) for m in mixes if m.aggregate == aggregate]
@@ -96,17 +104,19 @@ class Model:
                 self.ranges[aggregate] = {k: (min(u[k] for u in used), max(u[k] for u in used)) for k in RANGE_LABELS}
 
     @classmethod
-    def train(cls, rows: list[Row]) -> Model:
-        by_mix: dict[int, dict[tuple[str, int], Row]] = {}
-        for r in rows:
-            by_mix.setdefault(r.mix_no, {})[r.curing, r.age_days] = r
+    def train(cls, rows: list[Row], registered: Iterable[Row] = ()) -> Model:
+        """rows は、どの配合にも養生 × 材齢の 4 組が要る。registered（画面から登録した値）は、欠けた組があってよい。"""
         needed = {(curing, age) for curing in CURINGS for age in AGES}
-        for mix_no, group in by_mix.items():
+        for mix_no, group in _by_mix(rows).items():
             if missing := needed - group.keys():
                 raise ValueError(f"配合 {mix_no} に、{'・'.join(f'{c} {a} 日' for c, a in sorted(missing))} の値が無い")
-        mixes = [next(iter(group.values())).mix for group in by_mix.values()]
+        # 番号は、rows と registered で別々に付いている
+        groups = [*_by_mix(rows).values(), *_by_mix(registered).values()]
+        if unknown := {key for group in groups for key in group} - needed:
+            raise ValueError(f"学習できない養生と材齢: {sorted(unknown)}")
+        mixes = [next(iter(group.values())).mix for group in groups]
         values = {
-            (curing, age, prop): [getattr(group[curing, age], prop) for group in by_mix.values()]
+            (curing, age, prop): [getattr(group[curing, age], prop) if (curing, age) in group else None for group in groups]
             for curing in CURINGS for age in AGES for prop in PROPERTIES
         }
         return cls(mixes, values)
@@ -126,7 +136,7 @@ class Model:
             mean, std = self._gps[curing, age, prop].predict(x, return_std=True)
             out[prop] = [
                 Prediction(math.exp(m), math.exp(m - half), math.exp(m + half))
-                for m, half in zip(mean.tolist(), (self._spread * std).tolist())
+                for m, half in zip(mean.tolist(), (self._spreads[curing, age, prop] * std).tolist())
             ]
         return out
 

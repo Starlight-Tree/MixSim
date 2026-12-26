@@ -24,11 +24,15 @@ class MixError(ValueError):
 
 
 def train(body: dict) -> dict:
-    """{"rows": [data/training.csv と同じ列]} → モデルと、物性ごとの誤差。"""
+    """{"rows": [data/training.csv と同じ列], "registered": [同じ列。省ける]} → モデルと、物性ごとの誤差。
+
+    registered は、画面から登録した値。養生 × 材齢の組が欠けていてよく、誤差を測るときに隠すのは rows の配合だけ。
+    """
     rows = [row_from(r) for r in body["rows"]]
+    registered = [row_from(r) for r in body.get("registered", [])]
     return {
-        "model": Model.train(rows).to_json(),
-        "scores": {prop: asdict(score) for prop, score in cross_validate(rows).items()},
+        "model": Model.train(rows, registered).to_json(),
+        "scores": {prop: asdict(score) for prop, score in cross_validate(rows, registered).items()},
     }
 
 

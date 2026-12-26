@@ -36,10 +36,15 @@ def split_by_mix(rows: list[Row]) -> Iterator[tuple[list[Row], list[Row]]]:
         yield [r for r in rows if r.mix_no not in hidden], [r for r in rows if r.mix_no in hidden]
 
 
-def cross_validate(rows: list[Row]) -> dict[str, Score]:
+def cross_validate(rows: list[Row], registered: list[Row] | None = None) -> dict[str, Score]:
+    """隠して当てるのは、いつも rows の配合だけ。registered（画面から登録した値）は、いつも学習する側に入れる。
+
+    隠す配合と組の分け方が変わらないので、登録した値が違うモデルの誤差どうしを、そのまま比べられる。
+    """
     found: dict[str, list[tuple[float, float, bool, float]]] = {prop: [] for prop in PROPERTIES}
     for train, test in split_by_mix(rows):
-        model = Model.train(train)
+        model = Model.train(train, registered or [])
+        train = train + (registered or [])
         for curing in CURINGS:
             for age in AGES:
                 known = [r for r in train if (r.curing, r.age_days) == (curing, age)]

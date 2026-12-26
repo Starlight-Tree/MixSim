@@ -52,6 +52,16 @@ def test_学習したモデルを渡すと予測が返る(url, rows, model):
         assert (p["value"], p["low"], p["high"]) == pytest.approx((want.value, want.low, want.high), rel=1e-6)
 
 
+def test_登録した値も入れて学習する(url, rows):
+    good = [as_json(r) for r in rows]
+    added = {**good[0], "mix_no": 1, "volume_ratio": 5.0, "water_cement_pct": 52.0, "air_pct": 18.7}
+    status, trained = post(f"{url}/train", {"rows": good, "registered": [added]})
+    assert status == 200
+    assert len(trained["model"]["mixes"]) == len({r.mix_no for r in rows}) + 1
+    assert all(s["count"] == len(rows) for s in trained["scores"].values())
+    assert post(f"{url}/train", {"rows": good, "registered": [{**added, "strength": 0}]})[0] == 422
+
+
 def many(model, change: dict) -> dict:
     """/predict-many の本文（材料は MIX と同じ）。"""
     return {

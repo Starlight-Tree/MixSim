@@ -13,7 +13,7 @@ You can try everything without signing in, including the free-text chat (signed-
 **Demo account** (email / password)
 
 ```text
-demo@example.com
+admin@example.com
 ```
 
 ```text

@@ -63,7 +63,7 @@ cp backend.hcl.example backend.hcl         # 状態を置くバケット名を�
 cp terraform.tfvars.example terraform.tfvars  # プロジェクトの ID などを入れる（コミットしない）
 
 export GOOGLE_OAUTH_ACCESS_TOKEN="$(gcloud auth print-access-token)"  # 短時間のトークンを、実行のときだけ渡す
-export TF_VAR_demo_login_email="demo@example.com"  # デモ用のメール（公開の値）。渡さないと、/login にメールの入力欄が出ない
+export TF_VAR_demo_login_email="admin@example.com"  # デモ用のメール（公開の値）。渡さないと、/login にメールの入力欄が出ない
 terraform init -backend-config=backend.hcl
 terraform plan
 terraform apply

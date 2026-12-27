@@ -80,7 +80,7 @@ flowchart LR
     B[ブラウザー] --> F["Next.js<br/>サーバー<br/>:3600"]
     F -->|REST API で読み取り| A["Go の API<br/>:8600"]
     A --> D[("PostgreSQL 17<br/>ポート非公開")]
-    M["migrate / seed<br/>（単発のコンテナ）"] -->|表の作成とサンプルデータ| D
+    M["migrate / seed<br/>（単発の<br/>コンテナ）"] -->|表の作成とサンプルデータ| D
 ```
 
 Docker Compose が、データベース・API・画面を動かします（手順は「クイックスタート」）。

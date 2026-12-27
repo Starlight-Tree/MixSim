@@ -22,20 +22,28 @@ StarlightDemo2026
 
 **All values are fictional (not test results, recommended mix designs, standard values, or product data). Do not use them for design or construction.**
 
-| Guide mode | Simulation report |
-|---|---|
-| <a href="docs/images/guide.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/guide-dark.png"><img alt="A guide mode result: how much of the selected mix to make, with a table of material quantities and packages" src="docs/images/guide.png"></picture></a> | <a href="docs/images/report.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/report-dark.png"><img alt="The simulation report shown as an A3 landscape sheet: the mix, the quantity to make and the materials with the purchase cost" src="docs/images/report.png"></picture></a> |
+| Guide mode: how much of the selected mix to make |
+|---|
+| <a href="docs/images/guide.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/guide-dark.png"><img alt="A guide mode result: how much of the selected mix to make, with a table of material quantities and packages" src="docs/images/guide.png"></picture></a> |
 
-| Mix master | Property data |
+| Simulation report | Property data |
 |---|---|
-| <a href="docs/images/mixes.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/mixes-dark.png"><img alt="The mix master: mixes grouped by type, with the quantity of each material per cubic meter" src="docs/images/mixes.png"></picture></a> | <a href="docs/images/properties.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/properties-dark.png"><img alt="Property data: specific gravity against compressive strength of each mix, with a fitted line" src="docs/images/properties.png"></picture></a> |
+| <a href="docs/images/report.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/report-dark.png"><img alt="The simulation report shown as an A3 landscape sheet: the mix, the quantity to make and the materials with the purchase cost" src="docs/images/report.png"></picture></a> | <a href="docs/images/properties.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/properties-dark.png"><img alt="Property data: specific gravity against compressive strength of each mix, with a fitted line" src="docs/images/properties.png"></picture></a> |
 
 ## Features
 
-- **Chat:** ask about materials and mixes in plain language (no sign-in needed; signed-out visitors share a daily limit). The AI (Claude API) only turns the question into a fixed operation; the API (Go) computes every number and table. Daily limits apply.
-- **Guide mode:** pick the performance you need to get candidate mixes and material amounts (concrete only). It ends with an A3 landscape simulation report (cost, mix per m³, thermal conductivity and strength charts) that you can save as a PDF or reopen from the Report tab (kept in your browser only). The Go API does the calculation, with no AI and no sign-in.
+- **Chat:** ask about materials and mixes in plain language, without signing in. The AI (Claude API) only turns the question into a fixed operation; the Go API computes every number and table. Daily limits apply.
+- **Guide mode:** pick the performance you need to get candidate mixes and material amounts (concrete only), ending with an A3 landscape report you can save as a PDF. The Go API does the calculation, with no AI and no sign-in.
 - **Mix and material masters:** lists and details.
 - **Property data:** compare concrete and thermal insulation in tables and charts.
+
+## Development approach
+
+**AI-assisted development, with decisions recorded as ADRs and the chat measured by evaluation.**
+
+- **Design decisions:** ADRs for the cloud setup, sign-in and infrastructure as code ([0001](docs/adr-0001-gcp-alloydb-express.md), [0002](docs/adr-0002-identity-platform.md), [0003](docs/adr-0003-terraform.md)).
+- **What the AI may do:** in the chat, the AI only translates the question into an operation. Numbers, tables and the fixed reply text come from Go ([docs/chat-eval.md](docs/chat-eval.md)).
+- **Verification:** `scripts/verify.sh` in the dev container, and CI on every push ([docs/development.md](docs/development.md)).
 
 ## Quick start
 
@@ -50,7 +58,18 @@ docker compose up -d --build
 
 Open <http://localhost:3600/> (API health: <http://localhost:8600/health>). The database is for development only and has no published port. After the first time, `docker compose up -d` is enough.
 
-Tests run in the dev container (`.devcontainer/`): `scripts/verify.sh` (see [docs/development.md](docs/development.md)).
+## How it works
+
+```mermaid
+flowchart LR
+    Q["Question<br/>(free text)"] --> L["AI (Claude API)<br/>picks a fixed operation"]
+    L --> A["Go API<br/>computes numbers<br/>and tables"]
+    G["Guide mode<br/>(no AI)"] --> A
+    A --> D[("PostgreSQL<br/>mixes, materials,<br/>properties")]
+    A --> R["Answer, tables,<br/>A3 report (PDF)"]
+```
+
+The AI only turns a question into one of the fixed operations; the Go API computes every number and table from the database. Guide mode calls the same API without the AI and ends with the A3 report. How the chat is measured: [docs/chat-eval.md](docs/chat-eval.md) (in Japanese).
 
 ## Architecture
 
@@ -95,14 +114,28 @@ The public deployment supports sign-in with the demo account or Google, but no u
 
 The documents are in Japanese.
 
+### Start here
+
 | Document | Contents |
 |---|---|
 | [docs/development.md](docs/development.md) | Dev container, sign-in, checks, deployment, and data changes |
+
+### Design
+
+| Document | Contents |
+|---|---|
 | [docs/api.md](docs/api.md) | REST API |
 | [backend/migrations/0001_schema.sql](backend/migrations/0001_schema.sql) | Tables and views (sample data: [backend/seed/seed.sql](backend/seed/seed.sql)) |
 | [docs/er-diagram.md](docs/er-diagram.md) | ER diagrams |
 | [ops/terraform/](ops/terraform/README.md) | Infrastructure as code (Terraform) |
 | [design-note.md](design-note.md) | API design note |
+| [docs/adr-0001](docs/adr-0001-gcp-alloydb-express.md), [0002](docs/adr-0002-identity-platform.md), [0003](docs/adr-0003-terraform.md) | Architecture decision records: Google Cloud with AlloyDB Express, Identity Platform, Terraform |
+
+### Verification and records
+
+| Document | Contents |
+|---|---|
+| [docs/chat-eval.md](docs/chat-eval.md) | How the chat replies are measured, and why |
 
 ## About this repository
 

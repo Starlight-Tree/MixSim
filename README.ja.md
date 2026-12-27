@@ -22,20 +22,28 @@ StarlightDemo2026
 
 **値はすべて架空です（実測値・推奨の配合・規格値・製品値ではありません）。設計や施工には使わないでください。**
 
-| ガイドモード | シミュレーションレポート |
-|---|---|
-| <a href="docs/images/guide.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/guide-dark.png"><img alt="ガイドモードの結果。選んだ配合を練る量と、使う材料の量と荷姿の表" src="docs/images/guide.png"></picture></a> | <a href="docs/images/report.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/report-dark.png"><img alt="A3 横の紙の形で出るシミュレーションレポート。配合・練る量・使う材料と買う金額" src="docs/images/report.png"></picture></a> |
+| ガイドモード。選んだ配合を、どれだけ作るか |
+|---|
+| <a href="docs/images/guide.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/guide-dark.png"><img alt="ガイドモードの結果。選んだ配合を練る量と、使う材料の量と荷姿の表" src="docs/images/guide.png"></picture></a> |
 
-| 配合マスタ | 物性データ |
+| シミュレーションレポート | 物性データ |
 |---|---|
-| <a href="docs/images/mixes.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/mixes-dark.png"><img alt="配合マスタの画面。種類ごとの配合と、1 m³ あたりの材料の量の一覧" src="docs/images/mixes.png"></picture></a> | <a href="docs/images/properties.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/properties-dark.png"><img alt="物性データの相関グラフ。配合ごとの比重と圧縮強度の関係と、近似直線" src="docs/images/properties.png"></picture></a> |
+| <a href="docs/images/report.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/report-dark.png"><img alt="A3 横の紙の形で出るシミュレーションレポート。配合・練る量・使う材料と買う金額" src="docs/images/report.png"></picture></a> | <a href="docs/images/properties.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/properties-dark.png"><img alt="物性データの相関グラフ。配合ごとの比重と圧縮強度の関係と、近似直線" src="docs/images/properties.png"></picture></a> |
 
 ## 特徴
 
-- **チャット:** 材料や配合について、文章で質問できます（ログインは要りません。ログインしていない人たちで、1 日の回数を分け合います）。AI（Claude API）は質問を決まった操作に直すだけで、数値と表は API（Go）が計算します。1 日の回数に上限があります。
-- **ガイドモード:** 性能を選ぶと、配合の候補と材料の量が出ます（コンクリートのみ）。最後に、A3 横 1 枚のシミュレーションレポート（金額・1 m³ の配合・熱伝導率と強度の図）を作り、PDF で保存できます。「レポート」タブから開き直せます（ブラウザーにだけ残ります）。計算は API（Go）で、AI もログインも使いません。
+- **チャット:** 材料や配合について、ログインなしで、文章で質問できます。AI（Claude API）は質問を決まった操作に直すだけで、数値と表は API（Go）が計算します。1 日の回数に上限があります。
+- **ガイドモード:** 性能を選ぶと、配合の候補と材料の量が出ます（コンクリートのみ）。最後に、A3 横 1 枚のレポートを作り、PDF で保存できます。計算は API（Go）で、AI もログインも使いません。
 - **配合マスタ・材料マスタ:** 一覧と詳細を表示します。
 - **物性データ:** コンクリートと保温材を表とグラフで比べます。
+
+## 開発方針
+
+**AI 駆動開発です。決定は ADR に残し、チャットは評価で測っています。**
+
+- **設計の判断:** クラウドの構成、ログイン、インフラの定義を ADR に残しています（[0001](docs/adr-0001-gcp-alloydb-express.md)・[0002](docs/adr-0002-identity-platform.md)・[0003](docs/adr-0003-terraform.md)）。
+- **AI に任せる範囲:** チャットの AI は、質問を操作に直すだけです。数値・表・決まった返事の文は、Go が作ります（[docs/chat-eval.md](docs/chat-eval.md)）。
+- **検証:** 開発コンテナで `scripts/verify.sh` を流します。プッシュのたびに CI でも流れます（[docs/development.md](docs/development.md)）。
 
 ## クイックスタート
 
@@ -50,7 +58,18 @@ docker compose up -d --build
 
 <http://localhost:3600/> を開きます（API は <http://localhost:8600/health>）。データベースは開発専用で、ポートは公開しません。2 回目からは `docker compose up -d` だけです。
 
-テストは開発コンテナ（`.devcontainer/`）で `scripts/verify.sh` を流します（[docs/development.md](docs/development.md) 参照）。
+## 仕組み
+
+```mermaid
+flowchart LR
+    Q["質問<br/>（自由な文）"] --> L["AI<br/>（Claude API）<br/>決まった操作を<br/>選ぶ"]
+    L --> A["Go の API<br/>数値と表を計算"]
+    G["ガイドモード<br/>（AI なし）"] --> A
+    A --> D[("PostgreSQL<br/>配合・材料・<br/>物性")]
+    A --> R["返事・表・<br/>A3 のレポート（PDF）"]
+```
+
+AI は、質問を決まった操作の 1 つに直すだけです。数値と表は、API（Go）がデータベースから計算します。ガイドモードは、AI を使わずに同じ API を呼び、最後に A3 のレポートを作ります。チャットの測り方は [docs/chat-eval.md](docs/chat-eval.md)。
 
 ## アーキテクチャ
 
@@ -95,14 +114,28 @@ DB に繋ぐのは API だけです。API の Cloud Run は AlloyDB Auth Proxy �
 
 文書は日本語です。
 
+### まず読む
+
 | 文書 | 内容 |
 |---|---|
 | [docs/development.md](docs/development.md) | 開発コンテナ、ログイン、検査、公開（配備）、データの変え方 |
+
+### 設計
+
+| 文書 | 内容 |
+|---|---|
 | [docs/api.md](docs/api.md) | REST API |
 | [backend/migrations/0001_schema.sql](backend/migrations/0001_schema.sql) | テーブルとビュー（サンプルデータは [backend/seed/seed.sql](backend/seed/seed.sql)） |
 | [docs/er-diagram.md](docs/er-diagram.md) | ER 図 |
 | [ops/terraform/](ops/terraform/README.md) | インフラの定義（Terraform） |
 | [design-note.md](design-note.md) | API の設計メモ |
+| [docs/adr-0001](docs/adr-0001-gcp-alloydb-express.md)・[0002](docs/adr-0002-identity-platform.md)・[0003](docs/adr-0003-terraform.md) | 重要な決定（ADR）。Google Cloud と AlloyDB Express、Identity Platform、Terraform |
+
+### 検証・記録
+
+| 文書 | 内容 |
+|---|---|
+| [docs/chat-eval.md](docs/chat-eval.md) | チャットの返事を、どう測るかと、その理由 |
 
 ## このリポジトリについて
 

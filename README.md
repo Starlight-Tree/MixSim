@@ -56,7 +56,9 @@ docker compose run --rm --build seed
 docker compose up -d --build
 ```
 
-Open <http://localhost:3600/> (API health: <http://localhost:8600/health>). The database is for development only and has no published port. After the first time, `docker compose up -d` is enough.
+Open <http://localhost:3610/> (API health: <http://localhost:8610/health>). The database is for development only and has no published port. After the first time, `docker compose up -d` is enough.
+
+To change the code, run `scripts/dev.sh` in the dev container and open <http://localhost:3600/> ([docs/development.md](docs/development.md#開発コンテナ), in Japanese).
 
 ## How it works
 
@@ -77,13 +79,13 @@ The AI only turns a question into one of the fixed operations; the Go API comput
 
 ```mermaid
 flowchart LR
-    B[Browser] --> F["Next.js server<br/>:3600"]
-    F -->|reads over REST| A["Go API<br/>:8600"]
+    B[Browser] --> F["Next.js server<br/>:3610"]
+    F -->|reads over REST| A["Go API<br/>:8610"]
     A --> D[("PostgreSQL 17<br/>no published port")]
     M["migrate / seed<br/>(one-off containers)"] -->|tables and sample data| D
 ```
 
-Docker Compose runs the database, the API and the screen (see Quick start).
+Docker Compose runs the database, the API and the screen (see Quick start). During development, the API and the screen run as processes in the dev container instead (screen 3600, API 8600).
 
 ### Production (Google Cloud: Cloud Run and AlloyDB Express)
 

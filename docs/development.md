@@ -9,20 +9,41 @@
 | `frontend/` | Next.js。`app/page.tsx` が API から読み、`src/lib/legacy-db.ts` で画面の形にまとめて渡す |
 | `frontend/src/legacy/` | 画面の TypeScript（ES modules） |
 | `frontend/public/legacy/` | 画面の CSS |
-| `docker-compose.yml` | `db`・`api`・`predictor`・`frontend`。道具の `migrate`・`seed`（profile `tools`） |
+| `scripts/dev.sh` | 開発の起動。開発コンテナの中で、API と画面を動かす |
+| `docker-compose.yml` | `db`・`predictor`（開発コンテナと共用）と、コンテナだけで動かすときの `api`・`frontend`・道具の `migrate`・`seed`（profile `tools`） |
 | `.devcontainer/` | 開発コンテナ（`dev` とテスト用の `test-db`） |
 
-起動の手順は [README](../README.ja.md#クイックスタート) を見てください。ポートは画面 3600、API 8600 で、どちらも `127.0.0.1` だけに公開します。DB は公開しません。DB を見るときは、ホストで `docker compose exec db psql -U mixsim mixsim` を使います。
+動かし方は 2 つあります。DB と予測のサービスは、どちらでも同じコンテナを使います。
 
-API が同時に張る DB の接続は、既定で 5 本までです。API のプロセスの環境変数 `DB_MAX_CONNS` で変えられます（手元の Compose はこの値を API に渡さないので、5 本のままです）。読み取りの結果は、API が 1 時間覚えます（[api.md](api.md#読み取りのキャッシュ)）。 API の環境変数の一覧と、起動のときの DB 待ち（最長 60 秒の再試行）は、[api.md](api.md#環境変数と起動) にあります。
+| 動かし方 | 起動 | 画面 | API |
+|---|---|---|---|
+| 開発（ふだん） | 開発コンテナの中で `scripts/dev.sh` | 3600 | 8600 |
+| コンテナだけ（[README のクイックスタート](../README.ja.md#クイックスタート)） | ホストで `docker compose up -d --build` | 3610 | 8610 |
 
-`frontend` の依存は、コンテナの起動のときだけ入れ直します。依存を足すときは、`package.json` とロックを変えて `docker compose restart frontend` をしてから、読み込むコードを書きます（先に書くと、起動中の画面が「Module not found」になります）。
+ポートは、どれも `127.0.0.1` だけに公開します。DB は公開しません。DB を見るときは、開発コンテナの中で `psql "$DATABASE_URL"`、ホストで `docker compose exec db psql -U mixsim mixsim` を使います。
+
+API が同時に張る DB の接続は、既定で 5 本までです。API のプロセスの環境変数 `DB_MAX_CONNS` で変えられます（手元では、この値を API に渡さないので、5 本のままです）。読み取りの結果は、API が 1 時間覚えます（[api.md](api.md#読み取りのキャッシュ)）。 API の環境変数の一覧と、起動のときの DB 待ち（最長 60 秒の再試行）は、[api.md](api.md#環境変数と起動) にあります。
 
 ## 開発コンテナ
 
-VS Code の「Reopen in Container」で開きます。Node と Go が入ります。Docker は操作できません（`docker compose` はホストで流します）。開発用の DB には届かず、テストは使い捨ての `test-db` を使います。`docker-compose.yml`、`.devcontainer/`、`.claude/`（`.claude/handoff/` を除く）、`.git/hooks`、`.git/config` は、コンテナの中からは読み取り専用です（変えるときはホストで）。そのため、コンテナの中では、上流ブランチの設定など git の設定を書く操作と、Claude Code の「常に許可」のプロジェクトへの保存はできません。コミットはできます。道具と資格情報の置き方は [.devcontainer/README.md](../.devcontainer/README.md) にあります。
+VS Code の「Reopen in Container」で開きます。DB（`db`）・予測のサービス（`predictor`）・テスト用の DB（`test-db`）も一緒に起動します。Node と Go が入ります。Docker は操作できません（`docker compose` はホストで流します）。開発コンテナからは、開発用の DB と `.env` の値に届きます。テストは、開発用の DB ではなく、使い捨ての `test-db` を使います（守りは[検査](#検査)）。`docker-compose.yml`、`.devcontainer/`、`.claude/`（`.claude/handoff/` を除く）、`.git/hooks`、`.git/config` は、コンテナの中からは読み取り専用です（変えるときはホストで）。そのため、コンテナの中では、上流ブランチの設定など git の設定を書く操作と、Claude Code の「常に許可」のプロジェクトへの保存はできません。コミットはできます。道具と資格情報の置き方は [.devcontainer/README.md](../.devcontainer/README.md) にあります。
 
-開発コンテナでは、最初に `cd frontend && npm ci` を流します。
+### 起動（`scripts/dev.sh`）
+
+```bash
+scripts/dev.sh    # http://localhost:3600（API は http://localhost:8600/health）。止めるときは Ctrl+C
+```
+
+起動のたびに、画面の依存の導入（`package.json` かロックが変わったときだけ `npm ci`）・API のビルド・`migrate`・`seed`（表が空のときだけ入る）を流してから、API と画面（`next dev`）を起動します。どちらかが終わると、残りも止まります。最初の 1 回は、依存の取得で数分かかります。
+
+| 変えたもの | 反映 |
+|---|---|
+| `frontend/` のコード | 保存すると反映する |
+| `backend/` のコード・マイグレーション・画面の依存 | `scripts/dev.sh` を起動し直す |
+| `predictor/` のコード | ホストで `docker compose up -d --build predictor`（開発コンテナから Docker は操作できない） |
+| `.env` の値 | ホストで開発コンテナを作り直し（VS Code の「Rebuild Container」）、`scripts/dev.sh` を起動する |
+
+画面の依存を足すときは、`package.json` とロックを変えて `scripts/dev.sh` を起動し直してから、読み込むコードを書きます（先に書くと、起動中の画面が「Module not found」になります）。
 
 ## ログイン（Google）
 
@@ -42,15 +63,9 @@ Google Cloud のプロジェクトを `ops/terraform/` で作ります（`identi
 
 ### 手元の開発
 
-手元で `/login` からログインまで確かめるには、Google Cloud のプロジェクト（Identity Platform を設定したもの）と、そのプロジェクトでセッション Cookie を作れる資格情報（`GOOGLE_APPLICATION_CREDENTIALS`）が要ります。`.env.example` を `.env` にコピーして、`IDENTITY_PLATFORM_PROJECT_ID`・`IDENTITY_PLATFORM_API_KEY` と、材料と測定値を登録できる人の `MATERIAL_REGISTER_EMAILS` を入れます。資格情報は、`docker-compose.yml` のとおり、コンテナに渡しません（渡すなら、自分で `frontend` に足します）。ログインしなくても、画面と読み取りの API は動きます。ログインは、公開中の画面で確かめます。
+手元で `/login` からログインまで確かめるには、Google Cloud のプロジェクト（Identity Platform を設定したもの）と、そのプロジェクトでセッション Cookie を作れる資格情報（`GOOGLE_APPLICATION_CREDENTIALS`）が要ります。`.env.example` を `.env` にコピーして、`IDENTITY_PLATFORM_PROJECT_ID`・`IDENTITY_PLATFORM_API_KEY` と、材料と測定値を登録できる人の `MATERIAL_REGISTER_EMAILS` を入れます。資格情報は、コンテナに渡していません（渡すなら、自分で `.devcontainer/docker-compose.yml` の `dev` に足します）。ログインしなくても、画面と読み取りの API は動きます。ログインは、公開中の画面で確かめます。
 
-値やコードを変えたときの反映は、次のとおりです。
-
-| 変えたもの | 反映 |
-|---|---|
-| `MATERIAL_REGISTER_EMAILS`・`IDENTITY_PLATFORM_PROJECT_ID` | `docker compose up -d api frontend` |
-| `IDENTITY_PLATFORM_API_KEY`・`IDENTITY_PLATFORM_AUTH_DOMAIN`・`DEMO_LOGIN_EMAIL` | `docker compose up -d --no-deps frontend` |
-| `frontend/app/` に新しいページを足した（再起動するまで 404 になる） | `docker compose restart frontend` |
+`.env` の値を変えたときの反映は、[起動](#起動scriptsdevsh) の表にあります。`frontend/app/` に新しいページを足したときは、`scripts/dev.sh` を起動し直します（起動し直すまで 404 になります）。
 
 注意:
 
@@ -64,7 +79,7 @@ Google Cloud のプロジェクトを `ops/terraform/` で作ります（`identi
 
 チャットの自由入力は、API（Go）が Claude API（本番）か Gemini API を呼んで、発話を操作に翻訳します（経路と誤りは [api.md](api.md#チャット)）。ボタンの操作は AI を使わないので、設定がなくても動きます。設定が足りない間は、自由入力だけが使えません（[api.md](api.md#環境変数)）。
 
-環境変数は `api` のコンテナに渡ります（`docker-compose.yml` は名前だけを書き、値は持ちません）。値は `.env` か、シェルの環境変数に書きます（見本は `.env.example`。**値をリポジトリ・チャット・Issue に書かない**）。
+値は `.env` か、シェルの環境変数に書きます（見本は `.env.example`。**値をリポジトリ・チャット・Issue に書かない**）。Compose の定義は名前だけを書き、値は持ちません。開発コンテナには、AI のキーを別の名前（`MIXSIM_ANTHROPIC_API_KEY`・`MIXSIM_GEMINI_API_KEY`）で入れ、`scripts/dev.sh` が API のプロセスにだけ渡します（元の名前で置くと、Claude Code など、開発コンテナの中のほかの道具がキーを使うため。`ANTHROPIC_MODEL` も同じ理由で `MIXSIM_ANTHROPIC_MODEL` で入れます）。
 
 変数の一覧と既定は [api.md](api.md#環境変数) にあります。
 
@@ -72,7 +87,7 @@ Claude API は有料です（使ったトークンの分だけ。無料枠はあ
 
 Gemini のキーは、請求を付けていない、このアプリ専用の Google のプロジェクトで作ります（請求を付けると有料の扱いになり、無料の枠の保証がなくなります）。無料のキーに送った入力は、製品の改善に使われ、人が読むことがあります。どちらの提供元でも、送るのは架空のデータと試しの発話だけにします。
 
-反映は `docker compose up -d api`（`CHAT_PROVIDER` などを変えたとき）です。DB に `chat_usage_daily` の表が要るので、初めては `docker compose run --rm --build migrate`（0003）も流します。テストは偽の HTTP サーバーだけを使い、実際の Claude・Gemini は呼びません。評価の流し方は [evals/README.md](../evals/README.md)、測り方の理由は [chat-eval.md](chat-eval.md) にあります。
+`CHAT_PROVIDER` などを変えたときの反映は、[起動](#起動scriptsdevsh) の表の「`.env` の値」です。テストは偽の HTTP サーバーだけを使い、実際の Claude・Gemini は呼びません。評価の流し方は [evals/README.md](../evals/README.md)、測り方の理由は [chat-eval.md](chat-eval.md) にあります。
 
 ## ガイドモードの画面
 
@@ -110,7 +125,7 @@ scripts/verify.sh predictor  # pytest（Docker が必要。ホストで流す）
 scripts/check-versions.sh    # Go・Node・Python の版の整合
 ```
 
-DB のテストは、`mixsim_test_*` のデータベースを作っては消します。接続先のホストが `test-db`・`localhost`・`127.0.0.1`・`::1` のどれでもなければ、テストは止まります（`backend/guards_test.go`）。
+DB のテストは、`mixsim_test_*` のデータベースを作っては消します。接続先のホストが `test-db`・`localhost`・`127.0.0.1`・`::1` のどれでもなければ、テストは止まります（`backend/guards_test.go`）。開発コンテナからは開発用の DB（ホスト名 `db`）にも届くので、この検査が、開発用の DB を消さない守りです。
 
 ### ガイドモードの回答の録り直し
 
@@ -155,7 +170,7 @@ API を変えていなければ、`git status frontend/src/legacy/fixtures` に�
 - **サンプルデータ:** `backend/seed/seed.sql`。`api seed` は、サンプルデータの表が空のときだけ入れます（`DEMO_DATA=allow` が必要で、`APP_ENV=production` では入れません）。行どうしは 1 からの連番の id で指し合うので、行を足すときは末尾に足します。
 - **予測の学習データ:** `backend/seed/training.sql`。`predictor/` の `python -m mixsim_predictor generate` が書き出すので、手で直しません。`api seed` は、学習データの表が空なら、サンプルデータがもう入っている DB にも入れます。
 - 入れ直すには、DB を空にしてから `migrate` と `seed` を流します。DB のボリュームを消すと、中のデータは戻りません。
-- DB を直接変えた後（`seed` や `psql`）は、`docker compose restart api` で、API が覚えている内容を捨てます。
+- DB を直接変えた後（`psql` など）は、`scripts/dev.sh` を起動し直して、API が覚えている内容を捨てます。
 - 熱伝導率の結果には、平均温度（`test_temperature_c`）を入れます。ない結果は画面に出ず、違う温度が混ざると画面は読み込みエラーになります。
 - `seed.sql` を変えたら、チャットの計算の照合に使うデータも作り直します（`backend/testdata/chat/`。API の応答の固定と、画面の JS の出力の正解データ。手順は `backend/testdata/chat/gen/gen-golden.mjs` の先頭）。直さないと `TestChatFixtures` が失敗します。
 

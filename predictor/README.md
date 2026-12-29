@@ -8,7 +8,7 @@ API の `POST /api/predictions`（[docs/api.md](../docs/api.md#予測)）と、�
 
 ## 使い方
 
-Python は 3.14.11、部品の版は [requirements.txt](requirements.txt) に固定しています。`docker compose up` で、API と一緒に起動します。テストは、repo の一番上で流します（Docker のコンテナの中で動くので、Python は要りません）。
+Python は 3.14.11、部品の版は [requirements.txt](requirements.txt) に固定しています。別のコンテナで動きます（開発コンテナを開くか、`docker compose up` で起動します）。コードを変えたら、ホストで `docker compose up -d --build predictor` を流します。テストは、repo の一番上で流します（Docker のコンテナの中で動くので、Python は要りません）。
 
 ```bash
 scripts/verify.sh predictor

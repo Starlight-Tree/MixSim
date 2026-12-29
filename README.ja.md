@@ -56,7 +56,9 @@ docker compose run --rm --build seed
 docker compose up -d --build
 ```
 
-<http://localhost:3600/> を開きます（API は <http://localhost:8600/health>）。データベースは開発専用で、ポートは公開しません。2 回目からは `docker compose up -d` だけです。
+<http://localhost:3610/> を開きます（API は <http://localhost:8610/health>）。データベースは開発専用で、ポートは公開しません。2 回目からは `docker compose up -d` だけです。
+
+コードを変えるときは、開発コンテナの中で `scripts/dev.sh` を流し、<http://localhost:3600/> を開きます（[docs/development.md](docs/development.md#開発コンテナ)）。
 
 ## 仕組み
 
@@ -77,13 +79,13 @@ AI は、質問を決まった操作の 1 つに直すだけです。数値と�
 
 ```mermaid
 flowchart LR
-    B[ブラウザー] --> F["Next.js<br/>サーバー<br/>:3600"]
-    F -->|REST API で読み取り| A["Go の API<br/>:8600"]
+    B[ブラウザー] --> F["Next.js<br/>サーバー<br/>:3610"]
+    F -->|REST API で読み取り| A["Go の API<br/>:8610"]
     A --> D[("PostgreSQL 17<br/>ポート非公開")]
     M["migrate / seed<br/>（単発の<br/>コンテナ）"] -->|表の作成とサンプルデータ| D
 ```
 
-Docker Compose が、データベース・API・画面を動かします（手順は「クイックスタート」）。
+Docker Compose が、データベース・API・画面を動かします（手順は「クイックスタート」）。開発のときは、API と画面が開発コンテナの中のプロセスになります（画面 3600・API 8600）。
 
 ### 本番（Google Cloud: Cloud Run と AlloyDB Express）
 

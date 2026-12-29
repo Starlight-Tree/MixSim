@@ -1,10 +1,11 @@
-# MixSim のローカル開発用（Postgres 17 + Go の API + 予測の Python + Next.js）。
+# MixSim をコンテナだけで動かす定義（Postgres 17 + Go の API + 予測の Python + Next.js）。
+# 開発は、開発コンテナの中で scripts/dev.sh を使う（画面 3600・API 8600。docs/development.md）。db と predictor は、開発コンテナと共用。
 #   初めての環境: docker compose up -d db → docker compose run --rm --build migrate → docker compose run --rm --build seed
 #   起動:         docker compose up -d --build（マイグレーションもサンプルデータも流さない）
-#   http://localhost:3600            # 画面
-#   http://localhost:8600/health     # API の死活確認（経路は docs/api.md）
+#   http://localhost:3610            # 画面
+#   http://localhost:8610/health     # API の死活確認（経路は docs/api.md）
 # ログイン（Google）の値は .env に書く（見本は .env.example。手順は docs/development.md）。無くても、ログイン以外は動く。
-# ほかのローカルのサービス（JobNavi 3200/8200、ShopOrder 3400/8400、TownScan 3500/8500）と重ならないポートにしてある。変えない。
+# 開発コンテナ（3600/8600）と、ほかのローカルのサービス（JobNavi 3200/8200、ShopOrder 3400/8400、TownScan 3500/8500 と、それぞれの +10）と重ならないポートにしてある。
 name: mixsim
 
 services:
@@ -68,7 +69,7 @@ services:
       - backend-net
     restart: "no"
 
-  # 物性の予測（学習と予測の計算だけの Python。値はすべて架空）。DB にも秘密にもつながらず、呼べるのは api だけ。止まっていても、予測のほかは動く
+  # 物性の予測（学習と予測の計算だけの Python。値はすべて架空）。DB にも秘密にもつながらず、呼べるのは api（開発では、開発コンテナの中の API）だけ。止まっていても、予測のほかは動く
   predictor:
     build: ./predictor
     container_name: mixsim-predictor
@@ -112,7 +113,7 @@ services:
       CHAT_DAILY_LIMIT_ALL: "${CHAT_DAILY_LIMIT_ALL:-}"
       CHAT_MAX_OUTPUT_TOKENS: "${CHAT_MAX_OUTPUT_TOKENS:-}"
     ports:
-      - "127.0.0.1:8600:8000"
+      - "127.0.0.1:8610:8000"
     depends_on:
       db:
         condition: service_healthy
@@ -153,7 +154,7 @@ services:
       - frontend_node_modules:/app/node_modules
       - frontend_next_cache:/app/.next
     ports:
-      - "127.0.0.1:3600:3000"
+      - "127.0.0.1:3610:3000"
     depends_on:
       api:
         condition: service_healthy
@@ -185,8 +186,8 @@ services:
     restart: unless-stopped
 
 # frontend-net: frontend と api（frontend は npm ci で外へ出る）。
-# backend-net: db と、api・frontend（ログインの表だけ）・道具（migrate・seed）。internal なので、db は外へ出られず、ホストからも届かない。
-# predictor-net: api と predictor だけ。internal なので、predictor は外へも DB へも出られない。
+# backend-net: db と、api・frontend（ログインの表だけ）・道具（migrate・seed）・開発コンテナ（dev）。internal なので、db は外へ出られず、ホストからも届かない。
+# predictor-net: predictor と、api・開発コンテナ（dev）。internal なので、predictor は外へも DB へも出られない。
 networks:
   frontend-net:
   backend-net:

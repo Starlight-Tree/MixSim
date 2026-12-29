@@ -1,6 +1,6 @@
 # 開発コンテナのイメージ。CLI とシステムのライブラリーは、ここで入れる（再ビルドで層のキャッシュが効く）。
 # DocuNavi の .devcontainer/Dockerfile にそろえる。gcloud の apt の登録・Playwright のライブラリー・Infisical CLI の RUN は同じ内容。
-# 入れるもの: gcloud・gh・psql（開発用の DB と test-db を覗くため。apt）、Playwright の Chromium に要るライブラリー（apt）、Infisical CLI（公式の配布物。SHA-256 を照合）。
+# 入れるもの: gcloud・gh・psql（開発用の DB を覗くため。apt）、テスト用の PostgreSQL のサーバー（apt）、Playwright の Chromium に要るライブラリー（apt）、Infisical CLI（公式の配布物。SHA-256 を照合）。
 # 入れないもの: Chromium 本体（名前付きボリューム playwright-browsers が ~/.cache/ms-playwright を重ねるので、postCreateCommand の
 # install-playwright.sh が取得する）。Docker の CLI とソケット（この開発コンテナから Docker は操作しない。DocuNavi の読み取り専用プロキシも置かない）。
 # DocuNavi との違いは、ほかに 2 つ: Node と Go は devcontainer.json の features が入れる（版は scripts/check-versions.sh が確かめる）。
@@ -92,3 +92,15 @@ RUN --mount=type=cache,target=/var/cache/infisical-cli-dl,sharing=locked \
     dpkg -i "${file}"; \
     HOME=/tmp/infisical-build INFISICAL_DISABLE_TELEMETRY=true INFISICAL_DISABLE_UPDATE_CHECK=true infisical --version; \
     rm -rf /tmp/infisical-build
+
+# テスト用の PostgreSQL のサーバー。scripts/with-test-services.sh が、テストの間だけ起動する（常に動く DB は作らない）。
+# 版は 17（Debian 13 の標準。開発用の db と同じ）。既定のクラスターは作らせない（create_main_cluster）。
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    export DEBIAN_FRONTEND=noninteractive \
+    && apt-get update -y \
+    && apt-get install -y --no-install-recommends postgresql-common \
+    && sed -i 's/^#create_main_cluster .*/create_main_cluster = false/' /etc/postgresql-common/createcluster.conf \
+    && grep -qx 'create_main_cluster = false' /etc/postgresql-common/createcluster.conf \
+    && apt-get install -y --no-install-recommends postgresql-17 \
+    && /usr/lib/postgresql/17/bin/initdb --version

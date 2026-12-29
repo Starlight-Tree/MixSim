@@ -1,6 +1,7 @@
-# 開発コンテナ（dev）とテスト用の DB（test-db）の定義。devcontainer.json の dockerComposeFile が、../docker-compose.yml（db・predictor など）に重ねて読む。
+# 開発コンテナ（dev）の定義。devcontainer.json の dockerComposeFile が、../docker-compose.yml（db・predictor など）に重ねて読む。
 # 開発のときの API と画面は、dev の中のプロセスとして scripts/dev.sh が起動する（../docker-compose.yml の api・frontend は使わない）。
-# ホストの `docker compose up`（ルートの docker-compose.yml だけ）には、dev も test-db も含まれない。
+# テスト用の DB は、常に動くコンテナにしない。scripts/with-test-services.sh が、dev の中で、テストの間だけ動かす。
+# ホストの `docker compose up`（ルートの docker-compose.yml だけ）には、dev は含まれない。
 # 相対パスは、最初のファイル（../docker-compose.yml）のあるリポジトリ直下が基準（このファイルの場所ではない）。
 services:
   dev:
@@ -14,8 +15,6 @@ services:
     command: sleep infinity
     depends_on:
       db:
-        condition: service_healthy
-      test-db:
         condition: service_healthy
     # scripts/dev.sh の画面と API。ホストの 127.0.0.1 だけに出す（../docker-compose.yml の frontend・api は 3610・8610）
     ports:
@@ -92,45 +91,19 @@ services:
       MIXSIM_ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
       MIXSIM_ANTHROPIC_MODEL: "${ANTHROPIC_MODEL:-}"
       MIXSIM_GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
-      # バックエンドのテスト用。開発用の DB（db）ではなく、使い捨ての test-db を指す（テストは DROP DATABASE IF EXISTS → CREATE をする）。
+      # テストの接続先（TEST_DATABASE_URL）は、ここに置かない。scripts/with-test-services.sh が、一時の DB の接続先を、流すコマンドにだけ渡す
+      # （テストは DROP DATABASE IF EXISTS → CREATE をする）。
       # dev は backend-net にも繋ぐので、開発用の DB にも届く。テストが開発用の DB を消さない守りは、backend/guards_test.go。DB を消す前に、
-      # ホスト（test-db・localhost だけ。db は通さない）と DB 名（mixsim_test_* だけ）を検査する。
-      TEST_DATABASE_URL: postgresql://postgres@test-db:5432/postgres
-      VERIFY_ALLOW_REMOTE_DB: "test-db"
-    # dev-net（外へ出られる。依存の取得と Claude Code の通信）、test-net（test-db）、backend-net（開発用の DB）、predictor-net（予測のサービス）。
+      # ホスト（localhost・127.0.0.1 など。db は通さない）と DB 名（mixsim_test_* だけ）を検査する。
+    # dev-net（外へ出られる。依存の取得と Claude Code の通信）、backend-net（開発用の DB）、predictor-net（予測のサービス）。
     # dev-net のほかは internal（外へ出られない）。
     networks:
       - dev-net
-      - test-net
       - backend-net
       - predictor-net
 
-  # バックエンドのテスト用の、使い捨ての Postgres 17。データは tmpfs（止めると消える）。認証は trust だが、test-net（internal）の外には出ない。
-  test-db:
-    image: postgres:17
-    container_name: mixsim-test-db
-    labels:
-      local.ui.group: "Devcontainers"
-    environment:
-      POSTGRES_HOST_AUTH_METHOD: trust
-    tmpfs:
-      - /var/lib/postgresql/data:size=512m
-    networks:
-      - test-net
-    healthcheck:
-      # -h 127.0.0.1: 初回の初期化中の一時サーバー（ソケットだけ待ち受ける）を、起動済みと見なさないため
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-      start_period: 10s
-    restart: unless-stopped
-
 networks:
   dev-net:
-  # dev と test-db だけが繋がる。internal: 外へも、ホストへも出られない。
-  test-net:
-    internal: true
 
 volumes:
   # このプロジェクト専用。devcontainer.json の initializeCommand が、無ければ作る。`compose down -v` で消えないよう external にしてある。

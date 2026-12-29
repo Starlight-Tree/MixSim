@@ -11,7 +11,8 @@
 | gh | `Dockerfile`（apt） | このリポジトリだけの読み取り専用の細粒度トークン（90 日） | ボリューム `gh-config` |
 | Infisical CLI と公式 MCP | CLI は `Dockerfile`（版とハッシュを固定）、MCP は `npx`（版を固定） | マシン ID `mixsim-devcontainer`（`mixsim-local` の Viewer だけ） | ボリューム `infisical-config` |
 | Playwright MCP と Chromium | ライブラリーは `Dockerfile`、本体は `install-playwright.sh`、MCP は `npx`（版を固定） | なし | ボリューム `playwright-browsers`（Chromium だけ） |
-| psql | `Dockerfile`（apt） | 開発用の DB は `DATABASE_URL`、`test-db` は認証なし | なし |
+| psql | `Dockerfile`（apt） | 開発用の DB は `DATABASE_URL` | なし |
+| PostgreSQL 17 のサーバー（テスト用） | `Dockerfile`（apt）。`scripts/with-test-services.sh` が、テストの間だけ動かす | なし（`127.0.0.1` だけで待ち受ける） | なし（データも、終わると消える） |
 
 ボリュームの実際の名前は `mixsim_` で始まります。ほかのプロジェクトとは共有しません。再ビルドでは消えません。`docker compose down -v` は実行しないでください（アプリの DB のボリュームが消えます。開発コンテナの定義も指定して流すと、この 3 つも消えます）。資格情報を取り消すときは、各節の「やめるとき」の手順を使います。
 

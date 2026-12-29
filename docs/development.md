@@ -11,7 +11,8 @@
 | `frontend/public/legacy/` | 画面の CSS |
 | `scripts/dev.sh` | 開発の起動。開発コンテナの中で、API と画面を動かす |
 | `docker-compose.yml` | `db`・`predictor`（開発コンテナと共用）と、コンテナだけで動かすときの `api`・`frontend`・道具の `migrate`・`seed`（profile `tools`） |
-| `.devcontainer/` | 開発コンテナ（`dev` とテスト用の `test-db`） |
+| `scripts/with-test-services.sh` | テスト用の DB を、開発コンテナの中で、コマンドの間だけ動かす |
+| `.devcontainer/` | 開発コンテナ（`dev`） |
 
 動かし方は 2 つあります。DB と予測のサービスは、どちらでも同じコンテナを使います。
 
@@ -26,7 +27,7 @@ API が同時に張る DB の接続は、既定で 5 本までです。API の�
 
 ## 開発コンテナ
 
-VS Code の「Reopen in Container」で開きます。DB（`db`）・予測のサービス（`predictor`）・テスト用の DB（`test-db`）も一緒に起動します。Node と Go が入ります。Docker は操作できません（`docker compose` はホストで流します）。開発コンテナからは、開発用の DB と `.env` の値に届きます。テストは、開発用の DB ではなく、使い捨ての `test-db` を使います（守りは[検査](#検査)）。`docker-compose.yml`、`.devcontainer/`、`.claude/`（`.claude/handoff/` を除く）、`.git/hooks`、`.git/config` は、コンテナの中からは読み取り専用です（変えるときはホストで）。そのため、コンテナの中では、上流ブランチの設定など git の設定を書く操作と、Claude Code の「常に許可」のプロジェクトへの保存はできません。コミットはできます。道具と資格情報の置き方は [.devcontainer/README.md](../.devcontainer/README.md) にあります。
+VS Code の「Reopen in Container」で開きます。DB（`db`）と予測のサービス（`predictor`）も一緒に起動します。Node と Go が入ります。Docker は操作できません（`docker compose` はホストで流します）。開発コンテナからは、開発用の DB と `.env` の値に届きます。テストは、開発用の DB ではなく、テストの間だけ動く使い捨ての DB を使います（[検査](#検査)）。`docker-compose.yml`、`.devcontainer/`、`.claude/`（`.claude/handoff/` を除く）、`.git/hooks`、`.git/config` は、コンテナの中からは読み取り専用です（変えるときはホストで）。そのため、コンテナの中では、上流ブランチの設定など git の設定を書く操作と、Claude Code の「常に許可」のプロジェクトへの保存はできません。コミットはできます。道具と資格情報の置き方は [.devcontainer/README.md](../.devcontainer/README.md) にあります。
 
 ### 起動（`scripts/dev.sh`）
 
@@ -120,9 +121,15 @@ Gemini のキーは、請求を付けていない、このアプリ専用の Goo
 
 ```bash
 scripts/verify.sh            # backend・predictor・frontend・lint（流せない段は「未実行」）
-scripts/verify.sh backend    # gofmt・go vet・go test（TEST_DATABASE_URL が必要。開発コンテナでは設定済み）
+scripts/verify.sh backend    # gofmt・go vet・go test（開発コンテナで流す）
 scripts/verify.sh predictor  # pytest（Docker が必要。ホストで流す）
 scripts/check-versions.sh    # Go・Node・Python の版の整合
+```
+
+テスト用の DB（PostgreSQL 17）は、常には動かしません。`scripts/verify.sh backend` が `scripts/with-test-services.sh` を通して、検査の間だけ開発コンテナの中で動かします。Go のテストを直接流すときも、これを通します（通さないと、DB のテストは飛ばされます）。
+
+```bash
+cd backend && ../scripts/with-test-services.sh go test -run <名前> .
 ```
 
 DB のテストは、`mixsim_test_*` のデータベースを作っては消します。接続先のホストが `test-db`・`localhost`・`127.0.0.1`・`::1` のどれでもなければ、テストは止まります（`backend/guards_test.go`）。開発コンテナからは開発用の DB（ホスト名 `db`）にも届くので、この検査が、開発用の DB を消さない守りです。

@@ -32,7 +32,7 @@ VS Code の「Reopen in Container」で開きます。DB（`db`）と予測の�
 ### 起動（`scripts/dev.sh`）
 
 ```bash
-scripts/dev.sh    # http://localhost:3600（API は http://localhost:8600/health）。止めるときは Ctrl+C
+scripts/dev.sh watch    # http://localhost:3600（API は http://localhost:8600/health）。止めるときは Ctrl+C
 ```
 
 起動のたびに、画面の依存の導入（`package.json` かロックが変わったときだけ `npm ci`）・API のビルド・`migrate`・`seed`（表が空のときだけ入る）を流してから、API と画面（`next dev`）を起動します。どちらかが終わると、残りも止まります。最初の 1 回は、依存の取得で数分かかります。
@@ -40,7 +40,8 @@ scripts/dev.sh    # http://localhost:3600（API は http://localhost:8600/health
 | 変えたもの | 反映 |
 |---|---|
 | `frontend/` のコード | 保存すると反映する |
-| `backend/` のコード・マイグレーション・画面の依存 | `scripts/dev.sh` を起動し直す |
+| `backend/` のコード | `watch` を付けて起動していれば、保存すると API が入れ替わる（Air。設定は `scripts/air.toml`）。ビルドに失敗したら、前の版で動く。付けていなければ、起動し直す |
+| マイグレーション・サンプルデータ・画面の依存 | `scripts/dev.sh` を起動し直す |
 | `predictor/` のコード | ホストで `docker compose up -d --build predictor`（開発コンテナから Docker は操作できない） |
 | `.env` の値 | ホストで開発コンテナを作り直し（VS Code の「Rebuild Container」）、`scripts/dev.sh` を起動する |
 

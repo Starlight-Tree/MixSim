@@ -1,4 +1,5 @@
-# 開発コンテナ（dev）とテスト用の DB（test-db）の定義。devcontainer.json の dockerComposeFile が、../docker-compose.yml（db・api・frontend）に重ねて読む。
+# 開発コンテナ（dev）とテスト用の DB（test-db）の定義。devcontainer.json の dockerComposeFile が、../docker-compose.yml（db・predictor など）に重ねて読む。
+# 開発のときの API と画面は、dev の中のプロセスとして scripts/dev.sh が起動する（../docker-compose.yml の api・frontend は使わない）。
 # ホストの `docker compose up`（ルートの docker-compose.yml だけ）には、dev も test-db も含まれない。
 # 相対パスは、最初のファイル（../docker-compose.yml）のあるリポジトリ直下が基準（このファイルの場所ではない）。
 services:
@@ -12,8 +13,14 @@ services:
     init: true
     command: sleep infinity
     depends_on:
+      db:
+        condition: service_healthy
       test-db:
         condition: service_healthy
+    # scripts/dev.sh の画面と API。ホストの 127.0.0.1 だけに出す（../docker-compose.yml の frontend・api は 3610・8610）
+    ports:
+      - "127.0.0.1:3600:3600"
+      - "127.0.0.1:8600:8600"
     volumes:
       - .:/workspaces/MixSim:cached
       # 上のワークスペースは書き込み可。次は、dev からは読み取り専用にする（変更はホストで行う）。
@@ -46,6 +53,9 @@ services:
       # 依存は、ホスト（macOS）のものと分ける。Compose の frontend サービスのボリュームとも別。
       - dev-node-modules:/workspaces/MixSim/frontend/node_modules
       - dev-next:/workspaces/MixSim/frontend/.next
+      # Go の取得物とビルドのキャッシュ。無いと、作り直すたびに scripts/dev.sh の最初のビルドが数分かかる。
+      - dev-go-mod:/go/pkg/mod
+      - dev-go-build:/home/vscode/.cache/go-build
     environment:
       TZ: Asia/Tokyo
       LANG: C.UTF-8
@@ -59,15 +69,41 @@ services:
       # Infisical CLI のテレメトリーと更新確認を止める。
       INFISICAL_DISABLE_TELEMETRY: "true"
       INFISICAL_DISABLE_UPDATE_CHECK: "true"
+      # --- アプリ（scripts/dev.sh）の値。../docker-compose.yml の api・frontend と同じ名前・同じ置き換えにする（説明もそちら） ---
+      # 開発用の DB
+      DATABASE_URL: "postgresql://mixsim:${LOCAL_DB_PASSWORD:-mixsim-local}@db:5432/mixsim"
+      PREDICTOR_URL: "http://predictor:8000"
+      AUTH_ISSUER: "${IDENTITY_PLATFORM_PROJECT_ID:+https://session.firebase.google.com/}${IDENTITY_PLATFORM_PROJECT_ID:-}"
+      AUTH_KEYS_URL: "${IDENTITY_PLATFORM_PROJECT_ID:+https://www.googleapis.com/identitytoolkit/v3/relyingparty/publicKeys}"
+      AUTH_AUDIENCE: "${IDENTITY_PLATFORM_PROJECT_ID:-}"
+      MATERIAL_REGISTER_EMAILS: "${MATERIAL_REGISTER_EMAILS:-}"
+      IDENTITY_PLATFORM_PROJECT_ID: "${IDENTITY_PLATFORM_PROJECT_ID:-}"
+      IDENTITY_PLATFORM_API_KEY: "${IDENTITY_PLATFORM_API_KEY:-}"
+      IDENTITY_PLATFORM_AUTH_DOMAIN: "${IDENTITY_PLATFORM_AUTH_DOMAIN:-}"
+      DEMO_LOGIN_EMAIL: "${DEMO_LOGIN_EMAIL:-}"
+      CHAT_PROVIDER: "${CHAT_PROVIDER:-}"
+      GEMINI_MODEL: "${GEMINI_MODEL:-}"
+      CHAT_DAILY_LIMIT_USER: "${CHAT_DAILY_LIMIT_USER:-}"
+      CHAT_DAILY_LIMIT_ANON: "${CHAT_DAILY_LIMIT_ANON:-}"
+      CHAT_DAILY_LIMIT_ALL: "${CHAT_DAILY_LIMIT_ALL:-}"
+      CHAT_MAX_OUTPUT_TOKENS: "${CHAT_MAX_OUTPUT_TOKENS:-}"
+      # AI のキーは、別の名前で受け、scripts/dev.sh が API のプロセスにだけ、元の名前で渡す。元の名前で置くと、中のほかの道具が使う
+      # （Claude Code は ANTHROPIC_API_KEY と ANTHROPIC_MODEL を読む。課金の先とモデルが変わる）。
+      MIXSIM_ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
+      MIXSIM_ANTHROPIC_MODEL: "${ANTHROPIC_MODEL:-}"
+      MIXSIM_GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
       # バックエンドのテスト用。開発用の DB（db）ではなく、使い捨ての test-db を指す（テストは DROP DATABASE IF EXISTS → CREATE をする）。
-      # dev は backend-net に繋がないので、開発用の DB には届かない。テスト側も、DB を消す前に backend/guards_test.go が、
-      # ホスト（test-db・localhost のみ）と DB 名（mixsim_test_*）を検査する。dev に別のネットワークを足すときは、この前提を見直す。
+      # dev は backend-net にも繋ぐので、開発用の DB にも届く。テストが開発用の DB を消さない守りは、backend/guards_test.go。DB を消す前に、
+      # ホスト（test-db・localhost だけ。db は通さない）と DB 名（mixsim_test_* だけ）を検査する。
       TEST_DATABASE_URL: postgresql://postgres@test-db:5432/postgres
       VERIFY_ALLOW_REMOTE_DB: "test-db"
-    # dev-net（外へ出られる。依存の取得と Claude Code の通信）と、test-net（test-db 用。外へ出られない）だけに繋ぐ。
+    # dev-net（外へ出られる。依存の取得と Claude Code の通信）、test-net（test-db）、backend-net（開発用の DB）、predictor-net（予測のサービス）。
+    # dev-net のほかは internal（外へ出られない）。
     networks:
       - dev-net
       - test-net
+      - backend-net
+      - predictor-net
 
   # バックエンドのテスト用の、使い捨ての Postgres 17。データは tmpfs（止めると消える）。認証は trust だが、test-net（internal）の外には出ない。
   test-db:
@@ -103,6 +139,8 @@ volumes:
     external: true
   dev-node-modules:
   dev-next:
+  dev-go-mod:
+  dev-go-build:
   # 資格情報とブラウザーのキャッシュ。`compose down -v` では消える（消えたら、README.md の手順で置き直す）。
   gh-config:
   infisical-config:

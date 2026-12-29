@@ -1,12 +1,12 @@
 {
 	"name": "MixSim",
 	// 道具（gcloud・gh・Infisical・Playwright）の作りは DocuNavi の開発コンテナにそろえる。違いと理由は ./README.md。
-	// Compose ベース。開発コンテナ（dev）と、アプリの db・api・frontend を、同じ Compose のプロジェクト mixsim に置く。
-	// migrate・seed は「道具」（profile: tools）なので自動では起動しない（README の「クイックスタート」。ホストで流す）。
+	// Compose ベース。開発コンテナ（dev）と、裏方の db・predictor・test-db を、同じ Compose のプロジェクト mixsim に置く。
+	// API と画面は、dev の中で scripts/dev.sh が起動する（DB の表の作成とサンプルデータの投入も、このスクリプトが流す）。
 	// 定義は ../docker-compose.yml（アプリ。ホストの `docker compose up` と共通）と ./docker-compose.yml（dev と test-db。ここだけ）。
 	"dockerComposeFile": ["../docker-compose.yml", "docker-compose.yml"],
 	"service": "dev",
-	"runServices": ["db", "api", "frontend", "test-db"],
+	"runServices": ["db", "predictor", "test-db"],
 	"workspaceFolder": "/workspaces/MixSim",
 	"remoteUser": "vscode",
 	// ウィンドウを閉じると、まとめて止める（down ではない。コンテナも DB のボリュームも残る）。
@@ -28,7 +28,7 @@
 		"claude-volume": "sudo chown -R vscode:vscode /home/vscode/.claude",
 		"gh-volume": "sudo chown -R vscode:vscode /home/vscode/.gh-config",
 		"infisical-volume": "sudo chown -R vscode:vscode /home/vscode/.infisical && chmod 700 /home/vscode/.infisical",
-		"dependency-volumes": "sudo chown vscode:vscode /workspaces/MixSim/frontend/node_modules /workspaces/MixSim/frontend/.next",
+		"dependency-volumes": "sudo chown vscode:vscode /workspaces/MixSim/frontend/node_modules /workspaces/MixSim/frontend/.next /go/pkg /go/pkg/mod /home/vscode/.cache /home/vscode/.cache/go-build",
 		"cli-tools": "bash .devcontainer/install-playwright.sh; for t in gcloud gh infisical psql go node npm git; do command -v $t >/dev/null || echo missing: $t >&2; done"
 	},
 	// MCP（infisical・playwright）を user スコープに登録する（登録済みなら何もしない）。失敗しても接続は妨げない。結果は /tmp のログ。

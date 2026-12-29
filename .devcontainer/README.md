@@ -11,7 +11,7 @@
 | gh | `Dockerfile`（apt） | このリポジトリだけの読み取り専用の細粒度トークン（90 日） | ボリューム `gh-config` |
 | Infisical CLI と公式 MCP | CLI は `Dockerfile`（版とハッシュを固定）、MCP は `npx`（版を固定） | マシン ID `mixsim-devcontainer`（`mixsim-local` の Viewer だけ） | ボリューム `infisical-config` |
 | Playwright MCP と Chromium | ライブラリーは `Dockerfile`、本体は `install-playwright.sh`、MCP は `npx`（版を固定） | なし | ボリューム `playwright-browsers`（Chromium だけ） |
-| psql | `Dockerfile`（apt） | `test-db` は認証なし | なし |
+| psql | `Dockerfile`（apt） | 開発用の DB は `DATABASE_URL`、`test-db` は認証なし | なし |
 
 ボリュームの実際の名前は `mixsim_` で始まります。ほかのプロジェクトとは共有しません。再ビルドでは消えません。`docker compose down -v` は実行しないでください（アプリの DB のボリュームが消えます。開発コンテナの定義も指定して流すと、この 3 つも消えます）。資格情報を取り消すときは、各節の「やめるとき」の手順を使います。
 
@@ -86,7 +86,7 @@ VS Code の Dev Containers は、ホストの Git の認証情報ヘルパーと
 
 `postStartCommand` の `register-playwright-mcp.sh` が、user スコープに `playwright`（`@playwright/mcp@0.0.83 --headless --browser chromium --isolated`）を登録します（結果は `/tmp/register-playwright-mcp.log`）。Chromium は、`postCreateCommand` の `install-playwright.sh` が取得して起動を確かめます。
 
-- 画面は `http://host.docker.internal:3600` で開きます（開発コンテナは、アプリの `frontend` と同じネットワークにいません。`frontend/next.config.ts` の `allowedDevOrigins` にこの名前があります）。この名前ではログインできません（`http://localhost:3600` だけ）。
+- 画面は、`scripts/dev.sh` を起動して `http://localhost:3600` で開きます。
 - 開くのは手元の画面だけにします（運用で守ります）。コンテナのブラウザーは外にも、ホストの `127.0.0.1` のサーバーにも届きます。画面の内容は、エージェントにとって信頼できない入力です。
 - スクリーンショットは `.playwright-mcp/` に出ます（Git の管理外）。
 - 版を上げるときは、`register-playwright-mcp.sh` の MCP の版、`install-playwright.sh` の `PLAYWRIGHT_VERSION`（MCP が依存する版）、`Dockerfile` のライブラリーの一覧をそろえます。登録は残るので（スクリプトは、同じ名前が登録済みなら何もしません）、古い登録を消してから登録し直します。リポジトリのルートで次を実行します。
@@ -101,7 +101,7 @@ VS Code の Dev Containers は、ホストの Git の認証情報ヘルパーと
 - コンテナの中のプロセス（拡張機能や、`npx` で取る MCP を含む）は、置いた資格情報を読めます。ボリュームは、ホストで Docker を使える人からも読めます。
 - MCP は版を固定していますが、その依存までは固定していません。gcloud・gh・psql は、ビルドした時点の apt の版です。
 - Infisical CLI は arm64 のハッシュだけを固定しているので、ほかのアーキテクチャではビルドが失敗します。
-- ワークスペースは書き込めます。`.env` は読めます。読み取り専用にしている範囲と残る経路は、`docker-compose.yml` のコメントにあります。
+- ワークスペースは書き込めます。`.env` は読めます。開発用の DB にも届きます。AI のキーなどの `.env` の値は、環境変数にも入ります（`docker-compose.yml` の `dev`）。読み取り専用にしている範囲と残る経路は、`docker-compose.yml` のコメントにあります。
 
 ## DocuNavi との違い
 

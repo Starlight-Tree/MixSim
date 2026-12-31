@@ -1,61 +1,21 @@
 package main
 
-// ガイドの結果（練る量・使う材料と量・物性。直したあとの変わる点、2 配合の間の根拠）と、A3 横のレポート（金額・1 m³ の配合・強度の曲線）と、実際に行った処理。
-// 画面の JS（propose.ts の createProposal・calcStepOf ほか、report.ts の createStrengthSection）の値と文を作る。
-// 数値のマスは、丸める前の値（v）と表示の文字（t）の両方を返す。グラフは値だけを返し、描画は画面。
+// ガイドの結果（練る量・使う材料と量・物性。直したあとの変わる点、2 配合の間の根拠）。A3 横のレポートは guide_report.go、実際に行った処理は guide_steps.go。
+// 画面の JS（propose.ts の createProposal ほか）の値と文を作る。
+// 数値のマスは、丸める前の値（v）と表示の文字（t）の両方を返す。
 
 import (
-	"cmp"
 	"math"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // chatVerdict は、目標を満たすかの判定。
 type chatVerdict struct {
 	OK   bool   `json:"ok"`
 	Text string `json:"text"`
-}
-
-// chatStrengthCurve は、強度の曲線の値（材齢 7 日と 28 日の 2 点を通る曲線 S(t) = t / (a + b t)。予測モデルではない）。
-type chatStrengthCurve struct {
-	Known []chatStrengthPoint `json:"known"` // 配合の値（材齢の順）
-	Curve []chatStrengthDay   `json:"curve"` // 材齢 1〜28 日の曲線と幅
-	Band  float64             `json:"band"`  // 曲線の幅（割合）
-	Limit *float64            `json:"limit"` // 目標の強度（以上）。なければ null
-}
-
-type chatStrengthPoint struct {
-	Age int     `json:"age"`
-	V   float64 `json:"v"`
-	T   string  `json:"t"`
-}
-
-type chatStrengthDay struct {
-	Age   int     `json:"age"`
-	Curve float64 `json:"curve"`
-	Lower float64 `json:"lower"`
-	Upper float64 `json:"upper"`
-}
-
-// chatConductivityChart は、熱伝導率の図の値（横が絶乾比重、縦が熱伝導率。登録の配合を点で並べ、選んだ配合に印を付ける）。
-type chatConductivityChart struct {
-	Points []chatConductivityPoint `json:"points"` // 絶乾比重の小さい順
-	XTitle string                  `json:"x_title"`
-	YTitle string                  `json:"y_title"`
-	Limit  *float64                `json:"limit"` // 目標の熱伝導率（以下）。なければ null
-}
-
-type chatConductivityPoint struct {
-	Name     string  `json:"name"`
-	X        float64 `json:"x"`  // 絶乾比重
-	Y        float64 `json:"y"`  // 熱伝導率
-	XT       string  `json:"xt"` // 表示の文字
-	YT       string  `json:"yt"`
-	Selected bool    `json:"selected"` // 選んだ配合
 }
 
 var metricNames = map[string]string{metricStrength: "圧縮強度", metricConductivity: "熱伝導率", metricGravity: "絶乾比重", metricAirDry: "気乾比重", metricCost: "材料費"}
@@ -88,6 +48,32 @@ func (r *guideRun) showResult(plan *guidePlan) chatTurn {
 	r.done = true
 	last := g.clone()
 	r.last = &last
+	return r.turn(reply, stepResult)
+}
+
+// reportQuestion は、結果のあとに聞く確認。OK を選ぶと、A3 横のレポートを出す（guide_report）。
+const reportQuestion = "この配合でよいですか？"
+
+// lastResult は、最後に出した結果の設計・配合・作る量。結果を出していないとき・配合や量が決まらないときは false。
+func (r *guideRun) lastResult() (guideDesign, *guidePlan, float64, bool) {
+	if r.last == nil || r.last.Pick == nil {
+		return guideDesign{}, nil, 0, false
+	}
+	g := r.last.clone()
+	plan := r.d.guideResolve(*g.Pick, r.cond())
+	total, ok := batchTotal(g)
+	return g, plan, total, ok && plan != nil
+}
+
+// recapResult は、完了したガイドの結果を、もう一度出す（「さっきの結果をまとめて」）。数値と文は、結果と同じ計算で Go が作る。
+// 確認の質問は付けない（レポートは、最初の結果の「OK」で出す）。結果を出していないときは、いまの質問に戻る。
+func (r *guideRun) recapResult() chatTurn {
+	g, plan, total, ok := r.lastResult()
+	if !r.done || !ok {
+		return r.resume()
+	}
+	reply := r.proposal(plan, g, total, guideOrderOf(plan, total), nil, guideDesign{})
+	reply.Actions = r.resultFollowUps()
 	return r.turn(reply, stepResult)
 }
 
@@ -313,103 +299,6 @@ func (r *guideRun) propertyBlock(plan *guidePlan, t guideTargets) chatBlock {
 	}, rows))
 }
 
-func (r *guideRun) recipeSection(plan *guidePlan) chatBlock {
-	blocks := r.d.recipeBlocks(plan.asChatPlan())
-	blocks[0].Title = ""
-	return section("recipe", "この配合（1 m³）", blocks...)
-}
-
-// conductivitySection は、断熱性の図（比重と熱伝導率）。断熱性のある登録の配合を点で並べ、選んだ配合を強調する。
-// 選んだ配合の値がないか、点が 2 つに満たないときは出さない（ok が false）。
-func (r *guideRun) conductivitySection(plan *guidePlan, t guideTargets) (block chatBlock, ok bool) {
-	d := r.d
-	pointOf := func(p *guidePlan, selected bool) (chatConductivityPoint, bool) {
-		if p.gravity == nil || p.conductivity == nil {
-			return chatConductivityPoint{}, false
-		}
-		return chatConductivityPoint{
-			Name: p.label, X: *p.gravity, Y: *p.conductivity,
-			XT: metricText(metricGravity, p.gravity), YT: metricText(metricConductivity, p.conductivity), Selected: selected,
-		}, true
-	}
-	var points []chatConductivityPoint
-	found := false
-	for _, p := range d.guideAllPlans(r.cond(), nil) {
-		selected := !plan.interpolated && p.mix == plan.mix
-		if p.interpolated || (!isInsulating(p) && !selected) {
-			continue
-		}
-		if point, has := pointOf(p, selected); has {
-			points = append(points, point)
-			found = found || selected
-		}
-	}
-	if plan.interpolated {
-		if point, has := pointOf(plan, true); has {
-			points = append(points, point)
-			found = true
-		}
-	}
-	if !found || len(points) < 2 {
-		return chatBlock{}, false
-	}
-	slices.SortStableFunc(points, func(a, b chatConductivityPoint) int { return cmp.Compare(a.X, b.X) })
-	chart := &chatConductivityChart{
-		Points: points,
-		XTitle: metricNames[metricGravity] + "（−）",
-		YTitle: d.metricHeading(metricConductivity) + "（" + conductivityUnit + "）",
-		Limit:  t.conductivity,
-	}
-	return section("conductivity", "断熱性（比重と熱伝導率）",
-		chatBlock{Type: "conductivity_chart", ID: "conductivity_chart", Label: "配合ごとの絶乾比重と熱伝導率。選んだ配合は " + plan.label + " です。", Conductivity: chart},
-		chatBlock{Type: "note", ID: "conductivity_note", Text: "熱伝導率は絶乾の値です。大きい点が、この配合です。"},
-	), true
-}
-
-func (r *guideRun) strengthSection(plan *guidePlan, t guideTargets) chatBlock {
-	d := r.d
-	c := r.cond()
-	var known []strengthPoint
-	if plan.interpolated {
-		// 提案の配合の、7 日と 28 日の強度
-		for _, age := range []int{7, 28} {
-			if p := d.guideAt(plan.ratio, chatCondition{curingID: c.curingID, age: age}); p != nil {
-				known = append(known, strengthPoint{age: age, value: num(p.strength)})
-			}
-		}
-	} else {
-		known = d.strengthPointsOf(plan.mix, c.curingID)
-	}
-	title := "強度の伸び方（" + strings.Join(d.curingSteps[c.curingID], "→") + "）"
-	if len(known) < 2 {
-		return section("strength", title, chatBlock{Type: "note", ID: "strength_note", Text: "曲線を引くには、2 つの材齢の値が必要です。"})
-	}
-	predict := strengthCurveOf(known[0], known[len(known)-1])
-	format := func(v float64) string { return metricText(metricStrength, &v) }
-	upper := func(age float64) float64 { return float64(predict(age) * (1 + guideStrengthBand)) }
-	lower := func(age float64) float64 { return float64(predict(age) * (1 - guideStrengthBand)) }
-	curve := &chatStrengthCurve{Band: guideStrengthBand, Limit: t.strength}
-	for _, k := range known {
-		curve.Known = append(curve.Known, chatStrengthPoint{Age: k.age, V: k.value, T: format(k.value)})
-	}
-	for age := 1; age <= 28; age++ {
-		a := float64(age)
-		curve.Curve = append(curve.Curve, chatStrengthDay{Age: age, Curve: predict(a), Lower: lower(a), Upper: upper(a)})
-	}
-	band := "±" + itoa(int(jsRound(guideStrengthBand*100))) + "%"
-	return section("strength", title,
-		chatBlock{Type: "strength_curve", ID: "strength_curve", Label: d.strengthChartLabel(plan), Strength: curve},
-		chatBlock{Type: "note", ID: "strength_note", Text: "曲線は " + itoa(len(known)) + " 点を通るように引いた線で、予測モデルではありません。幅の " + band + " は固定です。"},
-	)
-}
-
-func (d *chatData) strengthChartLabel(plan *guidePlan) string {
-	if plan.interpolated {
-		return "提案の配合（" + plan.label + "）"
-	}
-	return plan.mix.Name
-}
-
 // basisSection は、根拠（2 配合の間の配合だけ）。
 func (r *guideRun) basisSection(plan *guidePlan) (chatBlock, bool) {
 	low, high, ok := r.d.guideEnds()
@@ -508,254 +397,4 @@ func (r *guideRun) changeSection(previous *guidePlan, previousDesign guideDesign
 	return section("change", "変わる点", table("change", "前の結果と今の結果の違い", []chatColumn{
 		{Key: "item", Label: "項目", Align: "name"}, {Key: "previous", Label: "前の結果", Align: "num"}, {Key: "current", Label: "今の結果", Align: "num"}, {Key: "difference", Label: "差", Align: "num"},
 	}, rows))
-}
-
-/* ---------- 実際に行った処理 ---------- */
-
-func (d *chatData) guideSourceIDs(plans []*guidePlan) []int {
-	var ids []int
-	for _, p := range plans {
-		if p.interpolated {
-			for _, a := range guideAnchors {
-				if !slices.Contains(ids, a.mixID) {
-					ids = append(ids, a.mixID)
-				}
-			}
-		} else if !slices.Contains(ids, p.mix.ID) {
-			ids = append(ids, p.mix.ID)
-		}
-	}
-	slices.Sort(ids)
-	return ids
-}
-
-// amountSteps は、配合の単位量と、材料の荷姿と単価を調べた件数。
-func (d *chatData) amountSteps(mixIDs []int, title string) [2]chatStep {
-	amounts := 0
-	var materialIDs []int
-	for _, id := range mixIDs {
-		mix := d.mixByID[id]
-		if mix == nil {
-			continue
-		}
-		recipe := d.recipeOf(mix)
-		amounts += len(recipe)
-		for _, item := range recipe {
-			if !slices.Contains(materialIDs, item.material.ID) {
-				materialIDs = append(materialIDs, item.material.ID)
-			}
-		}
-	}
-	packages := 0
-	for _, id := range materialIDs {
-		packages += len(latestPackages(d.materialIDs[id]))
-	}
-	return [2]chatStep{{Title: title, Count: amounts}, {Title: "材料の荷姿と単価を調べる", Count: packages}}
-}
-
-func (r *guideRun) candidateSteps() []chatStep {
-	d := r.d
-	c := r.cond()
-	measured := 0
-	for key, result := range d.results {
-		if key.curingID != c.curingID || key.age != c.age {
-			continue
-		}
-		if r.design.TypeID != nil && d.mixByID[key.mixID].MixTypeID != *r.design.TypeID {
-			continue
-		}
-		for _, v := range []*float64{result.gravity, result.strength, result.conductivity} {
-			if v != nil {
-				measured++
-			}
-		}
-	}
-	plans := guideListPool(d.guideFeasible(r.design))
-	ids := []int{guideAnchors[0].mixID, guideAnchors[1].mixID}
-	if len(plans) > 0 {
-		ids = d.guideSourceIDs(plans)
-	}
-	amount := d.amountSteps(ids, "候補にする配合の単位量を調べる")
-	return []chatStep{{Title: "4週の測定結果を調べる", Count: measured}, amount[0], amount[1]}
-}
-
-func (r *guideRun) resultSteps(plan *guidePlan, g guideDesign, total float64) []chatStep {
-	d := r.d
-	ids := d.guideSourceIDs([]*guidePlan{plan})
-	amount := d.amountSteps(ids, "選んだ配合の単位量を調べる")
-	absorbed := 0
-	for _, id := range ids {
-		if _, ok := d.absorbedWater[id]; ok {
-			absorbed++
-		}
-	}
-	return []chatStep{amount[0], {Title: "練混ぜの記録から吸水分を調べる", Count: absorbed}, amount[1], r.calcStep(plan, g, total)}
-}
-
-func calcVolume(m3 float64) string { return calcNumber(m3) + " m³" }
-
-// calcStep は、量を計算した式（名前と式）。式を計算し直すと、表の量になる。
-func (r *guideRun) calcStep(plan *guidePlan, g guideDesign, total float64) chatStep {
-	d := r.d
-	q := g.Quantity
-	volume := *quantityM3(q)
-	batches := batchCount(total, g.MixerL)
-	times := calcNumber(total)
-	var lines []chatItem
-	add := func(name, formula string) { lines = append(lines, chatItem{Term: name, Text: formula}) }
-	switch q.Method {
-	case quantityArea:
-		add("作る量", plainNumber(*q.Area)+" m² × "+plainNumber(*q.Thickness/1000)+" m = "+calcVolume(volume))
-	case quantitySpecimens:
-		add("作る量", quantityText(q)+" = "+calcVolume(volume))
-	}
-	add("練る量", calcVolume(volume)+" × "+calcNumber(1+g.SparePct/100)+"（割増 "+numberText(g.SparePct)+"%） = "+calcVolume(total))
-	exact := math.Abs(float64(total*1000)/g.MixerL-float64(batches)) < planEpsilon
-	rounding := "（切り上げ）"
-	if exact {
-		rounding = ""
-	}
-	add("回数", localeNumber(float64(total*1000), 0, 1)+" L ÷ "+numberText(g.MixerL)+" L → "+itoa(batches)+" 回"+rounding)
-
-	if plan.interpolated {
-		low, high, _ := d.guideEnds()
-		from, to := d.absorbedWater[low.ID], d.absorbedWater[high.ID]
-		add("1 m³ の量", shortMixName(low)+" と "+shortMixName(high)+" の比率を直線で結び、空気量と比重から求める")
-		if plan.absorbed != nil {
-			share := (plan.ratio - guideAnchors[0].ratio) / (guideAnchors[1].ratio - guideAnchors[0].ratio)
-			add("吸水分", calcNumber(from)+" + ("+calcNumber(to)+" − "+calcNumber(from)+") × "+calcNumber(share)+" = "+calcNumber(*plan.absorbed)+" kg/m³")
-		}
-	}
-	units := plan.chatUnits()
-	for _, u := range plan.units {
-		isWater := u.material.Category == "水"
-		kg := u.kg
-		if isWater {
-			kg += num(plan.absorbed)
-		}
-		weighed := float64(kg * total)
-		unit := d.amountUnit(u.material, plan.unitMix)
-		result := d.amountText(u.material, weighed, plan.unitMix)
-		name := d.summaryName(u.material, units)
-		if isLightweight(u.material) && d.lightKind(u.material) == "ビーズ" {
-			name = "ビーズ"
-		}
-		formula := calcNumber(u.kg) + " kg/m³ × " + times
-		if isWater && num(plan.absorbed) > 0 {
-			formula = "(有効 " + calcNumber(u.kg) + " + 吸水 " + calcNumber(*plan.absorbed) + ") kg/m³ × " + times
-		}
-		switch unit {
-		case "L":
-			formula += " ÷ " + calcNumber(num(u.material.BulkDensityKgPerL)) + " kg/L"
-		case "ml":
-			formula += " ÷ 比重 " + calcNumber(num(u.material.SpecificGravity)) + " × 1,000"
-		}
-		suffix := ""
-		if isWater && plan.absorbed == nil {
-			suffix = "（有効水量）"
-		}
-		add(name, formula+" = "+result+suffix)
-	}
-	if batches > 1 {
-		add("1 回の量", "全量 ÷ "+itoa(batches))
-	}
-	return chatStep{Title: "量を計算する", Count: len(lines), Lines: lines}
-}
-
-/* ---------- レポート ---------- */
-
-// reportQuestion は、結果のあとに聞く確認。OK を選ぶと、A3 横のレポートを出す（guide_report）。
-const reportQuestion = "この配合でよいですか？"
-
-// lastResult は、最後に出した結果の設計・配合・作る量。結果を出していないとき・配合や量が決まらないときは false。
-func (r *guideRun) lastResult() (guideDesign, *guidePlan, float64, bool) {
-	if r.last == nil || r.last.Pick == nil {
-		return guideDesign{}, nil, 0, false
-	}
-	g := r.last.clone()
-	plan := r.d.guideResolve(*g.Pick, r.cond())
-	total, ok := batchTotal(g)
-	return g, plan, total, ok && plan != nil
-}
-
-// recapResult は、完了したガイドの結果を、もう一度出す（「さっきの結果をまとめて」）。数値と文は、結果と同じ計算で Go が作る。
-// 確認の質問は付けない（レポートは、最初の結果の「OK」で出す）。結果を出していないときは、いまの質問に戻る。
-func (r *guideRun) recapResult() chatTurn {
-	g, plan, total, ok := r.lastResult()
-	if !r.done || !ok {
-		return r.resume()
-	}
-	reply := r.proposal(plan, g, total, guideOrderOf(plan, total), nil, guideDesign{})
-	reply.Actions = r.resultFollowUps()
-	return r.turn(reply, stepResult)
-}
-
-// showReport は、結果を出した配合の、A3 横 1 枚のレポート。内容は結果の回答と同じ計算で、金額・1 m³ の配合・質量の内訳・物性と目標・強度の図を並べる。
-// 結果を出していないとき（結果の前の操作）は、いまの質問に戻る。
-func (r *guideRun) showReport() chatTurn {
-	g, plan, total, ok := r.lastResult()
-	if !ok {
-		return r.resume()
-	}
-	order := guideOrderOf(plan, total)
-	t := g.targets()
-
-	reply := emptyReply(kindGuideReport, "シミュレーションレポート")
-	reply.Detail = r.mixingText(plan, total)
-	premise := resultPremiseOf(g)
-	reply.Premise = premise
-	batches := batchCount(total, g.MixerL)
-	reply.Blocks = []chatBlock{
-		// 紙の上の情報欄（項目と値。作る量と目標は、結果の前提条件と同じ文）
-		{Type: "facts", ID: "report_info", Items: []chatItem{
-			{Term: "配合", Text: plan.label},
-			{Term: "練る量", Text: volumeText(total) + "（" + numberText(g.MixerL) + " L のミキサーで " + itoa(batches) + " 回）"},
-			{Term: "作る量", Text: premise[0]},
-			{Term: "作成日", Text: time.Now().In(japanTime).Format("2006年1月2日")},
-			{Term: "目標", Text: strings.Join(premise[1:], "／")},
-		}},
-		r.weighSection(plan, g, total, order, batches, true),
-		r.recipeSection(plan),
-		r.compositionBlock(plan),
-		r.propertyBlock(plan, t),
-	}
-	if conductivity, ok := r.conductivitySection(plan, t); ok {
-		reply.Blocks = append(reply.Blocks, conductivity)
-	}
-	reply.Blocks = append(reply.Blocks,
-		r.strengthSection(plan, t),
-		chatBlock{Type: "note", ID: "report_note", Text: "このレポートの値はすべて架空です（実測値・規格値・製品値ではありません）。"},
-	)
-	reply.Actions = r.resultFollowUps()
-	// OK のあと、シートの前に出す一言（会話の返事として）
-	r.notice("選んだ内容を A3 横 1 枚のレポートにまとめました。紙の右上の「↓」を押すと PDF で保存でき、「レポート」タブにも残ります。")
-	reply.Divider = "シミュレーションが完了しました。ガイドモードを終了します。"
-	return r.turn(reply, stepResult)
-}
-
-// compositionBlock は、1 m³ の質量の内訳（レポートの図の元）。水は、軽量骨材が吸う分を足した、量る水。
-func (r *guideRun) compositionBlock(plan *guidePlan) chatBlock {
-	masses := make([]float64, len(plan.units))
-	var sum float64
-	for i, u := range plan.units {
-		masses[i] = u.kg
-		if u.material.Category == "水" {
-			masses[i] += num(plan.absorbed)
-		}
-		sum += masses[i]
-	}
-	var rows [][]chatCell
-	for i, u := range plan.units {
-		share := masses[i] / sum * 100
-		shareText := fixedText(share, 1)
-		if share < 0.05 {
-			shareText = "0.1 未満"
-		}
-		rows = append(rows, []chatCell{textCell(r.d.materialLabel(u.material)), numberCell(masses[i], smallText(masses[i])), numberCell(share, shareText)})
-	}
-	block := table("composition", "1 m³ の質量の内訳", []chatColumn{
-		{Key: "material", Label: "材料", Align: "name"}, {Key: "mass_kg", Label: "質量 (kg/m³)", Align: "num"}, {Key: "share", Label: "割合 (%)", Align: "num"},
-	}, rows)
-	block.Text = "合計 " + fixedText(sum, 0) + " kg"
-	return block
 }

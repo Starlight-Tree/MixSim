@@ -8,7 +8,7 @@ A web app (UI in Japanese) for browsing material mixes and their properties, bui
 
 **[Live demo](https://mixsim-475891118498.asia-northeast1.run.app)** (the first request after a quiet period can take a few seconds)
 
-You can try everything without signing in, including the free-text chat (signed-out visitors share a daily limit).
+You can try the app without signing in, up to and including the free-text chat (signed-out visitors share a daily limit).
 
 **Demo account** (email / password)
 
@@ -43,7 +43,7 @@ StarlightDemo2026
 
 - **Design decisions:** ADRs for the cloud setup, sign-in and infrastructure as code ([0001](docs/adr-0001-gcp-alloydb-express.md), [0002](docs/adr-0002-identity-platform.md), [0003](docs/adr-0003-terraform.md)).
 - **What the AI may do:** in the chat, the AI only translates the question into an operation. Numbers, tables and the fixed reply text come from Go ([docs/chat-eval.md](docs/chat-eval.md)).
-- **Verification:** `scripts/verify.sh` in the dev container, and CI on every push ([docs/development.md](docs/development.md)).
+- **Verification:** `scripts/verify.sh` in the dev container (the stages that need Docker, such as the predictor tests, run on the host), and CI on every push ([docs/development.md](docs/development.md)).
 
 ## Quick start
 
@@ -71,7 +71,7 @@ flowchart LR
     A --> R["Answer, tables,<br/>A3 report (PDF)"]
 ```
 
-The AI only turns a question into one of the fixed operations; the Go API computes every number and table from the database. Guide mode calls the same API without the AI and ends with the A3 report. How the chat is measured: [docs/chat-eval.md](docs/chat-eval.md) (in Japanese).
+Guide mode calls the same API without the AI. How the chat is measured: [docs/chat-eval.md](docs/chat-eval.md) (in Japanese).
 
 ## Architecture
 
@@ -82,10 +82,13 @@ flowchart LR
     B[Browser] --> F["Next.js server<br/>:3610"]
     F -->|reads over REST| A["Go API<br/>:8610"]
     A --> D[("PostgreSQL 17<br/>no published port")]
+    A -->|prediction| P["Prediction service<br/>(Python)<br/>no published port"]
     M["migrate / seed<br/>(one-off containers)"] -->|tables and sample data| D
 ```
 
-Docker Compose runs the database, the API and the screen (see Quick start). During development, the API and the screen run as processes in the dev container instead (screen 3600, API 8600).
+Docker Compose runs the database, the prediction service, the API and the screen (see Quick start). During development, the API and the screen run as processes in the dev container instead (screen 3600, API 8600).
+
+The prediction service ([predictor/](predictor/README.md), in Japanese) is a Python HTTP service that only trains and runs the property prediction model. Property prediction, mix suggestions, measurement registration and retraining of the prediction model are in this repository but not yet in the public deployment (routes: [docs/api.md](docs/api.md), in Japanese).
 
 ### Production (Google Cloud: Cloud Run and AlloyDB Express)
 
@@ -108,7 +111,7 @@ flowchart LR
 
 Only the API talks to the database. Its Cloud Run service reaches it as plain PostgreSQL on `127.0.0.1` through an AlloyDB Auth Proxy sidecar, which authorizes with IAM and connects over mTLS to the public DNS name (no VPC, no private endpoint). GitHub Actions signs in to Google Cloud with OIDC (no key files), and the infrastructure is described in Terraform (`ops/terraform/`). AlloyDB Express is in preview and has no backups, so the database holds only the fictional sample data.
 
-The Next.js server reads the data from the API each time the page is opened. The API writes only two things: material registrations and chat usage counts. To register a material, an allowed user calls the API directly with a JWT (the UI has no form for it).
+The Next.js server reads the data from the API each time the page is opened. In the public deployment, the API writes only two things: material registrations and chat usage counts. To register a material, an allowed user calls the API directly with a JWT (the UI has no form for it).
 
 The public deployment supports sign-in with the demo account or Google, but no user is allowed to register materials there yet.
 
@@ -129,6 +132,7 @@ The documents are in Japanese.
 | [docs/api.md](docs/api.md) | REST API |
 | [backend/migrations/0001_schema.sql](backend/migrations/0001_schema.sql) | Tables and views (sample data: [backend/seed/seed.sql](backend/seed/seed.sql)) |
 | [docs/er-diagram.md](docs/er-diagram.md) | ER diagrams |
+| [predictor/README.md](predictor/README.md) | Property prediction: training data, model and cross-validation |
 | [ops/terraform/](ops/terraform/README.md) | Infrastructure as code (Terraform) |
 | [design-note.md](design-note.md) | API design note |
 | [docs/adr-0001](docs/adr-0001-gcp-alloydb-express.md), [0002](docs/adr-0002-identity-platform.md), [0003](docs/adr-0003-terraform.md) | Architecture decision records: Google Cloud with AlloyDB Express, Identity Platform, Terraform |

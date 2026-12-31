@@ -43,7 +43,7 @@ StarlightDemo2026
 
 - **設計の判断:** クラウドの構成、ログイン、インフラの定義を ADR に残しています（[0001](docs/adr-0001-gcp-alloydb-express.md)・[0002](docs/adr-0002-identity-platform.md)・[0003](docs/adr-0003-terraform.md)）。
 - **AI に任せる範囲:** チャットの AI は、質問を操作に直すだけです。数値・表・決まった返事の文は、Go が作ります（[docs/chat-eval.md](docs/chat-eval.md)）。
-- **検証:** 開発コンテナで `scripts/verify.sh` を流します。プッシュのたびに CI でも流れます（[docs/development.md](docs/development.md)）。
+- **検証:** 開発コンテナで `scripts/verify.sh` を流します（Docker が要る段〔予測のテストなど〕は、ホストで流します）。プッシュのたびに CI でも流れます（[docs/development.md](docs/development.md)）。
 
 ## クイックスタート
 
@@ -71,7 +71,7 @@ flowchart LR
     A --> R["返事・表・<br/>A3 のレポート（PDF）"]
 ```
 
-AI は、質問を決まった操作の 1 つに直すだけです。数値と表は、API（Go）がデータベースから計算します。ガイドモードは、AI を使わずに同じ API を呼び、最後に A3 のレポートを作ります。チャットの測り方は [docs/chat-eval.md](docs/chat-eval.md)。
+ガイドモードは、AI を使わずに同じ API を呼びます。チャットの測り方は [docs/chat-eval.md](docs/chat-eval.md)。
 
 ## アーキテクチャ
 
@@ -82,10 +82,13 @@ flowchart LR
     B[ブラウザー] --> F["Next.js<br/>サーバー<br/>:3610"]
     F -->|REST API で読み取り| A["Go の API<br/>:8610"]
     A --> D[("PostgreSQL 17<br/>ポート非公開")]
+    A -->|予測の計算| P["予測のサービス<br/>（Python）<br/>ポート非公開"]
     M["migrate / seed<br/>（単発の<br/>コンテナ）"] -->|表の作成とサンプルデータ| D
 ```
 
-Docker Compose が、データベース・API・画面を動かします（手順は「クイックスタート」）。開発のときは、API と画面が開発コンテナの中のプロセスになります（画面 3600・API 8600）。
+Docker Compose が、データベース・予測のサービス・API・画面を動かします（手順は「クイックスタート」）。開発のときは、API と画面が開発コンテナの中のプロセスになります（画面 3600・API 8600）。
+
+予測のサービス（[predictor/](predictor/README.md)）は、物性の予測の学習と計算だけをする Python の HTTP サービスです。物性の予測・配合の提案・測定値の登録・予測モデルの学習し直しは、このリポジトリの版にはありますが、公開中の版には、まだ出していません（経路は [docs/api.md](docs/api.md)）。
 
 ### 本番（Google Cloud: Cloud Run と AlloyDB Express）
 
@@ -108,7 +111,7 @@ flowchart LR
 
 DB に繋ぐのは API だけです。API の Cloud Run は AlloyDB Auth Proxy をサイドカーに持ち、`127.0.0.1` の普通の PostgreSQL として DB に繋ぎます。プロキシは IAM で認可し、公開 DNS 名へ mTLS で繋ぎます（VPC もプライベートのエンドポイントも使いません）。GitHub Actions は OIDC で Google Cloud に入り（鍵のファイルは置きません）、インフラは Terraform（`ops/terraform/`）で定義しています。AlloyDB Express はプレビュー版でバックアップがないので、DB に入れるのは架空のサンプルデータだけです。
 
-画面は、開くたびに Next.js のサーバーが API からデータを読んで作ります。API が DB に書くのは、材料の登録とチャットの回数の記録だけです。材料の登録は、許可した人が JWT を付けて API を直接呼びます（画面に入力欄はありません）。
+画面は、開くたびに Next.js のサーバーが API からデータを読んで作ります。公開中の版で API が DB に書くのは、材料の登録とチャットの回数の記録だけです。材料の登録は、許可した人が JWT を付けて API を直接呼びます（画面に入力欄はありません）。
 
 公開中の版は、デモ用アカウントか Google でログインできますが、登録を許可する人を設定していないので、材料は登録できません。
 
@@ -129,6 +132,7 @@ DB に繋ぐのは API だけです。API の Cloud Run は AlloyDB Auth Proxy �
 | [docs/api.md](docs/api.md) | REST API |
 | [backend/migrations/0001_schema.sql](backend/migrations/0001_schema.sql) | テーブルとビュー（サンプルデータは [backend/seed/seed.sql](backend/seed/seed.sql)） |
 | [docs/er-diagram.md](docs/er-diagram.md) | ER 図 |
+| [predictor/README.md](predictor/README.md) | 物性の予測（学習データ・モデル・交差検証） |
 | [ops/terraform/](ops/terraform/README.md) | インフラの定義（Terraform） |
 | [design-note.md](design-note.md) | API の設計メモ |
 | [docs/adr-0001](docs/adr-0001-gcp-alloydb-express.md)・[0002](docs/adr-0002-identity-platform.md)・[0003](docs/adr-0003-terraform.md) | 重要な決定（ADR）。Google Cloud と AlloyDB Express、Identity Platform、Terraform |

@@ -27,7 +27,12 @@ API が同時に張る DB の接続は、既定で 5 本までです。API の�
 
 ## 開発コンテナ
 
-VS Code の「Reopen in Container」で開きます。DB（`db`）と予測のサービス（`predictor`）も一緒に起動します。Node と Go が入ります。Docker は操作できません（`docker compose` はホストで流します）。開発コンテナからは、開発用の DB と `.env` の値に届きます。テストは、開発用の DB ではなく、テストの間だけ動く使い捨ての DB を使います（[検査](#検査)）。`docker-compose.yml`、`.devcontainer/`、`.claude/`（`.claude/handoff/` を除く）、`.git/hooks`、`.git/config` は、コンテナの中からは読み取り専用です（変えるときはホストで）。そのため、コンテナの中では、上流ブランチの設定など git の設定を書く操作と、Claude Code の「常に許可」のプロジェクトへの保存はできません。コミットはできます。道具と資格情報の置き方は [.devcontainer/README.md](../.devcontainer/README.md) にあります。
+VS Code の「Reopen in Container」で開きます。道具と資格情報の置き方は [.devcontainer/README.md](../.devcontainer/README.md) にあります。
+
+- **一緒に起動するもの:** DB（`db`）と予測のサービス（`predictor`）。
+- **入る道具:** Node と Go。Docker は操作できません（`docker compose` はホストで流します）。
+- **届くもの:** 開発用の DB と `.env` の値。テストは、開発用の DB ではなく、テストの間だけ動く使い捨ての DB を使います（[検査](#検査)）。
+- **読み取り専用:** `docker-compose.yml`、`.devcontainer/`、`.claude/`（`.claude/handoff/` を除く）、`.git/hooks`、`.git/config`（変えるときはホストで）。そのため、コンテナの中では、上流ブランチの設定など git の設定を書く操作と、Claude Code の「常に許可」のプロジェクトへの保存はできません。コミットはできます。
 
 ### 起動（`scripts/dev.sh`）
 
@@ -40,8 +45,10 @@ scripts/dev.sh watch    # http://localhost:3600（API は http://localhost:8600/
 | 変えたもの | 反映 |
 |---|---|
 | `frontend/` のコード | 保存すると反映する |
+| `frontend/app/` に新しいページを足した | `scripts/dev.sh` を起動し直す（起動し直すまで 404 になる） |
 | `backend/` のコード | `watch` を付けて起動していれば、保存すると API が入れ替わる（Air。設定は `scripts/air.toml`）。ビルドに失敗したら、前の版で動く。付けていなければ、起動し直す |
-| マイグレーション・サンプルデータ・画面の依存 | `scripts/dev.sh` を起動し直す |
+| マイグレーション・画面の依存 | `scripts/dev.sh` を起動し直す |
+| サンプルデータ・学習データ（`backend/seed/`） | 表が空のときだけ入る。入れ直すときは、DB を空にしてから起動し直す（[データを変える](#データを変える)） |
 | `predictor/` のコード | ホストで `docker compose up -d --build predictor`（開発コンテナから Docker は操作できない） |
 | `.env` の値 | ホストで開発コンテナを作り直し（VS Code の「Rebuild Container」）、`scripts/dev.sh` を起動する |
 
@@ -67,7 +74,7 @@ Google Cloud のプロジェクトを `ops/terraform/` で作ります（`identi
 
 手元で `/login` からログインまで確かめるには、Google Cloud のプロジェクト（Identity Platform を設定したもの）と、そのプロジェクトでセッション Cookie を作れる資格情報（`GOOGLE_APPLICATION_CREDENTIALS`）が要ります。`.env.example` を `.env` にコピーして、`IDENTITY_PLATFORM_PROJECT_ID`・`IDENTITY_PLATFORM_API_KEY` と、材料と測定値を登録できる人の `MATERIAL_REGISTER_EMAILS` を入れます。資格情報は、コンテナに渡していません（渡すなら、自分で `.devcontainer/docker-compose.yml` の `dev` に足します）。ログインしなくても、画面と読み取りの API は動きます。ログインは、公開中の画面で確かめます。
 
-`.env` の値を変えたときの反映は、[起動](#起動scriptsdevsh) の表にあります。`frontend/app/` に新しいページを足したときは、`scripts/dev.sh` を起動し直します（起動し直すまで 404 になります）。
+`.env` の値を変えたときの反映は、[起動](#起動scriptsdevsh) の表にあります。
 
 注意:
 
@@ -81,7 +88,7 @@ Google Cloud のプロジェクトを `ops/terraform/` で作ります（`identi
 
 チャットの自由入力は、API（Go）が Claude API（本番）か Gemini API を呼んで、発話を操作に翻訳します（経路と誤りは [api.md](api.md#チャット)）。ボタンの操作は AI を使わないので、設定がなくても動きます。設定が足りない間は、自由入力だけが使えません（[api.md](api.md#環境変数)）。
 
-値は `.env` か、シェルの環境変数に書きます（見本は `.env.example`。**値をリポジトリ・チャット・Issue に書かない**）。Compose の定義は名前だけを書き、値は持ちません。開発コンテナには、AI のキーを別の名前（`MIXSIM_ANTHROPIC_API_KEY`・`MIXSIM_GEMINI_API_KEY`）で入れ、`scripts/dev.sh` が API のプロセスにだけ渡します（元の名前で置くと、Claude Code など、開発コンテナの中のほかの道具がキーを使うため。`ANTHROPIC_MODEL` も同じ理由で `MIXSIM_ANTHROPIC_MODEL` で入れます）。
+値は `.env` か、シェルの環境変数に書きます（見本は `.env.example`。**値をリポジトリ・チャット・Issue に書かない**）。Compose の定義は名前だけを書き、値は持ちません。`.env` には、見本と同じ元の名前（`ANTHROPIC_API_KEY` など）で書きます。開発コンテナの定義（`.devcontainer/docker-compose.yml`）が、AI のキーとモデルを別の名前（`MIXSIM_ANTHROPIC_API_KEY`・`MIXSIM_GEMINI_API_KEY`・`MIXSIM_ANTHROPIC_MODEL`）に付け替えて入れ、`scripts/dev.sh` が API のプロセスにだけ、元の名前で渡します（元の名前のまま置くと、Claude Code など、開発コンテナの中のほかの道具がキーとモデルを使うため）。
 
 変数の一覧と既定は [api.md](api.md#環境変数) にあります。
 
@@ -116,7 +123,7 @@ Gemini のキーは、請求を付けていない、このアプリ専用の Goo
 - **ファイル:** 画面は `frontend/src/legacy/model.ts`、中継は `frontend/app/api/prediction-models/` です。入口は `measure.ts` が置きます（配合の詳細の「測定値を登録」の右と、登録・取り消しの知らせ）。ボタンを出す人と確かめ方は、測定値の登録と同じです。
 - **読み込み:** 版の一覧はページに埋め込まず、小窓を開くたびに API から読みます。登録や学習し直しのあとに、ページを読み直さなくても、いまの版が出ます。
 - **応答が届かないとき:** API は、画面が待つのをやめても、学習を最後まで続けて保存します。画面は、開き直して使っている版を確かめるように案内します。
-- **配備の順:** `0007_prediction_versions.sql` の `migrate` → 予測のサービス → API → 画面。API は `activated_at` の列を読むので、`migrate` の前に API を替えると、予測が使えません。
+- **配備の順:** `0007_prediction_versions.sql` の `migrate` → 予測のサービス → API → 画面。API は `activated_at` の列を読むので、`migrate` の前に API を替えると、予測が使えません。予測のサービスの本番の置き場所は、まだありません（[公開中の構成](#公開中の構成)）。
 
 ## 検査
 
@@ -165,7 +172,9 @@ API を変えていなければ、`git status frontend/src/legacy/fixtures` に�
 | API（Go） | Cloud Run の `mixsim-api-v2`（`asia-northeast1`。AlloyDB Auth Proxy のサイドカーつき） | `backend/` のイメージで、画面と同じ |
 | DB | AlloyDB Express | 表の作成とサンプルデータは、GitHub Actions で流す（[本番の DB](#本番の-db)） |
 
+- 物性の予測・配合の提案・測定値の登録・予測モデルの学習し直しは、公開中の版には、まだ出していません。予測のサービス（`predictor/`）の本番の置き場所と配備の手順は、まだありません（`ops/` に定義がなく、`mixsim-api-v2` に `PREDICTOR_URL` を渡していません）。
 - Cloud Run の設定（環境変数・台数・メモリーなど）は、Terraform で変えます（[ops/terraform/](../ops/terraform/README.md)）。
+- 表の変更を含む版は、`migrate` を先に流します。順は、[測定値の登録の画面](#測定値の登録の画面)と[予測モデルの学習し直しの画面](#予測モデルの学習し直しの画面)の「配備の順」にあります。
 - API の接続文字列は Git に入れず、Secret Manager から Cloud Run に渡します。
 - ログインはできますが、API の `MATERIAL_REGISTER_EMAILS` を設定していないので、材料も測定値も、だれも登録できません。
 - 回数の制限は、画面のサーバーの入口（`frontend/proxy.ts`）で、同じ接続元から 60 秒に 60 回までにしています（数は Cloud Run の 1 台ごとの、おおよその値）。API（Cloud Run）を直接呼ぶ分の制限と、DB の定期バックアップは、まだ入れていません。

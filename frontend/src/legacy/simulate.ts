@@ -8,7 +8,7 @@ import {
   statusLine,
   switchView,
 } from "./script.ts";
-import { cloneOf, createElement, find, required } from "./dom.ts";
+import { cloneOf, createButton, createElement, find, required } from "./dom.ts";
 import type { Cell } from "./types.ts";
 import { dismissPending } from "./chat-parts.ts";
 import { formatSentAt } from "./sent-at.ts";
@@ -86,20 +86,13 @@ const revealChatEnd = () => {
   if (!chatRestoring) window.scrollTo(0, document.documentElement.scrollHeight);
 };
 
-function createChatButton(label: string, className: string, onClick: () => void) {
-  const button = createElement("button", className, label);
-  button.type = "button";
-  button.addEventListener("click", onClick);
-  return button;
-}
-
 // 選んだら、内容を自分の吹き出しにする
 type ChatChoice = { label: string; className?: string; onChoose: () => void };
 function askButtons(message: Element, choices: ChatChoice[], listClass = "chat-actions") {
   const actions = createElement("div", listClass);
   choices.forEach(({ label, className = "chip", onChoose }) => {
     actions.append(
-      createChatButton(label, className, () => {
+      createButton(label, className, () => {
         actions.remove();
         find("#chat-panel-slot").replaceChildren();
         chatPending = null;
@@ -144,7 +137,7 @@ function createOtherOption(placeholder: string, hint: string, submit: (text: str
 }
 
 function createPanelHead(question: string, body: HTMLElement) {
-  const head = createChatButton(question, "chat-panel__head", () => {
+  const head = createButton(question, "chat-panel__head", () => {
     body.hidden = !body.hidden;
     head.setAttribute("aria-expanded", String(!body.hidden));
     head.title = body.hidden ? "選択肢を開く" : "選択肢を畳む";
@@ -165,7 +158,7 @@ function createChoicePanel(question: string, content: Node[]) {
 }
 
 function createPanelOption(label: string, sub: string | null | undefined, onClick: () => void) {
-  const button = createChatButton("", "chat-option", onClick);
+  const button = createButton("", "chat-option", onClick);
   const text = createElement("span", "chat-option-text", label);
   if (sub) text.append(createElement("span", "chat-option-sub", sub));
   button.append(text);
@@ -211,7 +204,7 @@ function showFieldEntry(actions: TurnAction[]) {
   const list = createElement("div", "chat-entry__choices");
   list.setAttribute("role", "group");
   list.setAttribute("aria-labelledby", title.id);
-  actions.forEach((action) => list.append(createChatButton(action.label, "chip", () => chooseAction(action))));
+  actions.forEach((action) => list.append(createButton(action.label, "chip", () => chooseAction(action))));
   entry.append(icon, title, list);
   find("#chat-log").append(entry);
   chatPending = entry;
@@ -456,7 +449,6 @@ export {
   addChatMessage,
   revealChat,
   revealChatEnd,
-  createChatButton,
   askButtons,
   createOtherOption,
   createChoicePanel,

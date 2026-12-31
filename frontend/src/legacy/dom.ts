@@ -12,6 +12,13 @@ export function createElement<Tag extends keyof HTMLElementTagNameMap>(
   return element;
 }
 
+export function createButton(label: string, className: string, onClick: () => void) {
+  const button = createElement("button", className, label);
+  button.type = "button";
+  button.addEventListener("click", onClick);
+  return button;
+}
+
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 export function createSvg<Tag extends keyof SVGElementTagNameMap>(tag: Tag, attributes: Record<string, string | number> = {}, text?: string) {

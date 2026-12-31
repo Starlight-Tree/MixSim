@@ -5,13 +5,13 @@
    AI も回数も使わずに、そのまま API に送る（docs/api.md の「チャット」「ガイドモード」）。ここは、送って、返ってきた形を画面の部品に並べるだけ */
 
 import { chatRestoring, recordLog } from "./history.ts";
-import { createElement } from "./dom.ts";
+import { createButton, createElement } from "./dom.ts";
 import { MIXES, statusLine, openPropertyList } from "./script.ts";
 import { openDetail } from "./detail.ts";
 import { createNewMixLink } from "./measure.ts";
 import { createNote, createReportSection, createReportTable, createSummary } from "./report.ts";
 import {
-  addChatDivider, addChatMessage, addUserChoice, chatBusy, createChatButton, getLastSentAt, revealChat, setMode, showWaiting, startGuideChat,
+  addChatDivider, addChatMessage, addUserChoice, chatBusy, getLastSentAt, revealChat, setMode, showWaiting, startGuideChat,
 } from "./simulate.ts";
 import {
   actionLabeled, addCellSubs, createFollowUps, createPremiseRow, currentPromptHint, guideBlockOf, guideStep, markPickedCandidate, reshowChoices, setGuideState, showGuideReply,
@@ -144,10 +144,10 @@ function refsOf(refs: NonNullable<TurnReply["refs"]>) {
       row.append(createElement("span", "search-refs__gone", `${text}（今の一覧にありません）`));
       count += 1;
     } else if ((type === "mix" || type === "material") && typeof id === "number") {
-      row.append(createChatButton(text, "chip search-ref", () => openDetail(type, id)));
+      row.append(createButton(text, "chip search-ref", () => openDetail(type, id)));
       count += 1;
     } else if (type === "property_list") {
-      row.append(createChatButton(text, "chip search-ref", openPropertyList));
+      row.append(createButton(text, "chip search-ref", openPropertyList));
       count += 1;
     }
   });

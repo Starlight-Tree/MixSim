@@ -104,7 +104,7 @@ Gemini のキーは、請求を付けていない、このアプリ専用の Goo
 
 配合マスタの詳細の小窓から、測定値を登録・取り消しします（経路と範囲は [api.md](api.md#測定値の登録)）。
 
-- **ファイル:** 画面は `frontend/src/legacy/measure.ts`、計算と送る前の検査は `measure-input.ts`、小窓の開閉は `detail.ts` です。検査の範囲と文は、API の `backend/measurements.go` と同じにします。変えたら両方を直します。
+- **ファイル:** 画面は `frontend/src/legacy/measure.ts`、計算と送る前の検査は `measure-input.ts`、予測モデルの小窓と共用する部品（下の帯・API の呼び出し・失敗の文）は `form-parts.ts`、小窓の開閉は `detail.ts` です。検査の範囲と文は、API の `backend/measurements.go` と同じにします。変えたら両方を直します。
 - **ボタンを出す人:** ログイン中の人だけ、画面のサーバーが `GET /api/me` に聞きます（`frontend/app/page.tsx`）。聞けないとき・許可のない人には、ボタンを出しません。これは見た目だけで、許すかどうかは API が毎回確かめます。
 - **登録のあと:** 画面のデータはページに埋め込みなので、ページを読み直して、同じ配合の詳細を開きます。平均の前と後の知らせは `sessionStorage` で渡し、1 回だけ出します。
 - **配備の順:** `0006_measurements.sql` の `migrate` → API → 画面。API は `entry_id` の列を読むので、`migrate` の前に API を替えると、配合の一覧が 500 になります。

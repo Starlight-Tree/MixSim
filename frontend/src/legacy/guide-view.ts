@@ -4,14 +4,14 @@
    数値・結論・表・文は Go が作ったものをそのまま使い、ここでは計算しない（docs/api.md の「ガイドモード」）。
    サーバーからの文字は、必ず textContent（createElement）で入れる。innerHTML には入れない */
 
-import { createElement, createIcon, createSvg, find } from "./dom.ts";
+import { createButton, createElement, createIcon, createSvg, find } from "./dom.ts";
 import { statusLine } from "./script.ts";
 import { createConductivityChart, createNote, createReportSection, createReportTable, createStrengthChart, createSummary } from "./report.ts";
 import { chooseAction, downloadReportPdf } from "./chat-api.ts";
 import { numericOpOf } from "./guide-input.ts";
 import { alignClassOf, listOf } from "./turn-util.ts";
 import {
-  addChatDivider, addChatMessage, chatMode, completeDesign, createChatButton, createChoicePanel, createOtherOption,
+  addChatDivider, addChatMessage, chatMode, completeDesign, createChoicePanel, createOtherOption,
   createPanelOption, designDone, enterGuideMode, revealChat, revealChatEnd, setChatPending, showFieldEntry, showPanel,
 } from "./simulate.ts";
 import type { ChatPart } from "./simulate.ts";
@@ -231,7 +231,7 @@ function createFollowUps(message: Element, actions: TurnAction[], listClass = "c
   actions.forEach((action, index) => {
     const className = listClass === "chat-follow-ups" ? "chat-follow" : index === 0 ? "chip chip--primary" : "chip";
     list.append(
-      createChatButton(action.label, className, () => {
+      createButton(action.label, className, () => {
         list.remove();
         chooseAction(action);
       }),
@@ -565,7 +565,7 @@ function renderGuideTrail() {
   trail.replaceChildren(
     ...trailItems.map(({ name, text, op }) => {
       const item = createElement("li");
-      const button = createChatButton(text, "chat-trail__item", () => chooseAction({ label: `${name}を直す`, op }));
+      const button = createButton(text, "chat-trail__item", () => chooseAction({ label: `${name}を直す`, op }));
       button.title = `${name}を直す`;
       item.append(button);
       return item;

@@ -8,8 +8,8 @@ import {
 } from "./script.ts";
 import { DB } from "./data.ts";
 import { createFacts, createSection, openDetail, showDetail } from "./detail.ts";
-import { callApi, createButton, createFailure, createFoot } from "./measure.ts";
-import { createElement, required } from "./dom.ts";
+import { callApi, createFailure, createFoot } from "./form-parts.ts";
+import { createButton, createElement, required } from "./dom.ts";
 import { isRecord, listOf } from "./turn-util.ts";
 import type { Cell, MeasureKey, Mix } from "./types.ts";
 

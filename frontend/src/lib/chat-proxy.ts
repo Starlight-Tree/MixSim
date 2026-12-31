@@ -1,5 +1,6 @@
-// API（Go）への中継（app/api/chat/ と app/api/measurements/）で共通の部分。要求の検査・API への送信・失敗の応答。
-// ヘッダーの追加（認証・接続元）と、成功の応答の形は、それぞれの route が持つ。
+// API（Go）への中継（app/api/chat/・app/api/measurements/・app/api/prediction-models/）で共通の部分。要求の検査・API への送信・失敗の応答。
+// ログインのトークンを付けてそのまま渡すだけの中継は relayWithSession。チャット（接続元のヘッダーを足す・ボタンにはトークンを付けない）は、ヘッダーを route が作る。
+import { sessionToken } from './auth-config.ts';
 import { readBody } from './read-body.ts';
 
 const API_BASE_URL = process.env.API_BASE_URL ?? 'http://localhost:8600';
@@ -24,6 +25,10 @@ export async function readChatBody(request: Request): Promise<string | Response>
   }
   return (await readBody(request, MAX_BODY_BYTES)) ?? errorResponse(413, 'invalid_request', '長すぎます');
 }
+
+/** 経路に入れる番号の検査。番号のほかは、API の経路に入れない（404 を返す）。 */
+export const refuseUnknownId = (id: string): Response | null =>
+  /^\d{1,10}$/.test(id) ? null : Response.json({ detail: '見つかりません' }, { status: 404, headers: { 'cache-control': 'no-store' } });
 
 type Sent = { upstream: Response } | { failure: Response };
 
@@ -54,4 +59,16 @@ export async function relayJson(upstream: Response, status = upstream.status): P
   // 204 には、本文を付けられない
   if (status === 204) return new Response(null, { status, headers: { 'cache-control': 'no-store' } });
   return new Response(await upstream.text(), { status, headers });
+}
+
+/**
+ * セッション Cookie の値（JWT）を Authorization に付けて API に送り、応答をそのまま返す。値が無ければ付けない（断るのは API の 401）。
+ * json は、JSON の本文（なければ本文なしで送る）。呼び出し元の検査（refuseOtherSites など）は、先に route がする。
+ */
+export async function relayWithSession(request: Request, path: string, method: 'GET' | 'POST' | 'DELETE', json?: string): Promise<Response> {
+  const token = sessionToken(request.headers, process.env);
+  const headers: Record<string, string> = json === undefined ? {} : { 'content-type': 'application/json' };
+  if (token) headers.authorization = `Bearer ${token}`;
+  const sent = await sendToApi(path, { method, headers, body: json });
+  return 'failure' in sent ? sent.failure : relayJson(sent.upstream);
 }

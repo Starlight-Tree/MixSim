@@ -10,7 +10,7 @@ import (
 )
 
 func TestGuardAllowsOnlyDisposableDatabases(t *testing.T) {
-	ok := "postgresql://postgres@test-db:5432/postgres"
+	ok := "postgresql://postgres@localhost:5432/postgres"
 	if err := assertDisposableTarget(ok, "mixsim_test_1"); err != nil {
 		t.Errorf("使い捨ての DB を拒んだ: %v", err)
 	}
@@ -22,7 +22,7 @@ func TestGuardAllowsOnlyDisposableDatabases(t *testing.T) {
 		{ok, "mixsim_test_1; DROP DATABASE mixsim"},
 		{ok + "?host=db", "mixsim_test_1"},
 		{ok + "?database=mixsim", "mixsim_test_1"},
-		{"host=test-db dbname=postgres", "mixsim_test_1"},
+		{"host=localhost dbname=postgres", "mixsim_test_1"},
 	} {
 		if err := assertDisposableTarget(c.url, c.name); err == nil {
 			t.Errorf("通してはいけない対象を通した: %q %q", c.url, c.name)

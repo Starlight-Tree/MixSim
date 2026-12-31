@@ -13,9 +13,9 @@ import (
 	"strings"
 )
 
-// allowedTestHosts は作り直してよいサーバーのホスト名。test-db は、開発コンテナの使い捨ての Postgres（.devcontainer/docker-compose.yml）。
+// allowedTestHosts は作り直してよいサーバーのホスト名。テスト用の Postgres は、scripts/with-test-services.sh がコマンドの間だけ 127.0.0.1 で動かす。
 // 増やすときは、そのサーバーが使い捨てであること（データを失ってよいこと）を確かめる。
-var allowedTestHosts = []string{"test-db", "localhost", "127.0.0.1", "::1"}
+var allowedTestHosts = []string{"localhost", "127.0.0.1", "::1"}
 
 // testDBName は作り直してよい DB 名。開発用の DB（mixsim）・postgres・テンプレートは、この形に当たらない。
 var testDBName = regexp.MustCompile(`^mixsim_test_[a-z0-9_]+$`)

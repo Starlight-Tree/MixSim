@@ -140,7 +140,7 @@ scripts/check-versions.sh    # Go・Node・Python の版の整合
 cd backend && ../scripts/with-test-services.sh go test -run <名前> .
 ```
 
-DB のテストは、`mixsim_test_*` のデータベースを作っては消します。接続先のホストが `test-db`・`localhost`・`127.0.0.1`・`::1` のどれでもなければ、テストは止まります（`backend/guards_test.go`）。開発コンテナからは開発用の DB（ホスト名 `db`）にも届くので、この検査が、開発用の DB を消さない守りです。
+DB のテストは、`mixsim_test_*` のデータベースを作っては消します。接続先のホストが `localhost`・`127.0.0.1`・`::1` のどれでもなければ、テストは止まります（`backend/guards_test.go`）。開発コンテナからは開発用の DB（ホスト名 `db`）にも届くので、この検査が、開発用の DB を消さない守りです。
 
 ### ガイドモードの回答の録り直し
 

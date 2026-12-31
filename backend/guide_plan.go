@@ -79,9 +79,7 @@ func (p *guidePlan) chatUnits() []chatUnit { return p.asChatPlan().units }
 
 // guidePoint は、散布図の点（配合の値。量の空欄があっても測定値があれば出す。画面の reportValuesOf）。
 type guidePoint struct {
-	label, name                                          string
-	mixID                                                int // 提案の配合（2 配合の間）は 0
-	strength, conductivity, gravity, airDryGravity, cost *float64
+	strength, conductivity, gravity, airDryGravity *float64
 }
 
 func (d *chatData) guideEnds() (low, high *Mix, ok bool) {
@@ -130,27 +128,10 @@ func (d *chatData) guidePointOf(mix *Mix, c chatCondition) *guidePoint {
 	if result == nil {
 		return nil
 	}
-	point := &guidePoint{
-		label: shortMixName(mix), name: mix.Name, mixID: mix.ID,
+	return &guidePoint{
 		gravity: result.gravity, strength: result.strength, conductivity: result.conductivity,
 		airDryGravity: d.airDryGravityOf(result.gravity, mix.ID, c),
 	}
-	if cost, ok := costPerM3(d.unitsOf(mix)); ok {
-		point.cost = &cost
-	}
-	return point
-}
-
-func (p *guidePlan) point() *guidePoint {
-	cost := p.cost
-	point := &guidePoint{
-		label: p.label, name: "提案の配合（" + p.label + "）", gravity: p.gravity, strength: p.strength, conductivity: p.conductivity,
-		airDryGravity: p.airDryGravity, cost: &cost,
-	}
-	if p.mix != nil {
-		point.name, point.mixID = p.mix.Name, p.mix.ID
-	}
-	return point
 }
 
 func ratioIn(mix *Mix, materialID int) float64 {
@@ -718,40 +699,6 @@ func (d *chatData) strengthPointsOf(mix *Mix, curingID int) []strengthPoint {
 		}
 	}
 	return points
-}
-
-// 横の値がより低く、強度もより高い配合がほかにない点（パレート）。横の値の順
-func paretoFront(points []*guidePoint, key string) []*guidePoint {
-	value := func(p *guidePoint) float64 { return num(pointValue(p, key)) }
-	var front []*guidePoint
-	for _, p := range points {
-		dominated := false
-		for _, o := range points {
-			if o != p && value(o) <= value(p) && num(o.strength) >= num(p.strength) && (value(o) < value(p) || num(o.strength) > num(p.strength)) {
-				dominated = true
-				break
-			}
-		}
-		if !dominated {
-			front = append(front, p)
-		}
-	}
-	slices.SortStableFunc(front, func(a, b *guidePoint) int { return cmp.Compare(value(a), value(b)) })
-	return front
-}
-
-func pointValue(p *guidePoint, key string) *float64 {
-	switch key {
-	case metricStrength:
-		return p.strength
-	case metricConductivity:
-		return p.conductivity
-	case metricGravity:
-		return p.gravity
-	case metricAirDry:
-		return p.airDryGravity
-	}
-	return p.cost
 }
 
 /* ---------- 書き方 ---------- */

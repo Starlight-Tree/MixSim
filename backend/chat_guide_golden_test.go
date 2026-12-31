@@ -120,14 +120,6 @@ type guideGoldenOrder struct {
 	} `json:"plans"`
 }
 
-type guideGoldenFront struct {
-	Condition guideGoldenCondition `json:"condition"`
-	TypeID    int                  `json:"type_id"`
-	Extra     *string              `json:"extra"`
-	Axis      string               `json:"axis"`
-	Front     []json.RawMessage    `json:"front"`
-}
-
 // 記録の 1 件（JS・Go のどちらも同じ形）
 type goldenStep struct {
 	Title string     `json:"title"`
@@ -180,7 +172,6 @@ type guideGoldenFile struct {
 	Selection               []guideGoldenSelection   `json:"selection"`
 	Boundary                []guideGoldenBoundary    `json:"boundary"`
 	Orders                  []guideGoldenOrder       `json:"orders"`
-	Fronts                  []guideGoldenFront       `json:"fronts"`
 	Scenarios               []guideGoldenScenario    `json:"scenarios"`
 	Results                 []guideGoldenScenario    `json:"results"`
 }
@@ -421,55 +412,6 @@ func TestGuideTiesGolden(t *testing.T) {
 			t.Errorf("%v kg: %+v、期待 %+v", want.Kg, got, want)
 		}
 	}
-}
-
-func TestGuideFrontsGolden(t *testing.T) {
-	golden := loadGuideGolden(t)
-	d := loadChatFixtureData(t)
-	for _, want := range golden.Fronts {
-		c := want.Condition.condition()
-		var points []*guidePoint
-		for i := range d.mixes {
-			if d.mixes[i].MixTypeID == want.TypeID {
-				if p := d.guidePointOf(&d.mixes[i], c); p != nil {
-					points = append(points, p)
-				}
-			}
-		}
-		if want.Extra != nil {
-			if plan := guidePlanByKey(d, *want.Extra, c); plan != nil {
-				points = append(points, plan.point())
-			}
-		}
-		var shown []*guidePoint
-		for _, p := range points {
-			if pointValue(p, want.Axis) != nil && p.strength != nil {
-				shown = append(shown, p)
-			}
-		}
-		var got []string
-		for _, p := range paretoFront(shown, want.Axis) {
-			if p.mixID == 0 {
-				got = append(got, `"`+p.label+`"`)
-			} else {
-				got = append(got, strconv.Itoa(p.mixID))
-			}
-		}
-		var wantFront []string
-		for _, raw := range want.Front {
-			wantFront = append(wantFront, string(raw))
-		}
-		if !sameKeys(got, wantFront) {
-			t.Errorf("パレート %+v 種類 %d %v %s: %v、期待 %v", c, want.TypeID, deref2(want.Extra), want.Axis, got, wantFront)
-		}
-	}
-}
-
-func deref2(v *string) string {
-	if v == nil {
-		return ""
-	}
-	return *v
 }
 
 /* ---------- 通しの操作 ---------- */

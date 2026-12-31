@@ -36,6 +36,10 @@ StarlightDemo2026
 - **Guide mode:** pick the performance you need to get candidate mixes and material amounts (concrete only), ending with an A3 landscape report you can save as a PDF. The Go API does the calculation, with no AI and no sign-in.
 - **Mix and material masters:** lists and details.
 - **Property data:** compare concrete and thermal insulation in tables and charts.
+- **Property prediction and mix suggestions:** in the chat, give an insulating concrete mix to get predicted oven-dry specific gravity, thermal conductivity and compressive strength with a 95% range, or give targets (a thermal conductivity ceiling, a compressive strength floor) to get up to three mixes that are not registered. A model trained in the prediction service (Python) computes the predicted values. The training data is fictional, so the errors say nothing about real concrete.
+- **Measurement registration and retraining:** permitted users register a batch and its measurements on the screen, and retrain the prediction model with the registered values (earlier versions can be restored).
+
+The last two (property prediction, mix suggestions, measurement registration and retraining) are in this repository but not yet in the public deployment.
 
 ## Development approach
 
@@ -88,7 +92,7 @@ flowchart LR
 
 Docker Compose runs the database, the prediction service, the API and the screen (see Quick start). During development, the API and the screen run as processes in the dev container instead (screen 3600, API 8600).
 
-The prediction service ([predictor/](predictor/README.md), in Japanese) is a Python HTTP service that only trains and runs the property prediction model. Property prediction, mix suggestions, measurement registration and retraining of the prediction model are in this repository but not yet in the public deployment (routes: [docs/api.md](docs/api.md), in Japanese).
+The prediction service ([predictor/](predictor/README.md), in Japanese) is a Python HTTP service that only trains and runs the property prediction model (routes: [docs/api.md](docs/api.md), in Japanese; not yet in the public deployment).
 
 ### Production (Google Cloud: Cloud Run and AlloyDB Express)
 

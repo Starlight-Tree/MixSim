@@ -1,7 +1,7 @@
 /* 画面の JS の入口。src/components/LegacyScripts.tsx が import() で読み込む */
 
 // 実行順は、各ファイルの最初の import（1 つ前のファイル）で決まる。simulate → history → … → frame → data とたどり、
-// data → frame → script → wide-table → insulation → detail → report → plan → propose → ask → history → simulate の順に実行する。
+// data → frame → script → wide-table → insulation → detail → report → request-parser → chat-parts → search-chat → history → simulate の順に実行する。
 // ファイルは互いに import している（循環）ので、この順が崩れると、読み込みのときに「初期化の前に使った」エラーになる。
 // 次の行は、この入口の最初の import のままにする
 import "./simulate.ts";

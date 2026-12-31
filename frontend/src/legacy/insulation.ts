@@ -6,8 +6,9 @@ import "./wide-table.ts"; // 実行順: 1 つ前のファイル。必ず最初�
 import { DB } from "./data.ts";
 import {
   state, fillTable, createTableBody, sortItems, keepNoteTogether, createBar, createDotName,
-  renderChoices, createGroup, niceStep, drawScatter, redrawOnResize,
+  renderChoices, createGroup, redrawOnResize,
 } from "./script.ts";
+import { drawScatter, niceStep } from "./chart.ts";
 import { createWideTable, createFrame, replaceKeepingScroll } from "./wide-table.ts";
 import { createElement, find, required } from "./dom.ts";
 import type { Cell, Column } from "./types.ts";

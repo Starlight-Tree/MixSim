@@ -240,7 +240,7 @@ gh workflow run db.yml --ref main -f action=status
 ## 画面の JS
 
 - `src/legacy/` の TypeScript は ES modules で、Next が 1 つのまとまりに束ねます。ページの描画の後に、`src/components/LegacyScripts.tsx` が入口の `main.ts` を `import()` で読み込みます（取れなかったとき、実行の途中で例外が出たときは、「画面の読み込みに失敗しました」を出します）。`import()` は `typeof window` の分岐の中に置いています。外すと、画面の JS がサーバー側の束ねにも入ります。ファイルは互いに import していて、実行順は各ファイルの最初の import（1 つ前のファイル）で決まります。この行は、並べ替えたり消したりしないでください。最後まで読めたら `window.mixsimStart()` で最初の画面を出します。
-- 全部のファイルを TypeScript にしてあり、`npm run typecheck` が strict で見ます。`.ts` を import するときは、拡張子まで書きます（`./data.ts`）。`types.ts` は共通の型、`dom.ts` は型つきの小さな部品（`find`・`required` など。あるはずの要素や値がなければ、原因が分かる文で止めます）です。
+- 全部のファイルを TypeScript にしてあり、`npm run typecheck` が strict で見ます。`.ts` を import するときは、拡張子まで書きます（`./data.ts`）。`types.ts` は共通の型、`dom.ts` は型つきの小さな部品（`find`・`required`、SVG の `createSvg` など。あるはずの要素や値がなければ、原因が分かる文で止めます）です。
 - ほかのファイルの名前は、`export` と `import` で使います。`import` した名前には代入できないので、ほかのファイルの変数は `setChatPending()` などの関数で書き換えます。
 - `src/components/Markup.tsx` は画面の骨組みです。JS が中身を書き換えるので、状態を持たせず、再描画しないようにします。
 - チャットの計算の前提と質問の選択肢（目標、割増など）は、API の `backend/guide_state.go` が正本です。画面だけの設定値は `src/lib/screen-settings.ts` にあります。サンプルデータの id は、この 2 つのほか、`src/legacy/request-parser.ts`（配合の種類・養生）にも直接書いてあります。サンプルデータの id が変わったら、全部合わせます。

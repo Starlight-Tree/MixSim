@@ -4,8 +4,8 @@
    数値・結論・表・文は Go が作ったものをそのまま使い、ここでは計算しない（docs/api.md の「ガイドモード」）。
    サーバーからの文字は、必ず textContent（createElement）で入れる。innerHTML には入れない */
 
-import { createElement, find } from "./dom.ts";
-import { createIcon, createSvg, statusLine } from "./script.ts";
+import { createElement, createIcon, createSvg, find } from "./dom.ts";
+import { statusLine } from "./script.ts";
 import { createConductivityChart, createNote, createReportSection, createReportTable, createStrengthChart, createSummary } from "./report.ts";
 import { chooseAction, downloadReportPdf } from "./chat-api.ts";
 import { numericOpOf } from "./guide-input.ts";

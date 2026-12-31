@@ -5,8 +5,7 @@
    一覧は新しい順で、1 件ずつ開く。開いた紙の「↓」は、残した状態を API に送って PDF を作る */
 
 import "./history.ts"; // 読み込みの順（main.ts を参照。simulate.ts が、1 つ前のファイルの次に読み込む）
-import { createIcon } from "./script.ts";
-import { createElement, find } from "./dom.ts";
+import { createElement, createIcon, find } from "./dom.ts";
 import { createReportSheet, createReportStage } from "./guide-view.ts";
 import { reportsOfChat } from "./history.ts";
 import type { TurnBlock, TurnResponse } from "./chat-types.ts";

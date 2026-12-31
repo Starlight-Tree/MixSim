@@ -5,14 +5,14 @@ import { DB } from "./data.ts";
 import {
   CONDUCTIVITY_UNIT, CONDUCTIVITY_TEMPERATURE, CONDUCTIVITY_HEADING, MATERIALS, MIXES, PROPERTIES, METHODS, SPEC_ITEMS,
   companyName, materialLabel, mixTypeName, curingLabel, recipeOf, usedMixesOf, differenceOf, kgPriceOf, packagesOf,
-  priceOptions, chosenPackage, costOf, formatValue, formatYen, formatKgPrice, createSvg, fillTable,
+  priceOptions, chosenPackage, costOf, formatValue, formatYen, formatKgPrice, fillTable,
   markSelectedRow, createMixName, formatDensity, byColumnOrder, amountUnitOf, batchAmountOf, formatAmount, packageText,
   priceText, switchView, MEASURES, RESULTS, state, statusLine, tabPanel,
 } from "./script.ts";
 import { slumpText } from "./wide-table.ts";
 import { createCancelButton, createEntryButton, createSavedNotice, takeSaved } from "./measure.ts";
 import type { Saved } from "./measure.ts";
-import { createElement, find, isInside, required } from "./dom.ts";
+import { createElement, createSvg, find, isInside, required } from "./dom.ts";
 import type { Cell, DetailTarget, Grading, Material, MaterialPackage, Mix } from "./types.ts";
 
 const detailDialog = find<HTMLDialogElement>("#detail");

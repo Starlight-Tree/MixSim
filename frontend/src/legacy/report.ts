@@ -4,10 +4,9 @@
 
 import "./detail.ts"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.ts を参照）
 import { DB } from "./data.ts";
-import {
-  CONDUCTIVITY_UNIT, CONDUCTIVITY_TEMPERATURE, CONDUCTIVITY_HEADING, HIT_RADIUS, createSvg, fillTable, niceStep, nearestIndex, bindChartReader,
-} from "./script.ts";
-import { createElement, required } from "./dom.ts";
+import { CONDUCTIVITY_UNIT, CONDUCTIVITY_TEMPERATURE, CONDUCTIVITY_HEADING, fillTable } from "./script.ts";
+import { HIT_RADIUS, bindChartReader, nearestIndex, niceStep } from "./chart.ts";
+import { createElement, createSvg, required } from "./dom.ts";
 import type { Cell, Column, ReportMix } from "./types.ts";
 
 const REPORT = DB.chat_settings;

@@ -1,4 +1,4 @@
-// DOM と値の型つきの部品
+// DOM・SVG と値の型つきの部品
 
 // tag に合った要素の型を返す。文字列は textContent で入れる（HTML として解釈させない）
 export function createElement<Tag extends keyof HTMLElementTagNameMap>(
@@ -10,6 +10,32 @@ export function createElement<Tag extends keyof HTMLElementTagNameMap>(
   if (className) element.className = className;
   if (text !== undefined) element.textContent = text;
   return element;
+}
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+export function createSvg<Tag extends keyof SVGElementTagNameMap>(tag: Tag, attributes: Record<string, string | number> = {}, text?: string) {
+  const element = document.createElementNS(SVG_NS, tag);
+  Object.entries(attributes).forEach(([key, value]) => element.setAttribute(key, String(value)));
+  if (text !== undefined) element.textContent = text;
+  return element;
+}
+
+// 20×20 の座標の線アイコン
+export function createIcon(size: number, d: string) {
+  const icon = createSvg("svg", {
+    width: size,
+    height: size,
+    viewBox: "0 0 20 20",
+    fill: "none",
+    stroke: "currentColor",
+    "stroke-width": 1.6,
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+    "aria-hidden": "true",
+  });
+  icon.append(createSvg("path", { d }));
+  return icon;
 }
 
 // 値がなければ止める（null や undefined のまま先へ進むより、原因が分かる）。あるはずの値に使う

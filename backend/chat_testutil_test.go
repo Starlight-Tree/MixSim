@@ -272,7 +272,6 @@ func serve(handler http.Handler, req *http.Request) *httptest.ResponseRecorder {
 	return recorder
 }
 
-// decodeChat は、200 の応答を読む。
 func decodeChat(t *testing.T, r *httptest.ResponseRecorder) chatResponse {
 	t.Helper()
 	if r.Code != http.StatusOK {
@@ -285,7 +284,6 @@ func decodeChat(t *testing.T, r *httptest.ResponseRecorder) chatResponse {
 	return out
 }
 
-// errorCode は、誤りの応答の code。
 func errorCode(t *testing.T, r *httptest.ResponseRecorder) string {
 	t.Helper()
 	var body map[string]string

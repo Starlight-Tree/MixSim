@@ -1,4 +1,4 @@
-// 画面のサーバーの入口（Next 16 の proxy。以前の名前は middleware）。画面と /api/auth/* の要求を、Next.js の処理に渡す前に、回数制限（src/lib/rate-limit.ts）にかける。
+// 画面のサーバーの入口（Next 16 の proxy。以前の名前は middleware）。画面と /api/* の要求を、Next.js の処理に渡す前に、回数制限（src/lib/rate-limit.ts）にかける。
 // 止めた要求は Next.js に渡らないので、DB にも API にも届かない。
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';

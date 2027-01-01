@@ -1,6 +1,6 @@
 package main
 
-// AI（発話 → 操作の翻訳）の境目。提供元（Gemini API・Agent Platform など）は、JSON を返すまでを受け持つ。
+// AI（発話 → 操作の翻訳）の境目。提供元（Claude API・Gemini API）は、JSON を返すまでを受け持つ。
 // 検証（chat_validate.go）と実行（chat_ops.go）は外側にあるので、提供元を替えても守りは変わらない。
 // 偽の提供元は _test.go だけに置く（本番の実行ファイルに切り替え口を作らない）。
 
@@ -148,7 +148,6 @@ func (d *chatData) stateSummary(state chatState) (json.RawMessage, error) {
 	return json.Marshal(map[string]any{"mode": state.Mode, "step": state.Step, "recent_mix_keys": recent, "has_result": hasGuideResult(state)})
 }
 
-// hasGuideResult は、ガイドが完了して、結果の配合があるか。
 func hasGuideResult(state chatState) bool {
 	return state.Done && state.LastResult != nil && state.LastResult.Pick != nil
 }

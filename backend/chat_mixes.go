@@ -1,7 +1,7 @@
 package main
 
 // チャットの配合の回答（登録の配合を答える・比べる lookup_mixes と、熱伝導率・強度で絞る search_mixes）。
-// 文の組み立ては、画面の JS（frontend/public/legacy/ask.js の mixAnswer・filterAnswer）と同じ文字にする。
+// 文の組み立ては、正解データ（testdata/chat/golden.json。Go に移す前の画面の JS の出力）と同じ文字にする。
 
 import (
 	"slices"

@@ -193,7 +193,6 @@ func (d *chatData) predictionBases() []predictionBase {
 
 func round1(v float64) float64 { return jsRound(v*10) / 10 }
 
-// predictionMix は、予測する配合。
 type predictionMix struct {
 	base                    predictionBase
 	light, cement           *Material

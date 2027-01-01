@@ -1,7 +1,6 @@
 package main
 
 // ガイドの結果（練る量・使う材料と量・物性。直したあとの変わる点、2 配合の間の根拠）。A3 横のレポートは guide_report.go、実際に行った処理は guide_steps.go。
-// 画面の JS（propose.ts の createProposal ほか）の値と文を作る。
 // 数値のマスは、丸める前の値（v）と表示の文字（t）の両方を返す。
 
 import (
@@ -331,7 +330,7 @@ func (r *guideRun) basisSection(plan *guidePlan) (chatBlock, bool) {
 
 var percentSuffix = regexp.MustCompile(`（[+−]\d+%）$`)
 
-// differenceText は、表の桁で丸めてから引く（画面の differenceCells）。
+// differenceText は、表の桁で丸めてから引く。
 func differenceText(from, to *float64, format func(float64) string) string {
 	if from == nil || to == nil {
 		return "—"

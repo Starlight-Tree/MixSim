@@ -111,7 +111,6 @@ function blockOf(block: TurnBlock) {
     addCellSubs(table, block);
     return table;
   }
-  // facts は項目と値、notes は名前ごとの説明
   const items = listOf(block.items);
   if (block.type === "facts") {
     const rows = items.map(({ term, text }): Cell[] => [term, text]);
@@ -206,7 +205,6 @@ const TEXT_OF_FAILURE: Record<string, string> = {
   llm_unavailable: "回答を作れませんでした。少し待ってから、もう一度送ってください（今回も回数に数えています）。",
 };
 
-// 上限に達した（1 日の分）。いつ戻るかを添える
 const textOfQuota = (code: string, retryAfter: number | undefined) =>
   `今日の自由入力は、${code === "quota_all" ? "全体の" : ""}上限に達しました。日本時間の 0 時（${waitText(retryAfter ?? secondsToJstMidnight(Date.now()))}）に、また使えます。ボタンの操作は、そのまま使えます。`;
 

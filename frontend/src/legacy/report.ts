@@ -18,7 +18,6 @@ type ReportMetric = { label: string; unit: string; heading?: string; spoken?: st
 const formatFixed = (digits: number) => (value: number) =>
   value.toLocaleString("ja-JP", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
-// 値の大きさで桁を変える
 const formatBySize = (limit: number, small: number, large: number) => (value: number) =>
   formatFixed(value < limit ? small : large)(value);
 const REPORT_METRICS: Record<ReportKey, ReportMetric> = {
@@ -36,7 +35,6 @@ const REPORT_METRICS: Record<ReportKey, ReportMetric> = {
   cost: { label: "材料費", unit: "円/m³", format: formatFixed(0) },
 };
 const REPORT_KEYS = Object.keys(REPORT_METRICS) as ReportKey[];
-// 文字の名前から、回答に出す項目へ（ない名前なら止める）
 const reportKeyOf = (key: string) => required(REPORT_KEYS.find((name) => name === key), `回答の項目「${key}」`);
 const metricOf = (key: string) => REPORT_METRICS[reportKeyOf(key)];
 const metricText = (key: string, value: number | null) => (value === null ? "—" : metricOf(key).format(value));
@@ -80,7 +78,6 @@ function createKeys(items: { mark: string; text: string }[]) {
 
 /* ---------- 結論の文 ---------- */
 
-// 結論を太字にする
 function createSummary(headline: string, detail = "") {
   const summary = createElement("p", "report-summary");
   summary.append(createElement("strong", "", headline), detail);

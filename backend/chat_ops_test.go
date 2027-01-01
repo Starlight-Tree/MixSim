@@ -104,7 +104,7 @@ func TestSearchLimitsAndSort(t *testing.T) {
 		t.Errorf("材料費の安い順: %v", cheap)
 	}
 	strong := idsOf(chatOp{Type: opSearchMixes, ConductivityMax: fp(0.2), SortBy: "strength", Order: "desc"})
-	// ビーズ（配合 4）の圧縮強度は 0.8 で、6:1（配合 1。1.0）より低い（seed の dac8603）
+	// ビーズ（配合 4）の圧縮強度は 0.8 で、6:1（配合 1。1.0）より低い
 	if !slices.Equal(strong, []int{3, 2, 1, 4}) {
 		t.Errorf("強度の高い順: %v", strong)
 	}

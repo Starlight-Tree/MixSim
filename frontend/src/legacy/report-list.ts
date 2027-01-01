@@ -111,6 +111,6 @@ document.addEventListener("mixsim:reports-changed", () => {
   refreshReportTab();
   if (!find<HTMLElement>('[data-view="reports"]').hidden) renderReports();
 });
-// 読み込み時には、history.ts の状態（会話の記録）を読まない: この読み込みは、history.ts の本体より先に走る（循環。タブは、会話が始まってから出す）
+// 読み込み時には、history.ts の状態（会話の記録）を読まない（タブは、会話が始まってから出す）
 
 export { renderReports, refreshReportTab };

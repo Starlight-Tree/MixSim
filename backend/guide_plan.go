@@ -1,7 +1,7 @@
 package main
 
-// ガイドの計算（正本）。画面の JS（frontend/src/legacy/plan.ts・propose.ts・report.ts・script.ts）の計算を移した。
-// 浮動小数の計算の順は JS のまま変えない（Go が積と和を 1 つの命令にまとめないよう、積は float64() で丸める）。
+// ガイドの計算（正本）。
+// 浮動小数の計算の順は、正解データを作った JS のまま変えない（Go が積と和を 1 つの命令にまとめないよう、積は float64() で丸める）。
 // 同点は「先のもの」が勝つ（slices.SortStableFunc・先頭から比べる。map の順に頼らない）。
 // 結果は testdata/chat/guide-golden.json（JS の出力）と照合する。
 
@@ -77,7 +77,7 @@ func (p *guidePlan) asChatPlan() *chatPlan {
 
 func (p *guidePlan) chatUnits() []chatUnit { return p.asChatPlan().units }
 
-// guidePoint は、散布図の点（配合の値。量の空欄があっても測定値があれば出す。画面の reportValuesOf）。
+// guidePoint は、散布図の点（配合の値。量の空欄があっても測定値があれば出す）。
 type guidePoint struct {
 	strength, conductivity, gravity, airDryGravity *float64
 }
@@ -576,7 +576,6 @@ func quantityText(q *chatQuantity) string {
 	return "供試体 φ" + plainNumber(*q.Diameter) + "×" + plainNumber(*q.Height) + " mm を " + plainNumber(*q.Count) + " 本"
 }
 
-// volumeText は、0.1 m³ 未満は L で書く。
 func volumeText(m3 float64) string {
 	if m3 >= 0.1 {
 		return fixedText(m3, 2) + " m³"

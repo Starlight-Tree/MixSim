@@ -71,7 +71,6 @@ func Render(doc Doc) ([]byte, error) {
 	}
 }
 
-// encode は、描いた紙を PDF のバイト列にする。
 func encode(pdf *gopdf.GoPdf) ([]byte, error) {
 	out, err := pdf.GetBytesPdfReturnErr()
 	if err != nil {
@@ -105,7 +104,6 @@ func (p *pen) fail(err error) {
 	}
 }
 
-// mm は、pt を mm にする。
 func mm(pt float64) float64 { return pt * 25.4 / 72 }
 
 func (p *pen) font(bold bool, pt float64) {
@@ -438,7 +436,6 @@ func flexible(columns []Column) []bool {
 	return flex
 }
 
-// fitWidths は、自然な幅を、合計 total に合わせる。
 func fitWidths(natural []float64, flex []bool, total float64) []float64 {
 	out := append([]float64(nil), natural...)
 	var sum, flexSum float64
@@ -740,7 +737,6 @@ func (p *pen) strength(s Strength, x, y, w float64) float64 {
 	}
 	y += chartH + 1.5*p.k
 
-	// 凡例
 	p.font(false, 6.8)
 	key := p.legend(x, y)
 	key("配合の値", func(x, cy float64) { p.dot(x+1.5*p.k, cy, 1.1*p.k, &colLine, &colWhite, 0.3) })
@@ -922,7 +918,6 @@ func (p *pen) scatter(s Scatter, x, y, w float64) float64 {
 	}
 	y += chartH + 1.5*p.k
 
-	// 凡例
 	p.font(false, 6.8)
 	key := p.legend(x, y)
 	key("登録の配合", func(x, cy float64) { p.dot(x+1.5*p.k, cy, 1.1*p.k, &colAxis, &colWhite, 0.3) })
@@ -937,13 +932,11 @@ func (p *pen) scatter(s Scatter, x, y, w float64) float64 {
 
 /* ---------- 図の共通の部品 ---------- */
 
-// axes は、縦と横の軸の線。
 func (p *pen) axes(px, py, pw, ph float64) {
 	p.rule(px, py, px, py+ph, colAxis, 0.25)
 	p.rule(px, py+ph, px+pw, py+ph, colAxis, 0.25)
 }
 
-// goalRule は、目標の横の破線。
 func (p *pen) goalRule(x0, x1, y, dash, gap float64) {
 	p.pdf.SetCustomLineType([]float64{dash, gap}, 0)
 	p.rule(x0, y, x1, y, colGoal, 0.35)

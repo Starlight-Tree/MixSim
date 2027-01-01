@@ -12,7 +12,6 @@ describe('LoginButton', () => {
     expect(html).toContain('aria-label="メールアドレス"');
     expect(html).toContain('aria-label="パスワード"');
     expect(html).not.toContain('クイックログイン');
-    // 並び: 入力欄 → Google
     expect(html.indexOf('aria-label="メールアドレス"')).toBeLessThan(html.indexOf('Google でログイン'));
   });
 

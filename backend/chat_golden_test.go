@@ -1,8 +1,8 @@
 package main
 
-// 通常の会話の 3 操作の計算を、今の画面の JS の出力（testdata/chat/golden.json）と照合する。
+// 通常の会話の 3 操作の計算を、Go に移す前の画面の JS の出力（testdata/chat/golden.json）と照合する。
 // 数値は相対誤差 1e-9、表示の文字列は完全一致。DB は要らない（入力は、サンプルデータの API の応答の固定: testdata/chat/api/）。
-// 正解データは、testdata/chat/gen/gen-golden.mjs が、画面の JS を Node で動かして作った。
+// 正解データは、testdata/chat/gen/gen-golden.mjs が、その JS を Node で動かして作った。
 
 import (
 	"encoding/json"
@@ -112,7 +112,6 @@ func loadChatFixtureData(t *testing.T) *chatData {
 	return d
 }
 
-// relClose は、相対誤差 1e-9 以内。
 func relClose(a, b float64) bool {
 	return math.Abs(a-b) <= 1e-9*math.Max(1, math.Max(math.Abs(a), math.Abs(b)))
 }

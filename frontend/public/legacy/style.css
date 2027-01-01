@@ -536,7 +536,7 @@ a.menu-button { text-decoration: none; }
   padding-left: max(0px, calc(max(1.25rem, (100% + 16px - var(--content-w)) / 2) - 22px));
 }
 
-/* 選んだタブの下線（位置は script.js）。色を置き換える表示でも残るように border で描く */
+/* 選んだタブの下線（位置は script.ts）。色を置き換える表示でも残るように border で描く */
 .result-area__tabs::after {
   content: '';
   position: absolute;
@@ -980,7 +980,7 @@ tr.is-clickable.is-selected:hover {
 
 .ranking--mixes th:first-child { padding-left: 8px; }
 .ranking--mixes .name-cell { white-space: normal; }
-/* 改行は script.js が入れた位置 */
+/* 改行は script.ts が入れた位置 */
 .ranking--mixes .kind-cell { white-space: pre-line; }
 .ranking--mixes thead th { white-space: normal; vertical-align: bottom; }
 /* 量の列の見出しも同じ */
@@ -1494,7 +1494,7 @@ tr.is-clickable.is-selected:hover {
   color: var(--text);
 }
 
-/* ===== 「特性」の表（wide-table.js） ===== */
+/* ===== 「特性」の表（wide-table.ts） ===== */
 .data-toolbar {
   display: flex;
   justify-content: flex-end;
@@ -2060,7 +2060,7 @@ button.chat-option:hover { background: var(--tag-bg); }
   text-decoration: underline;
 }
 
-/* ===== チャットの回答（report.js） ===== */
+/* ===== チャットの回答（chat-api.ts・guide-view.ts） ===== */
 .report {
   display: grid;
   gap: 32px;

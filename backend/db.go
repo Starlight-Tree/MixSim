@@ -21,7 +21,6 @@ const (
 
 var errMaxConns = fmt.Errorf("DB_MAX_CONNS は 1〜%d の整数にしてください", highestMaxConns)
 
-// maxConns は DB_MAX_CONNS の値。空なら既定の値。
 func maxConns(get func(string) string) (int32, error) {
 	n, err := intSetting(get, "DB_MAX_CONNS", defaultMaxConns, 1, highestMaxConns, errMaxConns)
 	return int32(n), err
@@ -39,7 +38,7 @@ func sha256Hex(b []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// openPool は API 用の接続。本番の接続先は、トランザクション単位で使い回すプール接続（Prisma Postgres）なので、接続に設定を残さない:
+// openPool は API 用の接続。トランザクション単位で使い回すプール接続の後ろでも動くよう、接続に設定を残さない:
 // 起動パラメーターを付けず、名前付きのプリペアドステートメントも作らない。
 // 読み取り専用と、長い問い合わせの打ち切りは、トランザクションごとに指定する（store.go の inTx）。
 func openPool(ctx context.Context, databaseURL string, limit int32) (*pgxpool.Pool, error) {

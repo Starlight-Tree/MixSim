@@ -1,7 +1,6 @@
 package main
 
 // ガイドの、実際に行った処理（調べた件数と、量を計算した式）。
-// 画面の JS（propose.ts の calcStepOf ほか）の値と文を作る。
 
 import (
 	"math"

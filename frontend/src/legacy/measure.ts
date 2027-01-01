@@ -74,7 +74,6 @@ function createChoice(name: string, options: { value: number; label: string }[],
 
 const SAVED_KEY = "mixsim-measure-saved";
 
-// 養生・材齢ごとの平均
 type Averages = { curing: number; age: number; values: Record<MeasureKey, number | null> };
 // 読み直したあとに開く配合と、知らせ。text は読み上げの文、notice は詳細のいちばん上に出す文（なければ出さない）、before は登録の前の平均
 type Saved = { mixId: number; text: string; notice: string | null; before: Averages[] };
@@ -110,7 +109,6 @@ function averagesOf(results: Result[], mixId: number, curing: number, age: numbe
   return { curing, age, values: { strength: found?.strength ?? null, gravity: found?.gravity ?? null, conductivity: found?.conductivity ?? null } };
 }
 
-// 平均の前と後の表
 function createCompare(from: Averages, to: Averages, fromLabel: string, toLabel: string) {
   const table = createElement("table", "detail-table measure-compare");
   const curing = required(CURINGS.get(from.curing), `養生 ${from.curing}`);
@@ -358,7 +356,6 @@ function openForm({ title, recipe, volume: firstVolume, airTarget, mix, newMix }
         mixed_on: date.value,
         fresh_volume_l: parseEntered(volume.value),
         amounts: recipe.map((material, index) => ({ material_id: material.id, amount: parseEntered(required(amounts[index], "量の欄").value) })),
-        // 空欄の任意の項目は、本文に入れない
         ...(slump.value.trim() ? { slump_cm: parseEntered(slump.value) } : {}),
         ...(air.value.trim() ? { air_content_pct: parseEntered(air.value) } : {}),
       },
@@ -424,13 +421,11 @@ function openForm({ title, recipe, volume: firstVolume, airTarget, mix, newMix }
     });
   }
 
-  // 下の帯に、直す所の数を出す（0 なら消す）
   function showCount() {
     const count = form.querySelectorAll(".measure-error").length;
     message.replaceChildren(...(count ? [createElement("p", "measure-count", `${count} か所を直してください。`)] : []));
   }
 
-  // 直した欄の誤りを消して、下の帯の数も合わせる
   function settleProblem(row: Element) {
     if (!row.querySelector(".measure-error")) return;
     clearProblem(row);

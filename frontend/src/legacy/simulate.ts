@@ -174,7 +174,6 @@ function showPanel(panel: HTMLElement) {
 
 const CHAT_ENTRY_TITLE = "何の配合を考えますか？";
 
-// 最初の画面のアイコンと見出し
 function createEntryHead(text: string): [SVGElement, HTMLElement] {
   const icon = cloneOf(find<SVGElement>(".app-brand-icon"));
   icon.setAttribute("class", "chat-entry__icon");

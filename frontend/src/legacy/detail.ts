@@ -23,7 +23,6 @@ const detailToggle = find<HTMLElement>("#detail-toggle");
 const GRADING_LABELS = [0.15, 0.3, 0.6, 1.2, 2.5, 5, 10, 20, 40];
 const GRADING_HEIGHT = 200;
 
-// 小窓に出す表の列
 type DetailColumn = { label: string; className?: string };
 
 function createSection(title: string, ...children: Node[]) {
@@ -210,7 +209,6 @@ function createUsageSection(material: Material) {
     const button = createElement("button", "chip");
     button.type = "button";
     button.append(createMixName(mix));
-    // 配合マスタへ移って詳細を開く
     button.addEventListener("click", () => {
       switchView(() => (state.section = "mixes"), "配合マスタを表示しています。");
       openDetail("mix", mix.id);
@@ -456,7 +454,6 @@ function setFolded(folded: boolean) {
   detailDialog.classList.toggle("is-folded", folded);
   detailToggle.setAttribute("aria-expanded", String(!folded));
   detailToggle.title = folded ? "開く" : "畳む";
-  // 開き直したら、前の位置から
   if (!folded) detailBody.scrollTop = foldedScrollTop;
 }
 

@@ -98,7 +98,6 @@ export function LoginButton({ initialMessage, config, emailLogin }: { initialMes
     }
   }
 
-  // メールとパスワードのログイン（入力欄に入れた値）
   async function emailLogIn(address: string, secret: string) {
     const loaded = sdk.current;
     if (!loaded) return;
@@ -126,7 +125,6 @@ export function LoginButton({ initialMessage, config, emailLogin }: { initialMes
     }
   }
 
-  // 並びは、メールとパスワードの入力欄 → 区切り → Google。emailLogin が false なら、Google のボタンだけ
   return (
     <>
       {message ? <p className="auth-alert" role="alert">{message}</p> : null}

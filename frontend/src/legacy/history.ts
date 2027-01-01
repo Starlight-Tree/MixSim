@@ -48,7 +48,6 @@ type HistoryEntry = {
 let historyFallback: HistoryEntry[] | null = null;
 // 今の会話の記録（最初の操作までは null）
 let chatRecord: HistoryEntry | null = null;
-// 作り直し中は true
 let chatRestoring = false;
 // 削除を確認中の会話
 let confirmingId: string | null = null;
@@ -266,7 +265,6 @@ async function openHistory(id: string) {
     }
   }
   if (done < steps.length) {
-    // 作り直せたところまでにする
     if (chatRecord.log) chatRecord.log = chatRecord.log.slice(0, done);
     else chatRecord.actions = chatRecord.actions.slice(0, done);
     addChatMessage("bot", planParagraph("この会話は、ここから先を作り直せませんでした。"));
@@ -368,7 +366,6 @@ function deleteHistory(id: string) {
   const rest = entries.filter((entry) => entry.id !== id);
   storeHistory(rest);
   confirmingId = null;
-  // 開いている会話を消したら、新しい会話にする
   if (chatRecord?.id === id) startNewChat({ stay: true });
   renderHistory();
   const next = rest[Math.min(index, rest.length - 1)];

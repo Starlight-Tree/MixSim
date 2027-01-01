@@ -13,7 +13,6 @@ import { createWideTable, createFrame, replaceKeepingScroll } from "./wide-table
 import { createElement, find, required } from "./dom.ts";
 import type { Cell, Column } from "./types.ts";
 
-// 保温材の項目の表示の決まり
 type InsulationProperty = { label: string; unit: string | null; digits: number | null };
 // 保温材 1 つ。試験の項目（density・conductivity など）は種類ごとに違うので、名前で引く。値を置かない項目は null
 type InsulationItem = {
@@ -56,7 +55,6 @@ const insulationTitle = (typeId: string, key: string) => {
 const insulationValue = (item: InsulationItem, key: string): string | number | null =>
   key === "resistance" ? item.thickness / 1000 / Number(item.conductivity) : (item[key] ?? null);
 
-// 4 つ目からは薄い色
 const insulationColor = (item: InsulationItem) => {
   const index = insulationItemsOf(item.type).indexOf(item);
   return index < 3 ? `var(--series-${index + 1})` : "var(--muted)";
@@ -75,7 +73,6 @@ const breakableName = (name: string) => name.replaceAll("フォーム", "\u200B�
 
 /* ---------- 特性 ---------- */
 
-// 計算で出す列は、名前に「計算値」と書く
 function insulationHeadOf(key: string) {
   const { label, unit } = propertyOf(key);
   const name = INSULATION.calculated.includes(key) ? `${label}の計算値` : label;

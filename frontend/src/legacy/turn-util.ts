@@ -1,4 +1,4 @@
-// チャット API の回答を扱う小さな共通関数（依存なし。chat-api.ts・guide-view.ts・history.ts が使う）
+// チャット API の回答を扱う小さな共通関数（依存なし）
 
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);

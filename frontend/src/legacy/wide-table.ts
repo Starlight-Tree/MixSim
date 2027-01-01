@@ -33,7 +33,6 @@ function createFrame(table: HTMLElement, tall?: boolean) {
   return frame;
 }
 
-// 作り直しても、枠のスクロール位置を保つ
 function replaceKeepingScroll(container: Element, nodes: Node[]) {
   const positions = new Map(
     [...container.querySelectorAll<HTMLElement>(".data-frame")].map((frame): [string | undefined, [number, number]] => [
@@ -80,7 +79,6 @@ tableMax.addEventListener("close", () => {
 
 /* ---------- コンクリートの表 ---------- */
 
-// 結果（配合・養生・材齢）の測定の記録と練混ぜ
 const recordsOf = (result: Result) =>
   MEASUREMENTS.filter(
     (row) => row.mix_id === result.mix.id && row.curing_condition_id === result.curing.id && row.age_days === result.age,
@@ -125,7 +123,6 @@ const FOUR_WEEK_TESTS = [
 
 const propertyOfName = (name: string) => DB.properties.find((property) => property.name === name);
 
-// 行の 4週（材齢 28 日）の測定の平均（測定がなければ null）
 function fourWeekTestOf(row: PropertyRow, test: { property: string; method: string }) {
   const result = fourWeekOf(row);
   if (!result) return null;
@@ -146,10 +143,8 @@ const freshValuesOf = (row: PropertyRow, property: string) => {
     .map((result) => result.value);
 };
 
-// スランプは整数で出す
 const slumpText = (value: number) => value.toFixed(0);
 
-// 違う値は並べ、なければ「—」
 const joinedText = (values: string[]) => [...new Set(values)].join("・") || "—";
 const firstOf = (values: number[]) => values[0] ?? null;
 
@@ -260,7 +255,6 @@ function mergeMixCells(columns: Column[], rows: PropertyRow[], cellRows: HTMLTab
   }
 }
 
-// 種類の見出しの行（表の中に置く）
 function createGroupRow(options: { key: string; name: string; count: number; open: boolean }, columnCount: number) {
   const row = createElement("tr", "data-group-row");
   const cell = createElement("th", "mix-group-head");

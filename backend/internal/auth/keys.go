@@ -154,7 +154,6 @@ func (c *keyCache) fetch() (map[string]*rsa.PublicKey, error) {
 	return parseKeys(body)
 }
 
-// networkKind は、通信のエラーを timeout か network にする。
 func networkKind(err error) string {
 	var ne net.Error
 	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()) {

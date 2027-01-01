@@ -275,7 +275,6 @@ func TestGeminiFailures(t *testing.T) {
 			if fake.calls() != 1 {
 				t.Errorf("呼び出し %d 回", fake.calls())
 			}
-			// エラーに、本文・キーが入らない
 			text := fmt.Sprintf("%v|%+v|%#v|%s", err, err, err, providerReason(err))
 			for _, secret := range []string{secretReplyBody, testGeminiKey, "<html>"} {
 				if strings.Contains(text, secret) {

@@ -1,7 +1,7 @@
 package main
 
 // チャットの材料の回答（材料を答える・比べる lookup_materials）。
-// 文の組み立ては、画面の JS（frontend/public/legacy/ask.js の materialAnswer）と同じ文字にする。
+// 文の組み立ては、正解データ（testdata/chat/golden.json。Go に移す前の画面の JS の出力）と同じ文字にする。
 
 import "strings"
 
@@ -140,7 +140,6 @@ func (d *chatData) priceHeadline(materials []*Material) string {
 	return "1 kg あたりの単価は、" + strings.Join(parts, "、") + "です。"
 }
 
-// usedMixCount は、その材料を使っている配合の数。
 func (d *chatData) usedMixCount(m *Material) int {
 	n := 0
 	for i := range d.mixes {

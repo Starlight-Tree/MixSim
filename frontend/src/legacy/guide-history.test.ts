@@ -11,7 +11,6 @@ afterEach(() => {
 const HISTORY_KEY = "mixsim-chat-history";
 const saved = () => JSON.parse(window.localStorage.getItem(HISTORY_KEY) ?? "[]") as { id: string; title: string; actions: unknown[]; log?: { t: string; v: unknown; at?: string }[] }[];
 
-// 新しい会話にして、履歴の先頭の会話を開く
 async function reopen() {
   click(document.querySelector("#new-chat"));
   await settle();
@@ -31,7 +30,6 @@ describe("ガイドモードの会話の履歴", () => {
     const calls = api.calls.length;
     const times = () => [...log().querySelectorAll("time.chat-time")].map(textOf);
     const before = { text: textOf(log()), trail: trailTexts(), follow: followUps(), dividers: dividers(), html: log().innerHTML, times: times() };
-    // 自分の発言の時刻: 発言のたびに出る（「今日 4:46」の形）
     expect(before.times).toHaveLength(log().querySelectorAll(".chat-msg--user").length);
     expect(before.times.length).toBeGreaterThan(0);
     expect(before.times.every((text) => /^今日 \d{1,2}:\d{2}$/.test(text))).toBe(true);
@@ -113,7 +111,6 @@ describe("ガイドモードの会話の履歴", () => {
 
     await reopen();
     expect(api.calls).toHaveLength(3);
-    // 切った状態のまま: ガイドモードではなく、質問のパネルもない。区切りが出ている
     expect(document.querySelector("#guide-toggle")?.getAttribute("aria-pressed")).toBe("false");
     expect(panelOptions()).toEqual([]);
     expect(dividers().pop()).toBe("ガイドモードを終了しました。自由に聞いてください。");

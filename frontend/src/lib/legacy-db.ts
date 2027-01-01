@@ -15,7 +15,7 @@ function required<T>(value: T | null | undefined, what: string): T {
   return value;
 }
 
-// canRegister は、ログイン中の人が測定値を登録できる人か（app/page.tsx）。登録と取り消しのボタンを出すかだけに使う
+// canRegister は、ログイン中の人が測定値を登録できる人か（app/page.tsx）。登録・取り消し・予測モデルのボタンを出すかだけに使う
 export function toLegacyDb(data: ApiData, canRegister = false) {
   const { reference, materials, mixes, testResults, insulation } = data;
   const batches = mixes
@@ -83,7 +83,7 @@ export function toLegacyDb(data: ApiData, canRegister = false) {
     test_methods: reference.test_methods.filter((row) => !moistureMethods.has(row.id)),
     test_results: screenResults.map(({ test_temperature_c: _temperature, ...row }) => row),
     batch_results: batches.flatMap((batch) => batch.results.map((row) => ({ batch_id: batch.id, ...row }))),
-    // 予測は、まだない
+    // 予測は、ここには入れない（予測モデルは、画面が /api/prediction-models から取る）
     prediction_models: [],
     prediction_targets: [],
     predictions: [],

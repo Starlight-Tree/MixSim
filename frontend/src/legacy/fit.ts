@@ -5,7 +5,6 @@ type FitPoint = { x: number; y: number };
 // 直線 y = slope × x + intercept。n は使った点の数、xMin と xMax は x の範囲、r2 は決定係数
 export type LinearFit = { slope: number; intercept: number; r2: number; n: number; xMin: number; xMax: number };
 
-// 近似に要る点の数の下限
 export const MIN_FIT_POINTS = 3;
 
 // 点が 3 つ未満、x が全部同じ、y が全部同じ（決定係数が決まらない）ときは null。数でない値の点は使わない

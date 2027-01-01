@@ -93,14 +93,12 @@ type measurementSpecimen struct {
 // fieldErrors は、項目の場所（tests[0].dry_gravity）と、直し方の文。
 type fieldErrors map[string]string
 
-// add は、同じ項目の最初の誤りだけを残す。
 func (e fieldErrors) add(path, text string) {
 	if _, ok := e[path]; !ok {
 		e[path] = text
 	}
 }
 
-// number は、範囲と小数の桁を確かめる。
 func (e fieldErrors) number(path string, v, low, high float64, digits int) bool {
 	scaled := v * math.Pow10(digits)
 	switch {
@@ -352,7 +350,6 @@ func (s *server) newMixOf(ctx context.Context, d *chatData, in NewMix, problems 
 
 /* ---------- 書く形にする ---------- */
 
-// methodID は、測定方法の id。
 func methodID(ref ReferenceData, property, method string) (int, error) {
 	for _, m := range ref.TestMethods {
 		if m.Name == method && slices.ContainsFunc(ref.Properties, func(p Property) bool { return p.ID == m.PropertyID && p.Name == property }) {
@@ -362,7 +359,6 @@ func methodID(ref ReferenceData, property, method string) (int, error) {
 	return 0, errors.New("測定方法がありません: " + property)
 }
 
-// strengthMoisture は、圧縮強度を測るときの含水状態。
 func strengthMoisture(curingID int) string {
 	if curingID == chatCuringAirID {
 		return "気乾"

@@ -1,6 +1,6 @@
 // 画面の骨組み。中身は、読み込んだ後に src/legacy の JS が書き換える。
 // 状態を持たせず、再描画もしないこと（JS が書き換えた DOM を、React が上書きしないように）。
-// ログインは /login の画面。ログアウトは frame.js が /api/auth/sign-out を呼び、ページを読み直す。
+// ログインは /login の画面。ログアウトは frame.ts が /api/auth/sign-out を呼び、ページを読み直す。
 import type { LoginUser } from "../lib/session.ts";
 
 // ロゴ。同じページに 2 つ置くので、mask の id は呼ぶ側が分ける
@@ -154,7 +154,7 @@ SOFTWARE.
               <span className="app-rail-label">新しい会話</span>
             </button>
             {" "}
-            {/* 会話の履歴（history.js） */}
+            {/* 会話の履歴（history.ts） */}
             {" "}
             <section className="side-history" id="side-history" aria-labelledby="side-history-title" tabIndex={-1}>
               <h2 className="side-history__title" id="side-history-title">会話の履歴</h2>
@@ -277,7 +277,6 @@ SOFTWARE.
                   <button type="button" role="tab" className="result-area__tab" id="tab-materials-other" data-tab="materials-other" aria-controls="tab-panel" aria-selected="false" tabIndex={-1} hidden>その他</button>
                 </div>
                 {" "}
-                {/* ガイドモードの切り替え */}
                 {" "}
                 <button type="button" className="guide-toggle" id="guide-toggle" aria-label="ガイドモード" aria-pressed="false" data-tip="ガイドモードを開始">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -292,7 +291,7 @@ SOFTWARE.
             <div className="page">
               <h1 className="visually-hidden" id="page-title">配合マスタ</h1>
               {" "}
-              {/* 物性データの分野（ボタンは script.js） */}
+              {/* 物性データの分野（ボタンは script.ts） */}
               {" "}
               <div className="domain-switch" id="domain-switch" role="group" aria-label="物性データの分野" hidden />
               {" "}
@@ -305,7 +304,6 @@ SOFTWARE.
               <div id="tab-panel" role="tabpanel" aria-labelledby="tab-mix-list">
                 <p id="status" className="visually-hidden" role="status" />
                 {" "}
-                {/* 材料マスタ */}
                 {" "}
                 <div data-view="materials" hidden>
                   <div className="table-scroll">
@@ -313,7 +311,6 @@ SOFTWARE.
                   </div>
                 </div>
                 {" "}
-                {/* 配合マスタ */}
                 {" "}
                 <div data-view="mix-list" hidden>
                   <div id="mixes-groups" />
@@ -321,7 +318,6 @@ SOFTWARE.
                   <p className="note table-note" id="mixes-note" />
                 </div>
                 {" "}
-                {/* 物性データの一覧 */}
                 {" "}
                 <div data-view="property-list" hidden>
                   <div className="data-body">
@@ -335,7 +331,6 @@ SOFTWARE.
                   </div>
                 </div>
                 {" "}
-                {/* 比較 */}
                 {" "}
                 <div data-view="compare" hidden>
                   <div className="panel">
@@ -359,7 +354,6 @@ SOFTWARE.
                   </div>
                 </div>
                 {" "}
-                {/* 相関グラフ */}
                 {" "}
                 <div data-view="relation" hidden>
                   <div className="controls controls--lead">
@@ -403,7 +397,7 @@ SOFTWARE.
                   </div>
                 </div>
                 {" "}
-                {/* 保温材（insulation.js） */}
+                {/* 保温材（insulation.ts） */}
                 {" "}
                 <div data-view="insulation-property-list" hidden>
                   <div className="data-body">
@@ -467,7 +461,7 @@ SOFTWARE.
                   </div>
                 </div>
                 {" "}
-                {/* 表の全画面（wide-table.js） */}
+                {/* 表の全画面（wide-table.ts） */}
                 {" "}
                 <dialog className="table-max" id="table-max" aria-label="表の全画面表示">
                   <div className="table-max__slot" />
@@ -530,7 +524,7 @@ SOFTWARE.
           </div>
         </div>
         {" "}
-        {/* 詳細の小窓（detail.js） */}
+        {/* 詳細の小窓（detail.ts） */}
         {" "}
         <dialog className="detail" id="detail" aria-labelledby="detail-title">
           <div className="detail-head">

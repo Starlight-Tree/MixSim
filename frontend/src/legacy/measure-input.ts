@@ -50,7 +50,6 @@ const fixed3 = (value: number) => round3(value).toFixed(3);
 const kgText = (value: number) => `${fixed3(value)} kg`;
 const plain = (value: number) => value.toLocaleString("ja-JP", { maximumFractionDigits: 3 });
 
-// 日本時間の今日（YYYY-MM-DD）
 const todayInJapan = (now = new Date()) => new Date(now.getTime() + 9 * 3600_000).toISOString().slice(0, 10);
 
 function daysBefore(day: string, days: number) {

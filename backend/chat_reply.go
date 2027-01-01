@@ -124,7 +124,7 @@ const (
 	kindGuideReport     = "guide_report"     // A3 横のレポート（結果のあと、OK を選んだとき）
 )
 
-// 固定の文（仮の文。画面の文は 5 章で決める）
+// 固定の文
 const (
 	textClarify    = "うまく読み取れませんでした。配合や材料の名前、数値を入れて、聞いてください。"
 	textUnreadable = "読み取れませんでした。言い換えるか、選択肢を使ってください。"
@@ -173,7 +173,6 @@ func textCell(t string) chatCell { return chatCell{T: t} }
 
 func numberCell(v float64, t string) chatCell { return chatCell{V: &v, T: t} }
 
-// metricCell は、指標の数値のマス（値のないマスは「—」）。
 func metricCell(key string, v *float64) chatCell {
 	if v == nil {
 		return textCell("—")

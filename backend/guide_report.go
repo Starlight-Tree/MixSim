@@ -1,7 +1,7 @@
 package main
 
 // ガイドの A3 横のレポート（金額・1 m³ の配合・質量の内訳・断熱性の図・強度の曲線）。使う材料と量・物性は、結果（guide_result.go）と同じ部品で作る。
-// 画面の JS（report.ts の createStrengthSection）の値と文を作る。グラフは値だけを返し、描画は画面と PDF。
+// グラフは値だけを返し、描画は画面と PDF。
 
 import (
 	"cmp"
@@ -149,7 +149,6 @@ func (r *guideRun) strengthSection(plan *guidePlan, t guideTargets) chatBlock {
 	c := r.cond()
 	var known []strengthPoint
 	if plan.interpolated {
-		// 提案の配合の、7 日と 28 日の強度
 		for _, age := range []int{7, 28} {
 			if p := d.guideAt(plan.ratio, chatCondition{curingID: c.curingID, age: age}); p != nil {
 				known = append(known, strengthPoint{age: age, value: num(p.strength)})

@@ -1,6 +1,6 @@
 package main
 
-// ガイドの状態（決めた内容）と、ボタンの操作から読む「条件」（画面の JS の Design・Found）。
+// ガイドの状態（決めた内容）と、ボタンの操作から読む「条件」（画面の request-parser.ts の Found）。
 // 状態は信用しない。型・範囲・id の有無を毎回検査する（chat_state.go の parseState から呼ぶ）。
 
 import (
@@ -157,7 +157,7 @@ func (g guideDesign) clone() guideDesign {
 	return c
 }
 
-// targets は、目標（未回答は条件なしとして扱う。画面の targetOf）。
+// targets は、目標（未回答は条件なしとして扱う）。
 func (g guideDesign) targets() guideTargets {
 	return guideTargets{conductivity: g.Conductivity.Value, strength: g.Strength.Value}
 }
@@ -204,7 +204,6 @@ func validQuantity(q *chatQuantity) bool {
 	return false
 }
 
-// validateGuideDesign は、状態の design を検査する。
 func (d *chatData) validateGuideDesign(g *guideDesign, needPick bool) bool {
 	if g.Field != "" && g.Field != guideFieldConcrete {
 		return false

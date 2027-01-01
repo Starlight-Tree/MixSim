@@ -3,7 +3,7 @@ package main
 // 起動のときの DB 待ち。
 //
 // 本番の DB（AlloyDB Express）は、使わないあいだ止まる。止まっていた DB の再開には 20 秒ほどかかりうるので、
-// 起動時の接続は 1 回で諦めず、最長 dbStartTotal まで、間隔をあけて再試行する（Cloud Run の起動の時間切れの範囲内）。
+// 起動時の接続は 1 回で諦めず、最長 startPolicy.total まで、間隔をあけて再試行する（Cloud Run の起動の時間切れの範囲内）。
 // 再試行のあいだ、API はまだ待ち受けない。ログに出すのは、何回目かとエラーの型だけ（接続の情報を含みうるので、本文は出さない）。
 // /health は DB に触れない（server.go の health）。死活確認が、止まった DB を起こし続けないため。
 
@@ -17,12 +17,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// retryPolicy は、再試行の長さと間隔。
 type retryPolicy struct {
 	total     time.Duration // 全体の上限（最初の試行から数える）
 	attempt   time.Duration // 1 回の試行の上限
 	firstWait time.Duration // 最初の待ち。失敗するたびに倍にする
-	maxWait   time.Duration // 待ちの上限
+	maxWait   time.Duration
 }
 
 var startPolicy = retryPolicy{total: 60 * time.Second, attempt: 10 * time.Second, firstWait: time.Second, maxWait: 5 * time.Second}

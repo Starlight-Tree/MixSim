@@ -51,18 +51,15 @@ export function required<Value>(value: Value | null | undefined, what: string): 
   return value;
 }
 
-// イベントの target（EventTarget | null）が、root の中の要素か
 export const isInside = (root: Node, target: EventTarget | null) => target instanceof Node && root.contains(target);
 
 // 画面の骨組みにあるはずの要素
 export const find = <Found extends Element = Element>(selector: string, root: ParentNode = document): Found =>
   required(root.querySelector<Found>(selector), `要素「${selector}」`);
 
-// イベントの target（EventTarget | null）から、selector に合う、いちばん近い祖先（自分を含む）
 export const closestOf = (target: EventTarget | null, selector: string) => (target instanceof Element ? target.closest(selector) : null);
 
-// 複製（子も含む）。cloneNode の戻り値は Node なので、元と同じ型に直す
+// cloneNode の戻り値は Node なので、元と同じ型に直す
 export const cloneOf = <Cloned extends Element>(element: Cloned) => element.cloneNode(true) as Cloned;
 
-// 子の要素（HTMLElement だけ）
 export const childElements = (parent: Element) => [...parent.children].filter((child) => child instanceof HTMLElement);

@@ -22,7 +22,6 @@ import (
 
 var bootstrapCounter atomic.Int32
 
-// userURL は、adminURL と同じサーバーへ、別のユーザー・DB で繋ぐ URL。
 func userURL(t *testing.T, adminURL, user, password, database string) string {
 	t.Helper()
 	u, err := url.Parse(adminURL)
@@ -35,7 +34,6 @@ func userURL(t *testing.T, adminURL, user, password, database string) string {
 	return u.String()
 }
 
-// captureStdout は、f が標準出力へ書いた内容を返す。
 func captureStdout(t *testing.T, f func()) string {
 	t.Helper()
 	r, w, err := os.Pipe()
@@ -206,9 +204,9 @@ func TestBootstrapConfigFromEnv(t *testing.T) {
 	bad := []map[string]string{
 		{"BOOTSTRAP_APP_ROLE": "mixsim_migrator"},      // 2 つのロールが同じ
 		{"BOOTSTRAP_DB_NAME": strings.Repeat("a", 64)}, // 63 バイトを超える
-		{"BOOTSTRAP_MIGRATOR_ROLE": "x\x00y"},          // NUL
-		{"MIGRATOR_PASSWORD": "has\x00nul"},            // NUL
-		{"APP_PASSWORD": "has\x00nul"},                 // NUL
+		{"BOOTSTRAP_MIGRATOR_ROLE": "x\x00y"},
+		{"MIGRATOR_PASSWORD": "has\x00nul"},
+		{"APP_PASSWORD": "has\x00nul"},
 	}
 	for _, extra := range bad {
 		m := map[string]string{}

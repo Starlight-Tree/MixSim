@@ -16,7 +16,7 @@ const (
 )
 
 // Identity は、検証に通った JWT から取り出した、ログイン中の人。Sub は Identity Platform の利用者 ID（uid。Google ログインでは英数字 28 文字）。
-// API の本体が使うのは Email と EmailVerified だけ（材料の登録を許可した人かの確認。registrants.go）。
+// API の本体が使うのは、Sub（チャットの回数を数える単位。chat_handler.go）と、Email・EmailVerified（登録を許可した人かの確認。registrants.go）だけ。
 type Identity struct {
 	Sub     string  `json:"sub"`
 	Email   *string `json:"email"`
@@ -39,7 +39,6 @@ func identityFrom(claims jwt.MapClaims) (Identity, error) {
 	if email, ok := text(claims["email"], maxEmail); ok && strings.Contains(email, "@") {
 		id.Email = &email
 	}
-	// 画像は claim `picture`。画面は https の画像だけを表示するので、https 以外は持たない
 	picture, ok := text(claims["picture"], maxPicture)
 	if ok && strings.HasPrefix(picture, "https://") {
 		id.Picture = &picture

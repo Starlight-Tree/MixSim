@@ -13,7 +13,6 @@ const T0 = 1_700_000_000_000;
 const request = (path: string, method = 'GET', forwardedFor: string | null = '203.0.113.10') =>
   new Request(`https://example.test${path}`, { method, headers: forwardedFor === null ? {} : { 'x-forwarded-for': forwardedFor } });
 
-/** 上限まで数える。 */
 const useUp = (ip = '203.0.113.10', now = T0) => {
   for (let i = 0; i < target.LIMIT; i++) expect(target.rateLimitResponse(request('/', 'GET', ip), now), `${i + 1} 回目`).toBeNull();
 };

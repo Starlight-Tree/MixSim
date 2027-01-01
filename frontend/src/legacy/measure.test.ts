@@ -29,7 +29,6 @@ afterEach(() => {
 });
 
 type Sent = { url: string; method: string; body: Record<string, unknown> | null };
-// 決めた応答を返す、偽の API
 function fakeApi(...answers: { status: number; body?: unknown }[]) {
   const sent: Sent[] = [];
   const fetchImpl = async (url: unknown, init?: RequestInit) => {
@@ -164,7 +163,6 @@ describe("登録", () => {
     fill("gravity-1", "0.434");
     expect(errors()).toEqual(["熱伝導率を入れてください。", "配合の比率なら 4.399 kg です。ずれは 5% までにしてください。"]);
     expect(input("gravity-1").hasAttribute("aria-invalid")).toBe(false);
-    // 直すたびに、下の帯の数も減る。全部直せば消える
     const count = () => [...detail().querySelectorAll(".measure-count")].map(textOf);
     expect(count()).toEqual(["2 か所を直してください。"]);
     fill("conductivity-1", "0.092");
@@ -310,7 +308,6 @@ describe("登録", () => {
     click(document.querySelector('.app-rail [data-section="properties"]'));
     expect(title()).toBe("測定値を登録");
     expect(input("gravity-1").value).toBe("0.434");
-    // 畳むと、下の帯も隠れる。別の行を押すと、入力に戻る
     click(document.querySelector("#detail-toggle"));
     expect(detail().querySelector<HTMLElement>(".measure-foot")!.hidden).toBe(true);
     click(document.querySelector('.app-rail [data-section="mixes"]'));

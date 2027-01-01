@@ -1,8 +1,8 @@
 package main
 
-// ガイドの計算と流れを、今の画面の JS の出力（testdata/chat/guide-golden.json）と照合する。
+// ガイドの計算と流れを、Go に移す前の画面の JS の出力（testdata/chat/guide-golden.json）と照合する。
 // 数値は相対誤差 1e-9、表示の文字列は完全一致。DB は要らない（入力は、サンプルデータの API の応答の固定: testdata/chat/api/）。
-// 正解データは、testdata/chat/gen/gen-guide-golden.mjs が、画面の JS（frontend/src/legacy/*.ts）を Node で動かして作った。
+// 正解データは、testdata/chat/gen/gen-guide-golden.mjs が、その JS を Node で動かして作った。
 //
 // 通しの操作（scenarios・results）は、JS の回答を「記録」にして、Go の回答を同じ形の記録にして比べる。
 //   記録: 文の列（S 結論・A 前提と物性・N 注記・P 補足・H 見出し・T 表の名前・TH 表の見出し・TR 表の行・D 項目と値・PARA 短い文）・

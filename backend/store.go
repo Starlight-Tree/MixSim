@@ -179,7 +179,6 @@ func (s pgStore) DeleteMeasurement(ctx context.Context, batchID int) error {
 	})
 }
 
-// notFound は、行がないときの誤りを errNotFound にする。
 func notFound(err error) error {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return errNotFound

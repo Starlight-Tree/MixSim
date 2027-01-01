@@ -299,7 +299,6 @@ func TestChatDoesNotCallProvider(t *testing.T) {
 	})
 }
 
-// spyBody は、本文を読んだかを覚える。
 type spyBody struct {
 	io.Reader
 	read bool
@@ -443,7 +442,6 @@ func TestChatQuota(t *testing.T) {
 		if got := env.usage.(*memoryUsage).calls; got != reserved {
 			t.Errorf("上限の後に DB の予約を %d 回呼びました", got-reserved)
 		}
-		// 別の人は使える
 		if r := env.post(t, "u2", textTurn("a")); r.Code != 200 {
 			t.Errorf("別の人: %d %s", r.Code, r.Body)
 		}
@@ -615,7 +613,6 @@ func TestChatLogsAndEchoes(t *testing.T) {
 	}
 }
 
-// readCounter は、store の読み取りの回数を数える。
 type readCounter struct {
 	*fixtureStore
 	mu    sync.Mutex

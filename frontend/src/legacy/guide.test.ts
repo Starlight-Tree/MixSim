@@ -58,7 +58,7 @@ describe("通しの道（分野 → 断熱性 → 強度 → 候補の表 → �
     expect(textOf(report.querySelector("table.weigh-table")!)).toContain("500 L 袋 × 1");
     expect(report.querySelector("details")).toBeNull();
     expect(report.querySelector("svg")).toBeNull();
-    // 完了: ガイドのアイコンは隠れ、入力欄は結果への質問用になり、区切りが出る
+    // 完了: ガイドのアイコンは隠れ、入力欄は結果への質問用になる
     expect(document.querySelector<HTMLElement>("#guide-toggle")?.hidden).toBe(true);
     expect(document.querySelector<HTMLTextAreaElement>("#chat-input")?.placeholder).toBe("続けて質問する…");
     // 結果に区切りは出ない（ガイドモードの終わりの区切りは、レポートのあと）
@@ -97,7 +97,7 @@ describe("通しの道（分野 → 断熱性 → 強度 → 候補の表 → �
   it("直し: 2 配合の間の配合・面積と厚さ・割増・ミキサー・決めた内容の帯・別の配合・新しい会話", async () => {
     const steps = scenario("fix");
     const api = await play("fix", { to: 6 });
-    // 2 配合の間の配合は、根拠の表が付く。強度の図は 2 点（材齢 7 日と 28 日）
+    // 2 配合の間の配合は、根拠の表が付く
     const first = lastBot().querySelector(".report--mix")!;
     expect(titles(first)).toContain("根拠");
     expect(textOf(first)).toContain("2 つの配合の値を直線で結んで計算します");
@@ -149,7 +149,6 @@ describe("通しの道（分野 → 断熱性 → 強度 → 候補の表 → �
     const steps = scenario("toggle");
     const api = await play("toggle", { to: 3 });
     expect(textOf(lastBot())).toContain("圧縮強度はどのくらい必要ですか？");
-    // ガイドモードを切る: 質問とパネルは消え、区切りが出る。API は呼ばない
     click(document.querySelector("#guide-toggle"));
     await settle();
     expect(api.calls).toHaveLength(3);
@@ -157,7 +156,6 @@ describe("通しの道（分野 → 断熱性 → 強度 → 候補の表 → �
     expect(dividers().pop()).toBe("ガイドモードを終了しました。自由に聞いてください。");
     expect(trail().hidden).toBe(true);
     expect(document.querySelector("#guide-toggle")?.getAttribute("aria-pressed")).toBe("false");
-    // 入れ直す: 条件なしの start_guide（状態つき）を送り、同じ質問が出る
     await play("toggle", { api, from: 3 });
     expect(api.calls[3]?.input).toEqual({ type: "op", op: { type: "start_guide" } });
     expect(api.calls[3]?.state).toEqual(steps[2]!.response.state);
@@ -255,7 +253,6 @@ describe("失敗と入力", () => {
     failNext = true;
     await choose("高い断熱がほしい");
     expect(textOf(log())).toContain("1 分ほど待ってから");
-    // 失敗しても、同じ質問の選択肢が戻る（選び直せる）
     expect(panelOptions()).toEqual(["高い断熱がほしい", "ある程度の断熱がほしい", "断熱は不要"]);
     await choose("高い断熱がほしい");
     expect(api.mismatches).toEqual([]);

@@ -32,7 +32,6 @@ export const refuseUnknownId = (id: string): Response | null =>
 
 type Sent = { upstream: Response } | { failure: Response };
 
-/** API に POST する。 */
 export const postToApi = (path: string, body: string, headers: Record<string, string> = {}): Promise<Sent> =>
   sendToApi(path, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body });
 

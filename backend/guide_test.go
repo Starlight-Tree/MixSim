@@ -517,7 +517,7 @@ func TestGuideReport(t *testing.T) {
 	if !slices.Equal(labels, []string{"OK", "条件を変える"}) {
 		t.Fatalf("確認の選択肢: %v", labels)
 	}
-	// 結果の回答には、比の行・注記の文・物性の文はない（材料名の下の補足と、目標つきの表にした）
+	// 結果の回答には、比の行・注記の文・物性の文はない（材料名の下の補足と、目標つきの表で出す）
 	for _, id := range []string{"weigh_facts", "weigh_notes"} {
 		if hasSection(turn.reply.Blocks, id) {
 			t.Errorf("結果に %s は要りません", id)

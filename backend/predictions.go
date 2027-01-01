@@ -17,13 +17,11 @@ import (
 	"time"
 )
 
-// maxRememberedPredictions は、結果を覚える条件の数の上限。
 const maxRememberedPredictions = 256
 
 // predictionTimeout は、1 回の予測の全体の上限（チャットの chatTotalTimeout と同じ考え。WriteTimeout の 30 秒より短く）。
 const predictionTimeout = 22 * time.Second
 
-// 最初に学習するモデルの名前と版。
 const (
 	predictionModelName    = "ガウス過程"
 	predictionFirstVersion = "1"
@@ -41,7 +39,7 @@ type newPredictionModel struct {
 	MixTypeID                  int
 	Model                      json.RawMessage
 	Targets                    []newPredictionTarget
-	Activate                   bool            // この版に切り替える
+	Activate                   bool
 	BatchIDs                   []int           // 学習に入れた、登録の記録
 	Predictions                []mixPrediction // この版での、登録の配合の予測
 	// 前に使っていた版の予測（まだ残していない分だけを入れる）
@@ -77,8 +75,8 @@ type predictionService struct {
 	training  sync.Mutex // 学習し直しは、同時に 1 つ
 
 	mu      sync.Mutex
-	results map[resultKey]*cached[PredictionResult] // 条件ごとの結果
-	grids   map[gridKey]*cached[[]gridPoint]        // 格子の予測（骨材・セメント・養生・材齢の組の数しか増えない）
+	results map[resultKey]*cached[PredictionResult]
+	grids   map[gridKey]*cached[[]gridPoint] // 格子の予測（骨材・セメント・養生・材齢の組の数しか増えない）
 }
 
 // resultKey は、結果を覚える単位。モデルが替わったら、前のモデルの結果は使わない（gridKey と同じ）。
@@ -103,7 +101,6 @@ type gridQuery struct {
 
 type predictedRange struct{ value, low, high float64 }
 
-// gridPoint は、格子の 1 つの配合の予測。
 type gridPoint struct {
 	ratio, waterCement, air float64
 	strength, conductivity  predictedRange
@@ -204,7 +201,6 @@ func (p *predictionService) trainFirst(ctx context.Context, rows []TrainingRow) 
 	return nil
 }
 
-// remembered は、その条件の、覚えている結果。
 func (p *predictionService) remembered(key resultKey) (PredictionResult, bool) {
 	p.mu.Lock()
 	entry := p.results[key]
@@ -285,7 +281,6 @@ func (p *predictionService) predictGrids(ctx context.Context, client string, que
 	})
 }
 
-// gridOf は、その格子の結果の置き場所。
 func (p *predictionService) gridOf(model *PredictionModel, q gridQuery) *cached[[]gridPoint] {
 	key := gridKey{modelID: model.ID, aggregate: q.aggregate, cement: q.cement, curing: q.curing, ageDays: q.ageDays}
 	p.mu.Lock()
@@ -298,7 +293,6 @@ func (p *predictionService) gridOf(model *PredictionModel, q gridQuery) *cached[
 	return entry
 }
 
-// computeGrid は、predictor に、格子をまとめて計算させる。
 func (p *predictionService) computeGrid(ctx context.Context, model *PredictionModel, q gridQuery, mixes [][3]float64) ([]gridPoint, error) {
 	if len(mixes) == 0 {
 		return nil, nil
@@ -358,7 +352,6 @@ func limited[T any](ctx context.Context, p *predictionService, client string, co
 	}
 }
 
-// compute は、predictor に計算させて、応答の形にする。
 func (p *predictionService) compute(ctx context.Context, model *PredictionModel, ref ReferenceData, mix predictorMix) (PredictionResult, error) {
 	found, err := p.predictor.predict(ctx, model.Model, mix)
 	if err != nil {

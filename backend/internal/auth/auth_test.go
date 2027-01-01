@@ -425,7 +425,7 @@ func TestVerifyKeepsUsingPreviousKeysWhenThe公開鍵Fails(t *testing.T) {
 	if !strings.Contains(logs.text(), "公開鍵を取得できませんでした (status)") {
 		t.Errorf("ログ = %q", logs.text())
 	}
-	// 間隔が過ぎて、web が戻っていれば、取り直せる
+	// 間隔が過ぎて、鍵の配布元が戻っていれば、取り直せる
 	srv.setStatus(200)
 	clk.advance(minRefreshInterval + time.Second)
 	if _, err := v.Verify(mk()); err != nil {
@@ -483,7 +483,7 @@ func TestVerifyConnectionRefusedIsUnavailableAndLogsNoAddress(t *testing.T) {
 	}
 }
 
-// web が落ちている間、要求のたびに取得を待たせない（API の処理を詰まらせない）。
+// 鍵の配布元が落ちている間、要求のたびに取得を待たせない（API の処理を詰まらせない）。
 func TestVerifyFailureIsNotRetriedOnEveryRequest(t *testing.T) {
 	srv := newKeysServer(t)
 	srv.setStatus(503)
@@ -497,7 +497,7 @@ func TestVerifyFailureIsNotRetriedOnEveryRequest(t *testing.T) {
 	if n := srv.hits.Load(); n != 1 {
 		t.Fatalf("取得 = %d 回（失敗のあとの 5 秒は、取りに行かないはず）", n)
 	}
-	// 間隔（5 秒）が過ぎれば、もう一度試す。web が戻っていれば、そのまま使える
+	// 間隔（5 秒）が過ぎれば、もう一度試す。鍵の配布元が戻っていれば、そのまま使える
 	clk.advance(failureBackoff)
 	srv.setStatus(200)
 	if _, err := v.Verify(signed(t, jwt.SigningMethodRS256, keyA, kidA, claims(clk.Now()))); err != nil {

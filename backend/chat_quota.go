@@ -18,7 +18,7 @@ import (
 const (
 	defaultDailyLimitUser = 50
 	defaultDailyLimitAll  = 300
-	// 未ログインの人たち全員で分ける 1 日の枠（ログイン中の人の枠・全体の枠とは別。悪用で全体を使い切られても、ログイン中の人は使える）
+	// 未ログインの人たち全員で分ける 1 日の枠（ログイン中の人の枠・全体の枠とは別。悪用でこの枠を使い切られても、ログイン中の人は使える）
 	defaultDailyLimitAnon = 100
 	// 同じ人の 1 分あたりの回数、全体の同時の数（同じ人の同時は 1）
 	chatPerUserPerMinute = 6
@@ -103,7 +103,7 @@ func newPredictionLimiter(now func() time.Time) *chatLimiter {
 	return l
 }
 
-// chatTooFast は、同時・短時間の連打で断るとき。retry は、待つ秒数（切り上げ）。
+// chatTooFast は、同時・短時間の連打で断るとき。retry は、待つ時間。
 type chatTooFast struct{ retry time.Duration }
 
 func (e *chatTooFast) Error() string { return "チャットの要求が速すぎます" }

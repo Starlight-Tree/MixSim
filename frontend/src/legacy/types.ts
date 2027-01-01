@@ -2,7 +2,6 @@
 // 表の行は、サーバーが画面に渡すデータ（LegacyDb）の型から取る。複数のファイルが使う、画面の JS が作る形もここに書く
 import type { LegacyDb } from "../lib/legacy-db.ts";
 
-// 表（行の配列）の 1 行
 type Row<Table extends keyof LegacyDb> = LegacyDb[Table] extends readonly (infer Item)[] ? Item : never;
 
 export type Mix = Row<"mixes">;

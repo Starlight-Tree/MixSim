@@ -112,7 +112,6 @@ func quoteIdent(name string) string { return pgx.Identifier{name}.Sanitize() }
 
 // formatSQL は、サーバーの format() で、識別子（%I）と文字列（%L）を引用した文を作る。パスワードの引用を自前で書かないため。
 func formatSQL(ctx context.Context, conn *pgx.Conn, template string, args ...any) (string, error) {
-	// template と args は、format() の引数（可変長）
 	params := append([]any{template}, args...)
 	holders := make([]string, len(params))
 	for i := range params {

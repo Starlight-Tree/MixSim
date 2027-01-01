@@ -3,7 +3,7 @@
 //     終わると、Google が発行した ID トークン（1 時間）がブラウザーに届く。
 //   - ブラウザーは、その ID トークンを POST /api/auth/session（app/api/auth/session/route.ts）で送る。ここで ID トークンを確かめ、
 //     セッション Cookie（14 日・HttpOnly・Google の署名つきの JWT）に替える。ブラウザーの JS は、ログインの状態を持たない。
-//   - 画面の描画（session.ts）は、セッション Cookie を確かめる。API（Go）へは、チャットの自由入力のときに、同じ Cookie の値を Bearer で渡し、
+//   - 画面の描画（session.ts）は、セッション Cookie を確かめる。API（Go）へは、チャットの自由入力・測定値の登録と取り消し・予測モデルの操作・登録できる人かの確認（GET /api/me）のときに、同じ Cookie の値を Bearer で渡し、
 //     API が Google の公開鍵で検証する（backend/internal/auth）。画面のサーバーは、API の代わりに人を保証しない。
 //   - 利用者の表・鍵・Secret は持たない（データベースにも書かない）。使うのはプロジェクト ID だけで、Google への認証は、Cloud Run のサービスアカウントで行う。
 // 設定が足りないとき（Identity Platform をまだ設定していない、など）は withAuth() が null を渡し、/api/auth/* は 503（ほかの画面は動く）。

@@ -38,7 +38,6 @@ func targetsOf(op chatOp) guideTargets {
 
 func (t guideTargets) any() bool { return t.conductivity != nil || t.strength != nil }
 
-// without は、key の目標を外したもの。
 func (t guideTargets) without(key string) guideTargets {
 	if key == metricStrength {
 		return guideTargets{conductivity: t.conductivity}

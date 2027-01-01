@@ -550,7 +550,6 @@ func TestPredictionLimits(t *testing.T) {
 	}
 }
 
-// 覚える条件の数には上限がある。
 func TestPredictionResultsAreBounded(t *testing.T) {
 	service := newPredictionService(&memoryPredictions{}, nil, t.Logf)
 	for i := range maxRememberedPredictions + 10 {

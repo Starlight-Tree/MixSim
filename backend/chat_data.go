@@ -1,7 +1,7 @@
 package main
 
 // チャットの計算に使うデータ（読み取りの結果を、配合・材料・測定結果の引き方にまとめたもの）と、配合ごとの値。
-// 今の画面の JS（frontend/public/legacy の script.js・report.js・plan.js・src/lib/legacy-db.ts）の計算を移した。
+// 画面の JS（frontend/src/legacy の script.ts・report.ts と、frontend/src/lib/legacy-db.ts）の計算を移した。
 // 浮動小数の足す順は JS のまま変えない（量の並び・測定の並びも同じ）。結果は testdata/chat/golden.json（JS の出力）と照合する。
 
 import (
@@ -14,7 +14,7 @@ import (
 	"strings"
 )
 
-// チャットの前提の値（ここが正本）。種類の id は、画面の frontend/src/lib/screen-settings.ts（plan.type_id）にもある。
+// チャットの前提の値（ここが正本）。
 const (
 	chatCuringWaterID = 1  // 水中
 	chatCuringAirID   = 2  // 気中
@@ -22,7 +22,7 @@ const (
 	chatAirDryAge     = 28 // 気乾の含水率を測る材齢（日）
 )
 
-// 測定の値の決め方（script.js の MEASURES）。表とグラフは、決めた測定方法（と含水状態）の値だけを使う。
+// 測定の値の決め方（script.ts の MEASURES）。表とグラフは、決めた測定方法（と含水状態）の値だけを使う。
 const (
 	measureGravityMethod      = "質量と寸法の測定"
 	measureGravityProperty    = "比重"
@@ -37,13 +37,13 @@ const (
 
 const (
 	conductivityUnit = "W/(m·K)"
-	// 計算の許容（plan.js の PLAN_EPSILON）
+	// 計算の許容
 	planEpsilon = 1e-9
-	// セメント 25 kg = 16.6 L（script.js の CEMENT_L_PER_KG）
+	// セメント 25 kg = 16.6 L（script.ts の CEMENT_L_PER_KG）
 	cementLitresPerKg = 16.6 / 25
 )
 
-// 材料の並び（配合表と同じく混和剤が最後）。ここにない種類は混和剤の前（script.js の COLUMN_CATEGORIES）
+// 材料の並び（配合表と同じく混和剤が最後）。ここにない種類は混和剤の前（script.ts の COLUMN_CATEGORIES）
 var columnCategories = []string{"軽量骨材", "結合材", "セメント", "水", "液体", "細骨材", "粗骨材", "充填材", "混和剤", "添加剤"}
 
 func categoryRank(category string) float64 {
@@ -61,7 +61,7 @@ type chatCondition struct {
 
 type chatResultKey struct{ mixID, curingID, age int }
 
-// chatResult は、配合・養生・材齢ごとの測定値（script.js の buildResults）。値がなければ nil。
+// chatResult は、配合・養生・材齢ごとの測定値（script.ts の buildResults）。値がなければ nil。
 type chatResult struct {
 	gravity, strength, conductivity *float64
 }
@@ -76,7 +76,7 @@ type chatRatio struct {
 	ratio    float64
 }
 
-// chatPlan は、登録の配合の、ある養生・材齢での値（plan.js の registeredPlan）。
+// chatPlan は、登録の配合の、ある養生・材齢での値。
 type chatPlan struct {
 	mix                             *Mix
 	gravity, strength, conductivity *float64
@@ -299,7 +299,7 @@ func (d *chatData) defaultCondition() chatCondition {
 	return chatCondition{curingID: chatCuringWaterID, age: chatDefaultAge}
 }
 
-// conditionLabel は「水中・材齢 28 日」（画面の chatConditionLabel）。
+// conditionLabel は「水中・材齢 28 日」。
 func (d *chatData) conditionLabel(c chatCondition) string {
 	return strings.Join(d.curingSteps[c.curingID], "→") + "・材齢 " + strconv.Itoa(c.age) + " 日"
 }
@@ -336,7 +336,7 @@ func isLightweight(m *Material) bool { return m.Category == "軽量骨材" }
 
 /* ---------- 単価と材料費 ---------- */
 
-// latestPackages は、荷姿と仕入先の組ごとの、いちばん新しい単価（script.js の latestPricesOf）。出てきた順。
+// latestPackages は、荷姿と仕入先の組ごとの、いちばん新しい単価（script.ts の latestPricesOf）。出てきた順。
 func latestPackages(m *Material) []MaterialPackage {
 	var latest []MaterialPackage
 	index := map[string]int{}
@@ -358,7 +358,7 @@ func latestPackages(m *Material) []MaterialPackage {
 	return latest
 }
 
-// priceOptions は、荷姿と仕入先の組ごとの最新の単価を、kg 単価の安い順に（script.js の priceOptions）。kg に換算できない荷姿は含めない。
+// priceOptions は、荷姿と仕入先の組ごとの最新の単価を、kg 単価の安い順に（script.ts の priceOptions）。kg に換算できない荷姿は含めない。
 func priceOptions(m *Material) []MaterialPackage {
 	latest := latestPackages(m)
 	options := latest[:0:0]
@@ -462,8 +462,8 @@ func (d *chatData) registeredPlans(typeID *int, c chatCondition) []*chatPlan {
 	return plans
 }
 
-// meetsLimits は、熱伝導率の上限と強度の下限（nil は条件なし）を満たすか（plan.js の meetsAllTargets）。
-// 測定値がない配合は、条件があれば満たさない（画面の JS は、値なしを 0 として比べていた。サンプルデータには値なしの組がなく、結果は同じ）。
+// meetsLimits は、熱伝導率と強度の上限・下限（nil は条件なし）を満たすか。
+// 測定値がない配合は、条件があれば満たさない。
 func (p *chatPlan) meetsLimits(l chatLimits) bool {
 	within := func(v *float64, min, max *float64) bool {
 		if min == nil && max == nil {
@@ -521,7 +521,7 @@ func amountFromKg(kg float64, m *Material, unit string) (float64, bool) {
 	return kg, true
 }
 
-// amountText は、回答の文に入れる量（桁は値の大きさで変える。画面の planAmountText）。
+// amountText は、回答の文に入れる量（桁は値の大きさで変える）。
 func (d *chatData) amountText(m *Material, kg float64, mix *Mix) string {
 	unit := d.amountUnit(m, mix)
 	value, ok := amountFromKg(kg, m, unit)
@@ -552,7 +552,7 @@ func (d *chatData) tableAmount(m *Material, kg float64, mix *Mix) (value float64
 	return value, fixedText(value, digits) + " " + unit, true
 }
 
-// smallText は、質量の欄（1 未満は 2 桁、以上は整数。画面の formatSmall）。
+// smallText は、質量の欄（1 未満は 2 桁、以上は整数）。
 func smallText(kg float64) string {
 	if kg < 1 {
 		return fixedText(kg, 2)
@@ -560,7 +560,7 @@ func smallText(kg float64) string {
 	return fixedText(kg, 0)
 }
 
-// 指標の書き方（report.js の REPORT_METRICS）。値の大きさで桁を変える。
+// 指標の書き方（report.ts の REPORT_METRICS）。値の大きさで桁を変える。
 const (
 	metricStrength     = "strength"
 	metricConductivity = "conductivity"
@@ -588,7 +588,7 @@ func metricText(key string, v *float64) string {
 	return fixedText(*v, 0)
 }
 
-// yenText は、円の書き方（四捨五入した整数。画面の yenText）。
+// yenText は、円の書き方（四捨五入した整数）。
 func yenText(v float64) string { return fixedText(jsRound(v), 0) }
 
 func (d *chatData) metricHeading(key string) string {

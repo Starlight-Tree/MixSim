@@ -12,7 +12,6 @@ import (
 	"time"
 )
 
-// postReportPDF は、POST /api/chat/report-pdf。
 func (e *chatEnv) postReportPDF(t *testing.T, body any, contentType string) *httptest.ResponseRecorder {
 	t.Helper()
 	data, err := json.Marshal(body)
@@ -123,7 +122,6 @@ func TestReportPDFRejects(t *testing.T) {
 	if !strings.HasPrefix(r.Header().Get("Content-Type"), "application/json") || errorCode(t, r) != codeInvalidRequest {
 		t.Errorf("失敗の形: %q %s", r.Header().Get("Content-Type"), r.Body)
 	}
-	// GET などは 405
 	req := httptest.NewRequest(http.MethodGet, "/api/chat/report-pdf", nil)
 	rec := httptest.NewRecorder()
 	env.handler.ServeHTTP(rec, req)
@@ -147,7 +145,6 @@ func TestReportPDFLimitsConcurrency(t *testing.T) {
 	if r.Code != http.StatusTooManyRequests || r.Header().Get("Retry-After") == "" || errorCode(t, r) != codeTooFast {
 		t.Errorf("満杯: %d %v %s", r.Code, r.Header(), r.Body)
 	}
-	// 終わったら、枠は戻っている
 	if r := env.postReportPDF(t, body, "application/json"); r.Code != http.StatusOK {
 		t.Errorf("枠が戻りません: %d", r.Code)
 	}

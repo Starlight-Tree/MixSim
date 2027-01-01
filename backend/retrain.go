@@ -173,7 +173,6 @@ func (p *predictionService) predictMixes(ctx context.Context, model *PredictionM
 	return out, nil
 }
 
-// compared は、登録した値と、前の版・新しい版の予測を並べる。
 func (v registeredValues) compared(ref ReferenceData, before, after []mixPrediction) []RetrainedMix {
 	mixes := []RetrainedMix{}
 	spanOf := func(list []mixPrediction, r registeredRow, property int) (PredictionSpan, bool) {
@@ -303,7 +302,6 @@ func (p *predictionService) forgetModel() {
 	p.model.forget()
 }
 
-// trainedDescription は、版の説明。
 func trainedDescription(rows, registered []TrainingRow) string {
 	count := func(rows []TrainingRow) int {
 		mixes := map[int]bool{}
@@ -319,7 +317,6 @@ func trainedDescription(rows, registered []TrainingRow) string {
 	return text + "で学習"
 }
 
-// targets は、物性ごとの誤差（保存する形）。
 func (t predictorTrained) targets() []newPredictionTarget {
 	var targets []newPredictionTarget
 	for key, score := range t.Scores {
@@ -355,7 +352,6 @@ func (s *server) predictionFailure(w http.ResponseWriter, r *http.Request, err e
 	}
 }
 
-// withPredictions は、予測が未設定なら 503 にする。
 func (s *server) withPredictions(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if s.predictions == nil {

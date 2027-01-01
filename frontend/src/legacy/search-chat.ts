@@ -24,7 +24,6 @@ import type { Suggestion } from "./history.ts";
 
 const SEARCH_TITLE = "何を知りたいですか？";
 
-// 断られた案内
 let declinedSuggestion: string | null = null;
 
 // ほかのファイルは、import した名前に代入できない。書き換えは、次の関数で行う

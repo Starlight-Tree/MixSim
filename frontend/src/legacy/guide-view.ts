@@ -210,7 +210,6 @@ function showSteps(steps: TurnStep[], elapsed?: number) {
     const item = createElement("li");
     item.append(createElement("span", "chat-step-title", title));
     if (listOf(lines).length) {
-      // 式は「名前<タブ>式」
       const block = createElement("pre", "chat-code chat-code--calc");
       block.append(createElement("code", "", `${listOf(lines).map(({ term, text }) => `${term}\t${text}`).join("\n")}\n`));
       item.append(block);
@@ -425,7 +424,6 @@ function showSaveFailure(button: HTMLElement, inChat: boolean, text: string) {
   button.parentElement?.prepend(error);
 }
 
-// 保存のボタン。押すと、このレポートの状態を API に送り、A3 横 1 枚の PDF を保存する
 function createSaveButton(state: Record<string, unknown>) {
   const button = createToolButton("PDF で保存", DOWNLOAD_PATH, "report-toolbar__save");
   button.addEventListener("click", async () => {
@@ -474,7 +472,7 @@ function createReportSheet(data: TurnResponse) {
   // 紙の下端: 値が架空である注記と、アプリ名
   const foot = createElement("footer", "report-sheet__foot");
   foot.append(createElement("span", "", block("report_note")?.text ?? ""), createElement("span", "report-sheet__brand", "MixSim"));
-  // 紙の周囲の枠（余白の内側に細い線。印刷にも出る）
+  // 紙の周囲の枠（余白の内側に細い線）
   const frame = createElement("div", "report-sheet__frame");
   frame.append(head, ...(infoOf(block("report_info")) ?? []), body, foot);
   sheet.append(frame);
@@ -593,7 +591,6 @@ function showGuideReply(data: TurnResponse) {
   lastGuide = data;
   reportShown = reply.kind === "guide_report";
   currentActions = listOf(reply.actions);
-  // ガイドの回答が来たら、ガイドモード（完了していなければ）
   if (!designDone && data.state.done !== true) enterGuideMode();
   if (reply.kind === "guide_question") showQuestion(data);
   else if (reply.kind === "guide_candidates") showCandidates(data);
@@ -627,7 +624,6 @@ function reshowChoices() {
   revealChat(message);
 }
 
-// 選んだ候補の行に印を付ける
 function markPickedCandidate(pickKey: string) {
   [...document.querySelectorAll<HTMLElement>("#chat-log .candidate")].filter((row) => row.dataset.plan === pickKey).pop()?.classList.add("is-chosen");
 }

@@ -43,12 +43,11 @@ const MATERIAL_TABS: Record<string, (category: string) => boolean> = {
   "materials-liquid": (category) => ["液体", "添加剤", "水", "混和剤"].includes(category),
 };
 
-// どのタブにも当てはまらない種類は「その他」
 const isOtherCategory = (category: string) => !Object.values(MATERIAL_TABS).some((matches) => matches(category));
 const matchesMaterialTab = (tab: string, category: string) =>
   tab === "materials-other" ? isOtherCategory(category) : required(MATERIAL_TABS[tab], `材料のタブ「${tab}」`)(category);
 
-// 材料マスタの 3 タブは同じ画面。物性データは、分野が保温材なら保温材の画面
+// 材料マスタのタブは同じ画面。物性データは、分野が保温材なら保温材の画面
 const PROPERTY_TABS = ["property-list", "compare", "relation"];
 const viewOf = (tab: string) => {
   if (tab.startsWith("materials-")) return "materials";
@@ -111,7 +110,6 @@ const typeNameOf = (typeId: number) => required(MIX_TYPES.get(typeId), `配合�
 const shortTypeNameOf = (typeId: number) => typeNameOf(typeId).replace(/コンクリート$/, "");
 const mixTypeName = (mix: { mix_type_id: number }) => typeNameOf(mix.mix_type_id);
 
-// 測定結果に、配合・養生・項目をつなぐ
 const MEASUREMENTS = DB.test_results.map((row) => {
   const specimen = required(SPECIMENS.get(row.specimen_id), `供試体 ${row.specimen_id}`);
   return {
@@ -124,13 +122,11 @@ const MEASUREMENTS = DB.test_results.map((row) => {
 type Measurement = (typeof MEASUREMENTS)[number];
 
 const AGES = [...new Set(MEASUREMENTS.map((row) => row.age_days))].sort((a, b) => a - b);
-// 測定結果のある養生
 const MEASURED_CURINGS = DB.curing_conditions.filter((curing) =>
   MEASUREMENTS.some((row) => row.curing_condition_id === curing.id),
 );
 
 const stepsOf = (curingId: number) => DB.curing_steps.filter((step) => step.curing_condition_id === curingId);
-// 養生の短い名前
 const curingLabel = (curing: Curing) => stepsOf(curing.id).map((step) => step.method).join("→");
 
 const measureOf = (key: MeasureKey) => required(MEASURES.find((measure) => measure.key === key), `測定の項目「${key}」`);
@@ -193,7 +189,6 @@ const usedMixesOf = (material: Material) => DB.mixes.filter((mix) => recipeOf(mi
 // 気乾の含水率（材齢 28 日の測定）
 const airDryMoistureOf = (mixId: number, curingId: number) =>
   DB.air_dry_moisture.find((item) => item.mix_id === mixId && item.curing_condition_id === curingId)?.moisture_pct ?? null;
-// 気乾比重は、絶乾比重と含水率からの計算値
 const airDryGravityOf = (dryGravity: number | null, moisture: number | null) =>
   dryGravity === null || moisture === null ? null : dryGravity * (1 + moisture / 100);
 
@@ -215,10 +210,9 @@ const kgPriceOf = (packageId: number) => DB.package_kg_prices.find((row) => row.
 
 const packagesOf = (materialId: number) => DB.material_packages.filter((row) => row.material_id === materialId);
 
-// 荷姿と仕入先の組（CHAT_SQL.packages の DISTINCT ON と同じ列と順）
+// 荷姿と仕入先の組（backend/chat_data.go の latestPackages と同じ列と順）
 const PACKAGE_KEY_COLUMNS = ["material_id", "supplier_id", "package_type", "content_amount", "content_unit"] as const;
 
-// 組ごとに、price_date がいちばん新しい行
 function latestPricesOf(rows: MaterialPackage[]) {
   const latest = new Map<string, MaterialPackage>();
   rows.forEach((row) => {
@@ -229,14 +223,12 @@ function latestPricesOf(rows: MaterialPackage[]) {
   return [...latest.values()];
 }
 
-// 荷姿と仕入先の組ごとの最新の単価を、kg 単価の安い順に
 function priceOptions(materialId: number) {
   return latestPricesOf(packagesOf(materialId))
     .filter((row) => kgPriceOf(row.id) !== null)
     .sort((a, b) => (kgPriceOf(a.id) ?? 0) - (kgPriceOf(b.id) ?? 0));
 }
 
-// 最安の kg 単価（出せなければ null）
 const lowestKgPriceOf = (material: Material) => {
   const cheapest = priceOptions(material.id)[0];
   return cheapest ? kgPriceOf(cheapest.id) : null;
@@ -310,12 +302,11 @@ const tabPanel = find<HTMLElement>("#tab-panel");
 const statusLine = find<HTMLElement>("#status");
 
 const currentTab = () => required(state.tab[state.section], `分類「${state.section}」のタブ`);
-// タブの帯（分類ごと）の名前
 const groupOf = (tab: HTMLElement) => required(tab.parentElement?.dataset.group, "タブの帯の名前");
 
 /* ---------- 共通の部品 ---------- */
 
-// columns は { label, className, sortKey, sortValue }、rows はセルの並び。最初の列は行の見出し
+// 最初の列は行の見出し
 function fillTable<Item>(table: HTMLTableElement, columns: Column<Item>[], rows: Cell[][]) {
   table.replaceChildren(createTableHead(table, columns), createTableBody(columns, rows));
 }
@@ -380,7 +371,6 @@ function sortItems<Item>(tableId: string, columns: Column<Item>[], items: Item[]
   });
 }
 
-// 昇順 → 降順 → 元の順
 function cycleSort(key: string) {
   const [tableId = "", sortKey = ""] = key.split(":");
   const sorted = state.sort[tableId];
@@ -392,7 +382,7 @@ function cycleSort(key: string) {
   tabPanel.querySelector<HTMLElement>(`.sort-button[data-sort="${key}"]`)?.focus();
 }
 
-// 詳細の小窓を開くボタン（クリックは tabPanel でまとめて受ける）
+// クリックは tabPanel でまとめて受ける
 function createOpener(type: string, id: number, content: Cell) {
   const button = createElement("button", "row-opener");
   button.type = "button";
@@ -468,12 +458,10 @@ function renderChoices(name: ChoiceName, options: { value: string; label: string
 const curingOptions = () =>
   MEASURED_CURINGS.map((curing) => ({ value: String(curing.id), label: curingLabel(curing) }));
 const ageOptions = () => AGES.map((age) => ({ value: String(age), label: `${age} 日` }));
-// 測定の記録がある種類
 const typeOptions = () =>
   DB.mix_types
     .filter((type) => RESULTS.some((result) => result.mix.mix_type_id === type.id))
     .map((type) => ({ value: String(type.id), label: shortTypeNameOf(type.id) }));
-// 配合マスタの順
 const resultsOfType = () =>
   RESULTS.filter((result) => String(result.mix.mix_type_id) === state.propertyType).sort(
     (a, b) => mixOrderOf(a.mix) - mixOrderOf(b.mix) || a.curing.id - b.curing.id || a.age - b.age,
@@ -532,7 +520,6 @@ const batchAmountOf = (mixId: number, material: Material) => {
     (unit === "L" && material.bulk_density_kg_per_l === null) || (unit === "ml" && material.specific_gravity === null);
   return kg === null || blank ? null : amountFromKg(kg, material, unit);
 };
-// kg の混和剤と添加剤だけ小数 2 桁
 const formatAmount = (value: number | null, material: Material, mixId: number) => {
   if (value === null) return "—";
   const digits = amountUnitOf(material, mixId) === "kg" && ["混和剤", "添加剤"].includes(material.category) ? 2 : 0;
@@ -551,7 +538,6 @@ const shortNameOf = (material: Material) => {
   return note.endsWith("倍") ? `${note}発泡ビーズ` : material.name;
 };
 
-// 軽量骨材とセメントを 2 行に分ける
 function materialsUsedOf(mix: Mix) {
   const items = [...recipeOf(mix.id)].sort((a, b) => a.material.id - b.material.id);
   const namesOf = (matches: (material: Material) => boolean) =>
@@ -587,7 +573,6 @@ function amountColumnsOf(materials: Material[]) {
 // P:C・B:C のかさ容積比（C が 1）。セメントは 25 kg = 16.6 L
 const LIGHT_SYMBOLS: Record<string, string> = { パーライト: "P", ビーズ: "B" };
 const CEMENT_L_PER_KG = 16.6 / 25;
-// items は { material, ratio } の一覧。軽量骨材かセメントがないか、軽量骨材の単位容積質量がなければ null
 function volumeRatioOf(items: RecipeItem[]) {
   const lights = items.filter((item) => isLightweight(item.material));
   const cements = items.filter((item) => isCement(item.material));
@@ -626,7 +611,6 @@ function createGroupButton({ key, name, count, note, open }: GroupOptions & { op
   button.dataset.group = key;
   button.setAttribute("aria-expanded", String(open));
   button.append(createIcon(16, "m5 7.5 5 5 5-5"), name);
-  // 件数は閉じているときだけ
   if (!open) button.append(createElement("span", "group-count", `${count} 件`));
   else if (note) button.append(createElement("span", "group-unit", note));
   return button;
@@ -686,7 +670,6 @@ function createMixTable(type: MixType, kind: string, mixes: Mix[]) {
   return scroll;
 }
 
-// 閉じている種類は、表を作らない
 function createGroup(options: GroupOptions, createContent: () => Node[]) {
   const open = !state.closedGroups.has(options.key);
   const group = createElement("section", "mix-group");
@@ -730,7 +713,6 @@ function renderMaterials() {
   // 同じ種類の材料を続けて並べる
   const categories = [...new Set(materials.map((material) => material.category))];
   const columns: Column<Material>[] = [
-    // 名前順は読み（name_kana）
     { label: "材料名", className: "name-cell", sortKey: "name", sortValue: (material) => material.name_kana },
     { label: "種類", className: "category-cell", sortKey: "category", sortValue: (material) => material.category },
     {
@@ -804,14 +786,12 @@ const describePoint = (result: Result) => [
   ),
 ];
 
-// 近似直線の説明の 1 行（式・データ数・決定係数・x の範囲）
 const fitTextOf = (fit: LinearFit, label: string) =>
   `近似直線 ${fitEquation(fit)}（x は比重、y は${label}）。データ数 n = ${fit.n}、R² = ${fit.r2.toFixed(2)}、` +
   `x の範囲 ${formatValue(fit.xMin, "gravity")}〜${formatValue(fit.xMax, "gravity")}。`;
 
 function renderChart(config: ChartConfig) {
   const measure = measureOf(config.measure);
-  // 描く結果は、比重と縦軸の値が両方ある行だけ
   const data = resultsOfCondition()
     .flatMap((result) => {
       const gravity = result.gravity;
@@ -819,7 +799,6 @@ function renderChart(config: ChartConfig) {
       return gravity !== null && value !== null ? [{ result, gravity, value }] : [];
     })
     .sort((a, b) => a.gravity - b.gravity);
-  // 値が小さいときは目盛りを細かくする
   const fine = config.fine && Math.max(...data.map((item) => item.value)) <= config.fine.below ? config.fine : config;
   // 近似直線は、点が 3 つ以上あるときだけ。ないときは説明の行も出さない
   const fit = linearFit(data.map(({ gravity, value }) => ({ x: gravity, y: value })));
@@ -928,7 +907,6 @@ function saveScreen() {
   }
 }
 
-// 選んでいる分類のタブの帯だけを出す
 function renderTabs() {
   tabLists.forEach((list) => {
     list.hidden = list.dataset.group !== state.section;
@@ -941,7 +919,6 @@ function renderTabs() {
   tabPanel.setAttribute("aria-labelledby", `tab-${currentTab()}`);
 }
 
-// ボタンを作るのは 1 回だけ
 function renderDomainSwitch() {
   const container = find<HTMLElement>("#domain-switch");
   container.hidden = state.section !== "properties";
@@ -962,7 +939,6 @@ function renderDomainSwitch() {
 type Indicator = { list?: HTMLElement; x?: number; y?: number; width?: number };
 let indicator: Indicator = {};
 
-// 選んだタブの下線の位置。slide なら滑らせる
 function placeTabIndicator(slide: boolean) {
   const list = required([...tabLists].find((item) => !item.hidden), "表示中のタブの帯");
   const tab = required(list.querySelector<HTMLElement>('[aria-selected="true"]'), "選んだタブ");
@@ -1004,7 +980,6 @@ function render() {
 }
 
 function switchView(update: () => unknown, announcement: string) {
-  // 詳細の小窓は閉じる（detail.ts）
   closeDetail();
   update();
   statusLine.textContent = "";
@@ -1095,7 +1070,6 @@ find("#domain-switch").addEventListener("click", (event) => {
   switchView(() => (state.domain = Number(button.dataset.domain)), `${button.textContent}を表示しています。`);
 });
 
-// 幅が変わったらグラフを描き直す
 function redrawOnResize(selector: string, draw: () => void) {
   let drawnWidth = 0;
   new ResizeObserver(([entry]) => {
@@ -1108,7 +1082,6 @@ function redrawOnResize(selector: string, draw: () => void) {
 
 CHARTS.forEach((config) => redrawOnResize(`#${config.id}`, () => renderChart(config)));
 
-// タブの大きさが変わったら下線を合わせ直す
 const tabSizes = new ResizeObserver(() => placeTabIndicator(false));
 [...tabLists, ...tabs].forEach((node) => tabSizes.observe(node));
 

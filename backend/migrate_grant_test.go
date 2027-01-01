@@ -129,7 +129,6 @@ func TestMigrateWithoutAppRoleGrantsNothing(t *testing.T) {
 	if _, err := app.Exec(t.Context(), "SELECT count(*) FROM public.companies"); sqlState(err) != "42501" {
 		t.Errorf("権限は付かないはず: %v", err)
 	}
-	// 空白だけも「無い」と同じ
 	if code, out := bootstrapAndMigrate(t, cfg, "  "); code != 0 || strings.Contains(out, "権限を付与") {
 		t.Errorf("空白だけのときも付けない: 終了コード %d\n%s", code, out)
 	}

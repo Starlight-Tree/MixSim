@@ -1,8 +1,8 @@
 package main
 
 // ガイドの流れ: 分野 → 断熱性 → 強度（届く範囲）→ 候補の表 →（もっと断熱・安く・強く・ほか）→ 緩和案 → 作る量 → 結果。
-// 画面の JS（frontend/src/legacy/propose.ts）の流れを、(データ, 状態, 操作) → (回答, 新しい状態) にした。
-// 状態の design・step・shown_keys・candidates・last_result に進みを持ち、毎回の操作で検査し直す。回答の組み立ては guide_view.go。
+// 流れは、(データ, 状態, 操作) → (回答, 新しい状態)。
+// 状態の design・step・shown_keys・candidates・last_result に進みを持ち、毎回の操作で検査し直す。回答の組み立ては guide_questions.go・guide_result.go・guide_report.go。
 
 import (
 	"errors"
@@ -43,7 +43,6 @@ func (r *guideRun) cond() chatCondition { return r.d.defaultCondition() }
 
 func (r *guideRun) notice(text string) { r.notices = append(r.notices, text) }
 
-// resetPlan は、決めた内容を空に戻す（画面の resetPlan）。
 func (r *guideRun) resetPlan() {
 	r.design = emptyGuideDesign()
 	r.last = nil
@@ -79,7 +78,7 @@ func (r *guideRun) turn(reply chatReply, step string) chatTurn {
 	return chatTurn{reply: reply, understood: []chatUnderstood{}, steps: orEmpty(r.steps), state: state, trail: r.d.trailOf(state)}
 }
 
-// fixedTurnOf は、計算のない固定の回答。ガイドの設計があれば、決めた内容も添える。
+// fixedTurn は、計算のない固定の回答。ガイドの設計があれば、決めた内容も添える。
 func (d *chatData) fixedTurn(state chatState, kind, headline string) chatTurn {
 	turn := fixedTurn(state, kind, headline)
 	turn.trail = d.trailOf(state)
@@ -103,7 +102,7 @@ func (d *chatData) executeGuide(state chatState, op chatOp) (chatTurn, error) {
 		case inProgress && found.empty():
 			return r.resume(), nil
 		case inProgress:
-			// 配合を名指ししたら、前の目標で判定しない（画面の carryToSimulation）
+			// 配合を名指ししたら、前の目標で判定しない
 			if pick, missing := d.guidePickFrom(found); (pick != nil || missing != "") && !found.hasTarget() {
 				r.design.Conductivity, r.design.Strength, r.design.TypeID = guideTarget{}, guideTarget{}, nil
 			}
@@ -121,7 +120,7 @@ func (d *chatData) executeGuide(state chatState, op chatOp) (chatTurn, error) {
 		return r.chooseField(*fieldNamed(op.Field)), nil
 	case opGuideApply:
 		if found.priority != "" || found.more {
-			// 優先や「ほかの候補」だけなら、候補を出し直す（画面の handleFollowUpText）
+			// 優先や「ほかの候補」だけなら、候補を出し直す
 			only := found
 			only.priority, only.more = "", false
 			if only.empty() {
@@ -190,7 +189,6 @@ func onlyUses(op chatOp, clear func(*chatOp)) bool {
 	return reflect.DeepEqual(rest, chatOp{Type: op.Type})
 }
 
-// validateGuideOp は、ガイドの操作の形と値を検査する。
 func (d *chatData) validateGuideOp(op chatOp) error {
 	foundFields := func(o *chatOp) {
 		o.MixIDs, o.TypeID, o.CuringID, o.AgeDays, o.ConductivityMax, o.StrengthMin = nil, nil, nil, nil, nil, nil
@@ -231,7 +229,6 @@ func (d *chatData) validateGuideOp(op chatOp) error {
 	return nil
 }
 
-// validFound は、条件の値を検査する。
 func (d *chatData) validFound(op chatOp) bool {
 	if len(op.MixIDs) > 1 || (len(op.MixIDs) == 1 && d.mixByID[op.MixIDs[0]] == nil) {
 		return false
@@ -313,7 +310,7 @@ func (d *chatData) guidePickFrom(f guideFound) (pick *guidePick, missing string)
 	return nil, ""
 }
 
-// merged は、読み取った内容を重ねる（画面の mergeFound）。
+// merged は、読み取った内容を重ねる。
 func (g guideDesign) merged(f guideFound) guideDesign {
 	next := g.clone()
 	if f.quantity != nil {
@@ -388,7 +385,7 @@ func (r *guideRun) advance() chatTurn {
 	return r.searchCandidates(modeDefault)
 }
 
-// applyFound は、答えを重ね、影響する後の項目だけ選び直す（画面の applyFound）。
+// applyFound は、答えを重ね、影響する後の項目だけ選び直す。
 func (r *guideRun) applyFound(f guideFound) chatTurn {
 	if f.otherField != "" {
 		// 完了した設計は残し、別の分野は新しい会話で
@@ -436,7 +433,7 @@ func (r *guideRun) applyFound(f guideFound) chatTurn {
 	return r.advance()
 }
 
-// startRequest は、分野を選ぶ前の一文。書いていない性能は条件にしない（画面の startRequest）。
+// startRequest は、分野を選ぶ前の一文。書いていない性能は条件にしない。
 func (r *guideRun) startRequest(f guideFound) chatTurn {
 	r.resetPlan()
 	if f.otherField != "" {
@@ -496,7 +493,7 @@ func (r *guideRun) chooseField(field guideField) chatTurn {
 	return r.advance()
 }
 
-// reask は、決めた内容を直す（画面の reask）。
+// reask は、決めた内容を直す。
 func (r *guideRun) reask(step string) chatTurn {
 	// 分野を変えるのは、別の設計
 	if step == redoField && r.done {
@@ -527,7 +524,7 @@ func (r *guideRun) reask(step string) chatTurn {
 	return r.askAmount(stepMixer)
 }
 
-// resume は、いまの質問を出し直す（質問に答えたあと、ガイドに戻る。画面の resumeSimulation と、答えたあとの repeat）。
+// resume は、いまの質問を出し直す（質問に答えたあと、ガイドに戻る）。
 func (r *guideRun) resume() chatTurn {
 	g := r.design
 	if g.Field == "" {

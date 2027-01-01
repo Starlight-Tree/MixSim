@@ -6,7 +6,7 @@
 // 次の行は、この入口の最初の import のままにする
 import "./simulate.ts";
 
-// 残りの 11 本の import。上の行でたどれるので、実行順は変わらない（ファイルを別々に取っていた頃は、取得を並べるための行）
+// 残りの 11 本の import。上の行でたどれるので、実行順は変わらない
 import "./data.ts";
 import "./frame.ts";
 import "./script.ts";

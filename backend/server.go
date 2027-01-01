@@ -16,10 +16,8 @@ import (
 	"mixsim/api/internal/auth"
 )
 
-// errNotFound は、指定した id の行がないとき。
 var errNotFound = errors.New("not found")
 
-// errDuplicate は、同じ行がもうあって登録できないとき。
 var errDuplicate = errors.New("duplicate")
 
 // store は API が読み書きするデータ。DB を読むのは pgStore（store.go）で、本番はその読み取りを cachedStore（cache.go）が覚える。
@@ -55,12 +53,10 @@ func newServer(s store, authn authenticator, allowed registrants, logf func(stri
 	return newServerWithChat(s, authn, allowed, logf, nil)
 }
 
-// newServerWithChat は、チャットの設定つき。
 func newServerWithChat(s store, authn authenticator, allowed registrants, logf func(string, ...any), chat *chatService) http.Handler {
 	return newFullServer(s, authn, allowed, logf, chat, nil)
 }
 
-// newFullServer は、チャットと予測の設定つき。
 func newFullServer(s store, authn authenticator, allowed registrants, logf func(string, ...any), chat *chatService, predictions *predictionService) http.Handler {
 	srv := &server{store: s, authn: authn, allowed: allowed, logf: logf, chat: chat, predictions: predictions}
 	routes := []struct {
@@ -180,7 +176,6 @@ func (s *server) health(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
-// respond は、読み取りの結果を返す（誤りがあれば、誤りの応答）。
 func (s *server) respond(w http.ResponseWriter, r *http.Request, body any, err error) {
 	if err != nil {
 		s.fail(w, r, err)
@@ -287,7 +282,6 @@ func (s *server) me(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// requireJSON は、Content-Type が application/json の要求だけを通す。
 func requireJSON(w http.ResponseWriter, r *http.Request) bool {
 	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {
 		writeError(w, http.StatusUnsupportedMediaType, "Content-Type は application/json にしてください")

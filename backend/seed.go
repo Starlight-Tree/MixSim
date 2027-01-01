@@ -91,7 +91,6 @@ func seedDatabase(ctx context.Context, conn *pgx.Conn) (added []string, err erro
 	return added, tx.Commit(ctx)
 }
 
-// anyRows は、表のどれか 1 つでも行があるか。
 func anyRows(ctx context.Context, tx pgx.Tx, tables []string) (bool, error) {
 	for _, table := range tables {
 		var hasRows bool

@@ -1,6 +1,6 @@
 // 画面のサーバー（Next.js。Cloud Run の mixsim）の回数制限。入口の proxy.ts が、Next.js の処理に渡す前に呼ぶ。
 // 公開の URL はだれでも呼べて、DB と API には、続けざまの呼び出しを受ける余裕がないので、同じ接続元からの呼び出しを 429 で止める。
-//   - proxy.ts を通る要求（画面・/api/auth/*・ないページ）を、接続元ごとに 1 つの数にまとめて数える（経路ごとに分けると、経路を変えれば上限が増える）。
+//   - proxy.ts を通る要求（画面・/api/*・ないページ）を、接続元ごとに 1 つの数にまとめて数える（経路ごとに分けると、経路を変えれば上限が増える）。
 //     同じ接続元から 60 秒に 60 回まで。静的なファイル（_next/static・public/）は proxy.ts の matcher で外れるので、数えない。
 //   - 数えるのは、このプロセス（Cloud Run の 1 台）のメモリの中だけ。台数が増えると（最大 2 台）、全体の上限もその分だけ増え、再起動で数は消える。
 //     負荷を抑える仕組みで、認証の境界でも、厳密な上限でもない。
@@ -65,7 +65,7 @@ export const trackedKeys = (): number => entries.size;
 
 function tooManyRequests(pathname: string, retryAfterSeconds: number): Response {
   const headers = { 'retry-after': String(retryAfterSeconds), 'cache-control': 'no-store' };
-  // /api/ は、ほかの失敗の応答（各 route.ts の 4xx・5xx）と同じ形の JSON。画面は、そのまま読める文にする
+  // /api/ は、/api/auth/* の失敗の応答と同じ形の JSON。画面は、そのまま読める文にする
   if (pathname.startsWith('/api/')) return Response.json({ error: 'rate_limited' }, { status: 429, headers });
   return new Response('アクセスが続いたため、一時的に止めています。1 分ほど待ってから、開き直してください。', {
     status: 429,

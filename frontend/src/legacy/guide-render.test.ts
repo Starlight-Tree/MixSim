@@ -35,7 +35,7 @@ describe("全部の回答の描画", () => {
     for (const response of responses) {
       expect(() => renderResponse(response)).not.toThrow();
     }
-    // 計算の式（steps[].lines）・決めた内容の帯・区切りも出ている
+    // 計算の式（steps[].lines）・区切りも出ている
     expect(document.querySelectorAll("#chat-log pre.chat-code--calc").length).toBeGreaterThan(0);
     expect(document.querySelectorAll("#chat-log .chat-divider").length).toBeGreaterThan(0);
     // 決めた内容の帯は、ガイドの設計がある回答に付いてくる（なければ空になる）
@@ -96,13 +96,11 @@ describe("全部の回答の描画", () => {
     const shown = [...document.querySelectorAll("#chat-log table.weigh-table tbody tr")].map((row) => [...row.children].map(textOf));
     // 名前のマスは、名前（t）の下に補足（sub）が続く
     expect(shown).toEqual(weigh.rows!.map((row) => row.map((cell, index) => (index === 0 ? cell.t + (cell.sub ?? "") : cell.t))));
-    // レポートの強度の図の点の名前も、返ってきた t
     const report = SCENARIOS.report!.steps.at(-1)!.response;
     renderResponse(structuredClone(report));
     const curve = report.reply.blocks!.find((block) => block.id === "strength")!.children!.find((block) => block.type === "strength_curve")!.strength!;
     const labels = [...document.querySelectorAll("#chat-log svg text.point-label")].map(textOf);
     curve.known.forEach((point) => expect(labels).toContain(point.t));
-    // 断熱性の図の点の名前と軸の題も、返ってきた文字
     const chart = report.reply.blocks!.find((block) => block.id === "conductivity")!.children!.find((block) => block.type === "conductivity_chart")!.conductivity!;
     const texts = [...document.querySelectorAll("#chat-log svg text")].map(textOf);
     chart.points.forEach((point) => expect(texts).toContain(point.name));

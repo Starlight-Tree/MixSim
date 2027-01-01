@@ -1,7 +1,7 @@
 package main
 
 // Claude API の提供元（chat_anthropic.go）を、偽の HTTP サーバー（httptest）で確かめる。実 API は呼ばない。
-// 偽のサーバーと補助（newFakeGemini・replyJSON・aiOutput など）は chat_gemini_test.go のものを使う（提供元に依らない作り）。
+// 偽のサーバーと補助（newFakeGemini・replyJSON など）は chat_gemini_test.go、aiOutput は chat_testutil_test.go のものを使う（提供元に依らない作り）。
 
 import (
 	"context"
@@ -207,7 +207,6 @@ func TestAnthropicSchemaKeepsMeaning(t *testing.T) {
 	}
 }
 
-// 思考のブロックが先にあっても、本文だけを読む。
 func TestAnthropicReadsTextAfterThinking(t *testing.T) {
 	output := string(aiOutput(t, map[string]any{"action": "clarify"}))
 	fake := newFakeGemini(t, func(w http.ResponseWriter, _ *http.Request) {
@@ -281,7 +280,6 @@ func TestAnthropicFailures(t *testing.T) {
 			if fake.calls() != 1 {
 				t.Errorf("呼び出し %d 回", fake.calls())
 			}
-			// エラーに、本文・キーが入らない
 			text := fmt.Sprintf("%v|%+v|%#v|%s", err, err, err, providerReason(err))
 			for _, secret := range []string{secretReplyBody, testAnthropicKey, "<html>"} {
 				if strings.Contains(text, secret) {

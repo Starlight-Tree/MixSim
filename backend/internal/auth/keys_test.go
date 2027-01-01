@@ -305,7 +305,6 @@ func TestFetchFailureLogsOnlyTheKind(t *testing.T) {
 	}
 }
 
-// 環境の HTTP_PROXY を使わない（公開鍵 は、同じネットワークの中の web へ直接つなぐ）。
 func TestFetchTransportDoesNotUseTheProxyEnvironment(t *testing.T) {
 	c := newKeyCache("http://web:3000"+keysPath, time.Now, nil)
 	tr, ok := c.client.Transport.(*http.Transport)

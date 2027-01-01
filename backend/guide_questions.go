@@ -1,6 +1,6 @@
 package main
 
-// ガイドの質問・候補の表・緩和案・直す項目・決めた内容。画面の JS（propose.ts）の文と並びと同じにする。
+// ガイドの質問・候補の表・緩和案・直す項目・決めた内容。文と並びは、正解データ（testdata/chat/guide-golden.json）と照合する。
 // 選択肢は、次の操作（op）をそのまま持つ（actions）。画面は、選ばれた op を、そのまま送り返す。
 
 import (
@@ -50,7 +50,7 @@ func promptOf(step string) *chatPrompt {
 	return &p
 }
 
-// targetOp は、目標を決める操作（nil は条件にしない）。
+// conductivityOp と strengthOp は、目標を決める操作（nil は条件にしない）。
 func conductivityOp(op *chatOp, v *float64) {
 	if v == nil {
 		op.NoConductivity = true
@@ -379,7 +379,6 @@ func (r *guideRun) offerNewDesign(f guideFound) chatTurn {
 	return r.turn(reply, stepNewDesign)
 }
 
-// foundOp は、条件を操作にする（guide_apply）。
 func foundOp(f guideFound) chatOp {
 	op := chatOp{Type: opGuideApply, SparePct: f.spare, MixerL: f.mixer, Quantity: f.quantity, CuringID: f.curingID, AgeDays: f.age,
 		Beads: f.beads, Ratio: f.ratio, Nominal: f.nominal, TypeID: f.typeID, OtherField: f.otherField, Priority: f.priority, More: f.more}
@@ -399,7 +398,7 @@ func foundOp(f guideFound) chatOp {
 
 var candidateOrders = map[string]string{"cost": "材料費の安い順", "insulation": "熱伝導率の低い順", "strength": "強度の高い順"}
 
-// 候補の表の列（画面の CANDIDATE_COLUMNS）。merit のある列は、いちばん良い値を示す
+// 候補の表の列。merit のある列は、いちばん良い値を示す
 var candidateColumns = []struct {
 	key, label, merit string
 }{
@@ -438,14 +437,13 @@ func shortNameOf(m *Material) string {
 		}
 		return m.Name
 	}
-	// 末尾が発泡倍率なら「50倍発泡ビーズ」
 	if note := shortMixNamePattern.FindStringSubmatch(m.Name); note != nil && strings.HasSuffix(note[1], "倍") {
 		return note[1] + "発泡ビーズ"
 	}
 	return m.Name
 }
 
-// materialsUsedOf は、軽量骨材とセメントを「／」で分けた主材料（画面の chatMaterialsOf）。
+// materialsUsedOf は、軽量骨材とセメントを「／」で分けた主材料。
 func (d *chatData) materialsUsedOf(mix *Mix) string {
 	items := slices.Clone(mix.Materials)
 	slices.SortStableFunc(items, func(a, b MixMaterial) int { return a.MaterialID - b.MaterialID })

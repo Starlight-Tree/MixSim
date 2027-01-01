@@ -286,12 +286,20 @@ func decodeChat(t *testing.T, r *httptest.ResponseRecorder) chatResponse {
 
 func errorCode(t *testing.T, r *httptest.ResponseRecorder) string {
 	t.Helper()
-	var body map[string]string
+	var body struct {
+		Title, Detail, Code string
+		Status              int
+	}
 	if err := json.Unmarshal(r.Body.Bytes(), &body); err != nil {
 		t.Fatalf("誤りの本文が JSON ではありません: %s", r.Body)
 	}
-	if body["detail"] == "" {
-		t.Errorf("detail がありません: %s", r.Body)
+	if body.Detail == "" || body.Status != r.Code || body.Title != http.StatusText(r.Code) || r.Header().Get("Content-Type") != "application/problem+json" {
+		t.Errorf("誤りの形が違います: %q %s", r.Header().Get("Content-Type"), r.Body)
 	}
-	return body["code"]
+	return body.Code
+}
+
+// problemJSON は、誤りの応答の本文の全体。before は、status より前に並ぶ項目（キーの順）。
+func problemJSON(status int, before string) string {
+	return fmt.Sprintf(`{%s,"status":%d,"title":%q}`, before, status, http.StatusText(status))
 }

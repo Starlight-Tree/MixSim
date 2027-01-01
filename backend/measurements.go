@@ -467,17 +467,17 @@ func (s *server) createMeasurement(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	case len(problems) > 0:
-		writeJSON(w, http.StatusBadRequest, map[string]any{"detail": invalid, "fields": problems})
+		writeProblem(w, http.StatusBadRequest, invalid, map[string]any{"fields": problems})
 		return
 	}
 	created, err := s.store.CreateMeasurement(ctx, record)
 	// 409 は、どちらの重複かを code で分ける。もうある記録・配合の番号も返す（画面が、その詳細を開けるように）
 	conflict := func(code, detail string) {
-		body := map[string]any{"code": code, "detail": detail}
+		extra := map[string]any{"code": code}
 		if created.MixID > 0 {
-			body["mix_id"] = created.MixID
+			extra["mix_id"] = created.MixID
 		}
-		writeJSON(w, http.StatusConflict, body)
+		writeProblem(w, http.StatusConflict, detail, extra)
 	}
 	switch {
 	case errors.Is(err, errDuplicate):

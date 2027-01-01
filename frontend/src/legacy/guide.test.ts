@@ -243,7 +243,7 @@ describe("失敗と入力", () => {
     await mountPage(async (url, init) => {
       if (failNext) {
         failNext = false;
-        return new Response(JSON.stringify({ error: "rate_limited" }), { status: 429 });
+        return new Response(JSON.stringify({ code: "rate_limited" }), { status: 429 });
       }
       return api.fetchImpl(url, init);
     });

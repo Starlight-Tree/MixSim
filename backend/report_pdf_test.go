@@ -119,8 +119,8 @@ func TestReportPDFRejects(t *testing.T) {
 	}
 	// 失敗の応答は JSON（PDF のふりをしない）
 	r := env.postReportPDF(t, map[string]any{"v": 1, "input": good}, "application/json")
-	if !strings.HasPrefix(r.Header().Get("Content-Type"), "application/json") || errorCode(t, r) != codeInvalidRequest {
-		t.Errorf("失敗の形: %q %s", r.Header().Get("Content-Type"), r.Body)
+	if errorCode(t, r) != codeInvalidRequest {
+		t.Errorf("失敗の形: %s", r.Body)
 	}
 	req := httptest.NewRequest(http.MethodGet, "/api/chat/report-pdf", nil)
 	rec := httptest.NewRecorder()

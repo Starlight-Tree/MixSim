@@ -334,7 +334,7 @@ const textPredictionsUnavailable = "いま予測を使えません。しばら�
 // predictionFailure は、版の経路の誤りの応答。
 func (s *server) predictionFailure(w http.ResponseWriter, r *http.Request, err error) {
 	conflict := func(code, detail string) {
-		writeJSON(w, http.StatusConflict, map[string]string{"code": code, "detail": detail})
+		writeProblem(w, http.StatusConflict, detail, map[string]any{"code": code})
 	}
 	switch {
 	case errors.Is(err, errTraining):

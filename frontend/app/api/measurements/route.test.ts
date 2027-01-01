@@ -35,9 +35,14 @@ describe('測定値の登録と取り消しの中継', () => {
     expect([url, init.method, init.body]).toEqual(['http://localhost:8600/api/measurements', 'POST', '{"mix_id":1}']);
     expect([headers.get('authorization'), headers.get('content-type'), headers.get('cookie')]).toEqual(['Bearer aaa.bbb.ccc', 'application/json', null]);
 
-    api(() => Response.json({ detail: '入力が正しくありません', fields: { 'tests[0].dry_gravity': '直してください。' } }, { status: 400 }));
+    const problem = { detail: '入力が正しくありません', fields: { 'tests[0].dry_gravity': '直してください。' }, status: 400, title: 'Bad Request' };
+    api(() => Response.json(problem, { status: 400, headers: { 'content-type': 'application/problem+json' } }));
     const refused = await send('POST');
-    expect([refused.status, await refused.json()]).toEqual([400, { detail: '入力が正しくありません', fields: { 'tests[0].dry_gravity': '直してください。' } }]);
+    expect([refused.status, refused.headers.get('content-type'), await refused.json()]).toEqual([400, 'application/problem+json', problem]);
+
+    // 知らない形式は、そのまま渡さない（画面のサイトで HTML として開かせない）
+    api(() => new Response('{}', { status: 502, headers: { 'content-type': 'text/html' } }));
+    expect((await send('POST')).headers.get('content-type')).toBe('application/json');
   });
 
   it('取り消しは、番号だけを経路に入れて渡す。204 は、本文なしで返す', async () => {

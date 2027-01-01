@@ -103,13 +103,13 @@ describe('POST /api/auth/session', () => {
     state.result = null;
     const notConfigured = await POST(post({ idToken: 'x' }));
     expect(notConfigured.status).toBe(503);
-    expect(await notConfigured.json()).toEqual({ error: 'not_configured' });
+    expect(await notConfigured.json()).toEqual({ title: 'Service Unavailable', status: 503, code: 'not_configured' });
 
     const { LoginRefused } = await import('../../../../src/lib/auth.ts');
     state.result = new LoginRefused('stale' as never);
     const refused = await POST(post({ idToken: 'x' }));
     expect(refused.status).toBe(401);
-    expect(await refused.json()).toEqual({ error: 'login_refused' });
+    expect(await refused.json()).toEqual({ title: 'Unauthorized', status: 401, code: 'login_refused' });
     expect(refused.headers.get('set-cookie')).toBeNull();
   });
 
@@ -117,7 +117,7 @@ describe('POST /api/auth/session', () => {
     state.result = new Error('permission denied');
     const response = await POST(post({ idToken: 'secret-token-value' }));
     expect(response.status).toBe(502);
-    expect(await response.json()).toEqual({ error: 'login_unavailable' });
+    expect(await response.json()).toEqual({ title: 'Bad Gateway', status: 502, code: 'login_unavailable' });
     expect(response.headers.get('set-cookie')).toBeNull();
     const logged = JSON.stringify([...vi.mocked(console.error).mock.calls, ...vi.mocked(console.warn).mock.calls]);
     expect(logged).not.toContain('secret-token-value');

@@ -57,7 +57,7 @@ async function postTurn(input: TurnInput): Promise<{ data: TurnResponse } | { fa
     // 形は、自分の API が保証している（docs/api.md）
     return { data: body as unknown as TurnResponse };
   }
-  const code = isRecord(body) ? (typeof body.code === "string" ? body.code : typeof body.error === "string" ? body.error : "") : "";
+  const code = isRecord(body) && typeof body.code === "string" ? body.code : "";
   const retry = Number(response.headers.get("retry-after"));
   return { failure: { status: response.status, code, ...(Number.isFinite(retry) && retry > 0 ? { retryAfter: retry } : {}) } };
 }

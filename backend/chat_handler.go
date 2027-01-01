@@ -36,7 +36,7 @@ const (
 	chatTotalTimeout = 22 * time.Second
 )
 
-// 誤りの code。応答は {"detail":"固定の文","code":"…"}。
+// 誤りの code（応答の形は server.go の writeProblem）。
 const (
 	codeInvalidRequest   = "invalid_request"
 	codeLoginRequired    = "login_required"
@@ -100,9 +100,8 @@ type chatResponse struct {
 	Quota      *chatQuota       `json:"quota,omitempty"` // text のときだけ
 }
 
-// writeChatError は、{"detail":"固定の文","code":"…"}。例外の文字列や接続の情報は入れない。
 func writeChatError(w http.ResponseWriter, status int, code, detail string) {
-	writeJSON(w, status, map[string]string{"detail": detail, "code": code})
+	writeProblem(w, status, detail, map[string]any{"code": code})
 }
 
 // setRetryAfter は、待つ秒数（切り上げ。1 以上）を Retry-After に入れる。

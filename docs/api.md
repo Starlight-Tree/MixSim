@@ -144,9 +144,9 @@ curl -i http://localhost:8600/api/materials \
 
 ```jsonc
 // 400
-{ "detail": "入力が正しくありません", "fields": { "tests[0].dry_gravity": "生比重 0.68 より小さい値を入れてください。" } }
+{ "title": "Bad Request", "status": 400, "detail": "入力が正しくありません", "fields": { "tests[0].dry_gravity": "生比重 0.68 より小さい値を入れてください。" } }
 // 409。code は already_registered（同じ entry_id がもうある）か same_mix（同じ材料・比・水セメント比・空気量の配合がもうある）。mix_id は、もうある配合
-{ "code": "already_registered", "detail": "もう登録されています", "mix_id": 1 }
+{ "title": "Conflict", "status": 409, "detail": "もう登録されています", "code": "already_registered", "mix_id": 1 }
 ```
 
 画面のサーバーの中継（`frontend/app/api/measurements/`）は、`Sec-Fetch-Site` が `same-origin` の要求だけを通します（付いていない要求も断ります）。
@@ -230,7 +230,7 @@ AI を呼ぶ自由入力だけを数えます。値は仮で、環境変数で�
 
 ### チャットのエラー
 
-本文は `{"detail":"固定の文","code":"…"}` です（チャットだけ `code` が付きます）。
+形は、ほかの経路と同じ（[エラー](#エラー)）で、`code` が必ず付きます。
 
 | 状況 | 状態 | code | 回数 |
 |---|---|---|---|
@@ -475,7 +475,7 @@ AI を呼ぶ自由入力だけを数えます。値は仮で、環境変数で�
 `POST /api/chat/report-pdf`。本文は `/api/chat/turn` と同じ形（`v`・`input`・`state`）で、`input` は `{"type":"op","op":{"type":"guide_report"}}` だけを受けます（自由入力・ほかの操作は 400）。`state` は、レポートを出した回答（または結果の回答）のものです。
 
 - API が、その状態から、レポートの回答（`guide_report`）と同じ計算で部品を作り、A3 横 1 枚の PDF に描いて返します（`backend/report_pdf.go`・`backend/internal/reportpdf/`）。画面が持つ値は使いません。結果を出していない状態は 400 `invalid_request` です。
-- 成功は 200 で、`Content-Type: application/pdf`・`Content-Disposition: attachment; filename="mixsim-report.pdf"`・`Cache-Control: no-store`。失敗は、ほかの経路と同じ JSON（`{"detail","code"}`）です。
+- 成功は 200 で、`Content-Type: application/pdf`・`Content-Disposition: attachment; filename="mixsim-report.pdf"`・`Cache-Control: no-store`。失敗は、ほかの経路と同じ形（[エラー](#エラー)）です。
 - ログイン・AI・回数は使いません。DB は、チャットと同じ読み取り（覚えた結果）だけです。
 - 公開の URL なので、同時に作る数を 2 に絞り、いっぱいのときは 429 `too_fast`（`Retry-After` つき）を返します。画面は、作っている間はボタンを押せなくします。
 - 内容が 1 枚に収まらないときは、文字と余白を 1.5 倍から 0.7 倍の間で縮めて収めます。
@@ -607,7 +607,18 @@ curl -s http://localhost:8600/api/predictions -H 'Content-Type: application/json
 
 ## エラー
 
-本文は `{"detail":"固定の文"}` で、例外の文や接続の情報は入れません。
+形は [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html)（誤りの応答の標準）で、`Content-Type` は `application/problem+json` です。画面のサーバー（`/api/*`）が自分で返す誤りも、同じ形です。
+
+```json
+{ "title": "Conflict", "status": 409, "detail": "いま学習しています", "code": "training" }
+```
+
+| 項目 | 内容 |
+|---|---|
+| `title`・`status` | 状態の名前と番号。`type` は省く（標準では `about:blank` の意味） |
+| `detail` | 人が読む固定の文。例外の文や接続の情報は入れない。画面のサーバーの回数制限とログインの誤りには付かない |
+| `code` | 画面が見分けるための語。チャット、測定値の登録と学習し直しの 409、画面のサーバーの誤り（番号の形が違う 404 を除く）に付く |
+| `fields`・`mix_id` | [測定値の登録](#測定値の登録)だけ |
 
 | 状態 | とき |
 |---|---|

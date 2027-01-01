@@ -8,6 +8,7 @@
 //     値がない（または IP の形でない）要求は、数えずに通す。Cloud Run を通る要求には必ず付く（Next.js は、値がないと、つないできた相手のアドレスを入れる）。
 //   - 制限は本番（NODE_ENV=production）だけ。手元の next dev は、つないでくる相手がいつも同じ（Docker の入口）で、1 つの数になってしまうので、proxy.ts が通す。
 // 抑えられないもの: 429 で返す分の処理、API（Cloud Run）を直接呼ぶ分、接続元を変えながらの呼び出し。
+import { problemResponse } from './problem.ts';
 
 /** 同じ接続元から、1 つの窓（WINDOW_MS）に通す回数。 */
 export const LIMIT = 60;
@@ -65,8 +66,8 @@ export const trackedKeys = (): number => entries.size;
 
 function tooManyRequests(pathname: string, retryAfterSeconds: number): Response {
   const headers = { 'retry-after': String(retryAfterSeconds), 'cache-control': 'no-store' };
-  // /api/ は、/api/auth/* の失敗の応答と同じ形の JSON。画面は、そのまま読める文にする
-  if (pathname.startsWith('/api/')) return Response.json({ error: 'rate_limited' }, { status: 429, headers });
+  // /api/ は、ほかの誤りの応答と同じ形。画面は、そのまま読める文にする
+  if (pathname.startsWith('/api/')) return problemResponse(429, { code: 'rate_limited' }, headers);
   return new Response('アクセスが続いたため、一時的に止めています。1 分ほど待ってから、開き直してください。', {
     status: 429,
     headers: { ...headers, 'content-type': 'text/plain; charset=utf-8' },

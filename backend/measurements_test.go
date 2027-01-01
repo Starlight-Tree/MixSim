@@ -168,7 +168,7 @@ func TestMeasurementsNeedARegistrant(t *testing.T) {
 			t.Errorf("%q の me = %d %s", c.token, got.Code, got.Body)
 		}
 	}
-	if got := e.send(http.MethodPost, "/api/measurements", "stranger", body).Body.String(); got != `{"detail":"登録する権限がありません"}` {
+	if got := e.send(http.MethodPost, "/api/measurements", "stranger", body).Body.String(); got != problemJSON(403, `"detail":"登録する権限がありません"`) {
 		t.Errorf("断る文 = %s", got)
 	}
 	if got := e.send(http.MethodGet, "/api/me", "good", "").Body.String(); got != `{"can_register":true}` {
@@ -398,7 +398,7 @@ func TestMeasurementRejects(t *testing.T) {
 		"壊れた JSON": "{", "知らない項目": strings.Replace(valid, `{`, `{"test_temperature_c":23,`, 1), "後ろに続きがある": valid + "{}",
 		"文字の数値": strings.Replace(valid, "12.8", `"12.8"`, 1), "大きすぎる": strings.Repeat(" ", maxMeasurementBody) + valid,
 	} {
-		if got := e.send(http.MethodPost, "/api/measurements", "good", body); got.Code != http.StatusBadRequest || got.Body.String() != `{"detail":"入力が正しくありません"}` {
+		if got := e.send(http.MethodPost, "/api/measurements", "good", body); got.Code != http.StatusBadRequest || got.Body.String() != problemJSON(400, `"detail":"入力が正しくありません"`) {
 			t.Errorf("%s = %d %s", name, got.Code, got.Body)
 		}
 	}
@@ -498,15 +498,15 @@ func TestMeasurementConflicts(t *testing.T) {
 		}
 	}
 	expect("登録", e.register(t, perliteBody(1)), 201, `{"mix_id":1,"batch_id":8,"batch_no":2}`)
-	expect("押し直し", e.register(t, perliteBody(1)), 409, `{"code":"already_registered","detail":"もう登録されています","mix_id":1}`)
+	expect("押し直し", e.register(t, perliteBody(1)), 409, problemJSON(409, `"code":"already_registered","detail":"もう登録されています","mix_id":1`))
 	expect("新しい配合", e.register(t, newMixBody(2)), 201, `{"mix_id":8,"batch_id":9,"batch_no":1}`)
-	expect("新しい配合の押し直し", e.register(t, newMixBody(2)), 409, `{"code":"already_registered","detail":"もう登録されています","mix_id":8}`)
-	expect("同じ配合", e.register(t, newMixBody(3)), 409, `{"code":"same_mix","detail":"同じ配合がもうあります","mix_id":8}`)
+	expect("新しい配合の押し直し", e.register(t, newMixBody(2)), 409, problemJSON(409, `"code":"already_registered","detail":"もう登録されています","mix_id":8`))
+	expect("同じ配合", e.register(t, newMixBody(3)), 409, problemJSON(409, `"code":"same_mix","detail":"同じ配合がもうあります","mix_id":8`))
 	// サンプルデータの配合とも比べる（P:C=6:1・50%・24.6%）
 	same := newMixBody(4)
 	maps.Copy(part(same, "new_mix"), map[string]any{"ratio": 6, "water_cement_pct": 50, "air_content_pct": 24.6})
 	part(same, "batch")["amounts"] = []any{amountOf(5, 4.382), amountOf(1, 10), amountOf(2, 12.8), amountOf(6, 4.808)}
-	expect("サンプルと同じ配合", e.register(t, same), 409, `{"code":"same_mix","detail":"同じ配合がもうあります","mix_id":1}`)
+	expect("サンプルと同じ配合", e.register(t, same), 409, problemJSON(409, `"code":"same_mix","detail":"同じ配合がもうあります","mix_id":1`))
 	if got := e.counts(t); got != "8 35 9 39 25 97 183" {
 		t.Errorf("件数 = %s", got)
 	}
@@ -542,7 +542,7 @@ func TestMeasurementFailureLeavesNothing(t *testing.T) {
 	exec(`CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'secret'; END $$`)
 	exec(`CREATE TRIGGER refuse_insert BEFORE INSERT ON test_results FOR EACH ROW WHEN (NEW.test_temperature_c IS NOT NULL) EXECUTE FUNCTION refuse()`)
 	for name, body := range map[string]map[string]any{"登録済みの配合": perliteBody(1), "新しい配合": newMixBody(2)} {
-		if got := e.register(t, body); got.Code != http.StatusInternalServerError || got.Body.String() != `{"detail":"内部でエラーが起きました"}` {
+		if got := e.register(t, body); got.Code != http.StatusInternalServerError || got.Body.String() != problemJSON(500, `"detail":"内部でエラーが起きました"`) {
 			t.Errorf("%s = %d %s", name, got.Code, got.Body)
 		}
 		if got := e.counts(t); got != seedCounts {

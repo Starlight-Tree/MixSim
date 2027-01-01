@@ -40,13 +40,13 @@ describe('rateLimitResponse', () => {
     expect(await response?.text()).toContain('1 分ほど待って');
   });
 
-  it('超えた /api/ は、429 と JSON', async () => {
+  it('超えた /api/ は、429 と problem+json', async () => {
     useUp('203.0.113.10', T0);
     const response = target.rateLimitResponse(request('/api/auth/session', 'POST'), T0);
     expect(response?.status).toBe(429);
     expect(response?.headers.get('retry-after')).toBe('60');
-    expect(response?.headers.get('content-type')).toContain('application/json');
-    expect(await response?.json()).toEqual({ error: 'rate_limited' });
+    expect(response?.headers.get('content-type')).toBe('application/problem+json');
+    expect(await response?.json()).toEqual({ title: 'Too Many Requests', status: 429, code: 'rate_limited' });
   });
 
   it('Retry-After は 1 秒未満にしない（窓の終わりの直前でも 1）', () => {

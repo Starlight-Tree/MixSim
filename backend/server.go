@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"mime"
 	"net/http"
 	"strconv"
@@ -116,17 +117,31 @@ func methodNotAllowed(allow string) http.HandlerFunc {
 func writeJSON(w http.ResponseWriter, status int, body any) {
 	data, err := json.Marshal(body)
 	if err != nil {
-		status, data = http.StatusInternalServerError, []byte(`{"detail":"内部でエラーが起きました"}`)
+		writeError(w, http.StatusInternalServerError, "内部でエラーが起きました")
+		return
 	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	writeBody(w, status, "application/json; charset=utf-8", data)
+}
+
+func writeBody(w http.ResponseWriter, status int, contentType string, data []byte) {
+	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 	w.WriteHeader(status)
 	_, _ = w.Write(data)
 }
 
-// writeError の文は固定。例外の文字列や接続の情報は入れない。
 func writeError(w http.ResponseWriter, status int, detail string) {
-	writeJSON(w, status, map[string]string{"detail": detail})
+	writeProblem(w, status, detail, nil)
+}
+
+// writeProblem は、誤りの応答（RFC 9457 の application/problem+json）。type を省くと about:blank の意味になり、title は状態の名前にする。
+// detail は固定の文で、例外の文字列や接続の情報は入れない。extra は、画面が見分けるための項目（code・fields・mix_id）。
+func writeProblem(w http.ResponseWriter, status int, detail string, extra map[string]any) {
+	problem := map[string]any{"title": http.StatusText(status), "status": status, "detail": detail}
+	maps.Copy(problem, extra)
+	// 値は文字列・数・文字列の map だけなので、JSON にできないことはない
+	data, _ := json.Marshal(problem)
+	writeBody(w, status, "application/problem+json", data)
 }
 
 func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {

@@ -39,7 +39,7 @@ StarlightDemo2026
 - **Property prediction and mix suggestions:** in the chat, give an insulating concrete mix to get predicted oven-dry specific gravity, thermal conductivity and compressive strength with a 95% range, or give targets (a thermal conductivity ceiling, a compressive strength floor) to get up to three mixes that are not registered. A model trained in the prediction service (Python) computes the predicted values. The training data is fictional, so the errors say nothing about real concrete.
 - **Measurement registration and retraining:** permitted users register a batch and its measurements on the screen, and retrain the prediction model with the registered values (earlier versions can be restored).
 
-The last two (property prediction, mix suggestions, measurement registration and retraining) are in this repository but not yet in the public deployment.
+Measurement registration and retraining are turned off in the public deployment (reasons: [docs/development.md](docs/development.md#公開中の構成), in Japanese).
 
 ## Development approach
 
@@ -92,7 +92,7 @@ flowchart LR
 
 Docker Compose runs the database, the prediction service, the API and the screen (see Quick start). During development, the API and the screen run as processes in the dev container instead (screen 3600, API 8600).
 
-The prediction service ([predictor/](predictor/README.md), in Japanese) is a Python HTTP service that only trains and runs the property prediction model (routes: [docs/api.md](docs/api.md), in Japanese; not yet in the public deployment).
+The prediction service ([predictor/](predictor/README.md), in Japanese) is a Python HTTP service that only trains and runs the property prediction model (routes: [docs/api.md](docs/api.md), in Japanese).
 
 ### Production (Google Cloud: Cloud Run and AlloyDB Express)
 
@@ -106,18 +106,19 @@ flowchart LR
         A["Go API"] --> PA["AlloyDB Auth Proxy<br/>(sidecar)"]
     end
     W -->|reads over REST| A
+    A -->|"prediction<br/>(ID token)"| P["Cloud Run: prediction service<br/>(Python, callable only by the API)"]
     B -->|"Google sign-in<br/>(ID token)"| IP["Identity Platform<br/>(Google)"]
     W -->|"verifies ID token,<br/>creates session cookie"| IP
     A -.->|"fetches<br/>public keys"| IP
-    PA -->|"reads, material registration<br/>and chat usage counts"| D[("AlloyDB Express<br/>PostgreSQL 18")]
+    PA -->|"reads, saved prediction model<br/>and chat usage counts"| D[("AlloyDB Express<br/>PostgreSQL 18")]
     T["api bootstrap / migrate / seed<br/>GitHub Actions (manual)<br/>via Workload Identity Federation"] -->|"roles, tables and<br/>sample data"| D
 ```
 
 Only the API talks to the database. Its Cloud Run service reaches it as plain PostgreSQL on `127.0.0.1` through an AlloyDB Auth Proxy sidecar, which authorizes with IAM and connects over mTLS to the public DNS name (no VPC, no private endpoint). GitHub Actions signs in to Google Cloud with OIDC (no key files), and the infrastructure is described in Terraform (`ops/terraform/`). AlloyDB Express is in preview and has no backups, so the database holds only the fictional sample data.
 
-The Next.js server reads the data from the API each time the page is opened. In the public deployment, the API writes only two things: material registrations and chat usage counts. To register a material, an allowed user calls the API directly with a JWT (the UI has no form for it).
+The Next.js server reads the data from the API each time the page is opened. In the public deployment, the API writes only two things: the prediction model (trained and saved once, on the first prediction) and chat usage counts.
 
-The public deployment supports sign-in with the demo account or Google, but no user is allowed to register materials there yet.
+The public deployment supports sign-in with the demo account or Google, but nobody can register materials or measurements there.
 
 ## Documentation
 

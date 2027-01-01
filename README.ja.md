@@ -39,7 +39,7 @@ StarlightDemo2026
 - **物性の予測・配合の提案:** チャットで断熱コンクリートの配合を伝えると、絶乾比重・熱伝導率・圧縮強度の予測値と 95% の幅が出ます。目標（熱伝導率の上限・圧縮強度の下限）を伝えると、登録にない配合を 3 つまで提案します。予測値は、予測のサービス（Python）で学習したモデルが計算します。学習データは架空の値で、誤差は現実のコンクリートに対する精度ではありません。
 - **測定値の登録・学習し直し:** 許可した人は、練混ぜと測定値を画面から登録できます。登録した値も入れて、予測のモデルを学習し直せます（前の版にも戻せます）。
 
-最後の 2 つ（物性の予測・配合の提案・測定値の登録・学習し直し）は、このリポジトリの版の機能で、公開中の版には、まだ出していません。
+測定値の登録と学習し直しは、公開中の版では使えません（理由は [docs/development.md](docs/development.md#公開中の構成)）。
 
 ## 開発方針
 
@@ -92,7 +92,7 @@ flowchart LR
 
 Docker Compose が、データベース・予測のサービス・API・画面を動かします（手順は「クイックスタート」）。開発のときは、API と画面が開発コンテナの中のプロセスになります（画面 3600・API 8600）。
 
-予測のサービス（[predictor/](predictor/README.md)）は、物性の予測の学習と計算だけをする Python の HTTP サービスです（経路は [docs/api.md](docs/api.md)。公開中の版には、まだ出していません）。
+予測のサービス（[predictor/](predictor/README.md)）は、物性の予測の学習と計算だけをする Python の HTTP サービスです（経路は [docs/api.md](docs/api.md)）。
 
 ### 本番（Google Cloud: Cloud Run と AlloyDB Express）
 
@@ -106,18 +106,19 @@ flowchart LR
         A["Go の API"] --> PA["AlloyDB Auth Proxy<br/>（サイドカー）"]
     end
     W -->|REST API で読み取り| A
+    A -->|"予測の計算<br/>（ID トークン）"| P["Cloud Run: 予測のサービス<br/>（Python。呼べるのは API だけ）"]
     B -->|"Google ログイン<br/>（ID トークン）"| IP["Identity Platform<br/>（Google）"]
     W -->|"ID トークンを確認し、<br/>セッション Cookie を作る"| IP
     A -.->|"公開鍵を取得"| IP
-    PA -->|"読み取り・材料の登録・<br/>チャットの回数の記録"| D[("AlloyDB Express<br/>PostgreSQL 18")]
+    PA -->|"読み取り・予測のモデルの保存・<br/>チャットの回数の記録"| D[("AlloyDB Express<br/>PostgreSQL 18")]
     T["api bootstrap / migrate / seed<br/>GitHub Actions（手動）<br/>Workload Identity Federation 経由"] -->|"ロール・表・<br/>サンプルデータ"| D
 ```
 
 DB に繋ぐのは API だけです。API の Cloud Run は AlloyDB Auth Proxy をサイドカーに持ち、`127.0.0.1` の普通の PostgreSQL として DB に繋ぎます。プロキシは IAM で認可し、公開 DNS 名へ mTLS で繋ぎます（VPC もプライベートのエンドポイントも使いません）。GitHub Actions は OIDC で Google Cloud に入り（鍵のファイルは置きません）、インフラは Terraform（`ops/terraform/`）で定義しています。AlloyDB Express はプレビュー版でバックアップがないので、DB に入れるのは架空のサンプルデータだけです。
 
-画面は、開くたびに Next.js のサーバーが API からデータを読んで作ります。公開中の版で API が DB に書くのは、材料の登録とチャットの回数の記録だけです。材料の登録は、許可した人が JWT を付けて API を直接呼びます（画面に入力欄はありません）。
+画面は、開くたびに Next.js のサーバーが API からデータを読んで作ります。公開中の版で API が DB に書くのは、予測のモデル（最初の予測のときに 1 回だけ学習して保存）と、チャットの回数の記録だけです。
 
-公開中の版は、デモ用アカウントか Google でログインできますが、登録を許可する人を設定していないので、材料は登録できません。
+公開中の版は、デモ用アカウントか Google でログインできますが、材料と測定値の登録はだれもできません。
 
 ## ドキュメント
 

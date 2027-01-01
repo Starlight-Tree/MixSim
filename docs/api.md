@@ -68,10 +68,8 @@ API のプロセス（`api`）が読む環境変数です。値はリポジト�
 | `AUTH_KEYS_URL` | `https://www.googleapis.com/identitytoolkit/v3/relyingparty/publicKeys`（Google が配る、署名の公開鍵（X.509 証明書）の一覧） |
 | `AUTH_AUDIENCE` | `<プロジェクト ID>` |
 | `CHAT_PROVIDER`・`ANTHROPIC_MODEL`・`ANTHROPIC_API_KEY` | `anthropic`・`claude-haiku-5-5`・Secret `anthropic-api-key`（`GEMINI_API_KEY`〔Secret `gemini-api-key`〕も渡してあり、`CHAT_PROVIDER` を `gemini_api` にすると Gemini に戻る） |
-| `MATERIAL_REGISTER_EMAILS` | Secret `material-register-emails` |
+| `MATERIAL_REGISTER_EMAILS` | 渡さない（だれも登録できない。[公開中の構成](development.md#公開中の構成)） |
 | `PREDICTOR_URL` | Cloud Run `mixsim-predictor` の URL |
-
-予測・配合の提案・測定値の登録・学習し直しは、公開中の版には、まだ出していません（`PREDICTOR_URL` も渡していません。[公開中の構成](development.md#公開中の構成)）。
 
 **起動のときの DB 待ち:** 本番の DB（AlloyDB Express）は、使わないあいだ止まり、再開に 20 秒ほどかかることがあります。API は、起動のときの接続を 1 回で諦めず、最長 60 秒まで、間隔をあけて（1 秒から倍にして、5 秒まで）再試行します。待っているあいだは、まだ待ち受けません（Cloud Run の起動の確認は、待ち受けが始まるまで通りません）。ログに出すのは、何回目かとエラーの型だけです（接続文字列・パスワードは出しません）。認証の失敗（パスワードの誤り）と、DB がないときは、待っても直らないので、すぐに止まります。60 秒でも繋がらなければ、API は終了します。`GET /health` は DB を読まないので、死活確認が止まった DB を起こし続けることはありません。
 
@@ -81,7 +79,7 @@ DB の道具（`api migrate`・`api seed`・`api bootstrap`）の環境変数と
 
 登録できるのは、ログインした人（`Authorization: Bearer <JWT>`）のうち、`MATERIAL_REGISTER_EMAILS` にメールアドレスがある人だけです。読み取り・チャット・予測は、ログインなしで使えます。材料の更新と削除の経路はないので、登録した材料は API からは消せません。
 
-会員登録とログインは Identity Platform と画面側が受け持ちます（設定は [development.md](development.md#ログインgoogle)）。公開中の版はログインできますが、API に `MATERIAL_REGISTER_EMAILS` を設定していないので、だれも登録できません。API が受け取る JWT は、ログインで画面のサーバーが置くセッション Cookie（Google が署名したもの）の値です。試すときは、次の順で取ります。
+会員登録とログインは Identity Platform と画面側が受け持ちます（設定は [development.md](development.md#ログインgoogle)）。公開中の版では、ログインしても登録できません（[公開中の構成](development.md#公開中の構成)）。API が受け取る JWT は、ログインで画面のサーバーが置くセッション Cookie（Google が署名したもの）の値です。試すときは、次の順で取ります。
 
 1. 画面の `/login` で、Google でログインします。
 2. 同じブラウザーの開発者ツール（Application → Cookies）で、Cookie `mixsim.session`（https の本番では `__Secure-mixsim.session`）の値を写します。期限（14 日）内は誰でもこの JWT で登録できるので、人に見せません。

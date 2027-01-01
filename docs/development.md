@@ -173,11 +173,10 @@ API を変えていなければ、`git status frontend/src/legacy/fixtures` に�
 | 予測のサービス（Python） | Cloud Run の `mixsim-predictor`（`asia-northeast1`。呼べるのは API だけ） | `predictor/` のイメージで、画面と同じ |
 | DB | AlloyDB Express | 表の作成とサンプルデータは、GitHub Actions で流す（[本番の DB](#本番の-db)） |
 
-- 物性の予測・配合の提案・測定値の登録・予測モデルの学習し直しは、公開中の版には、まだ出していません（予測のサービスは、定義だけあります）。
 - Cloud Run の設定（環境変数・台数・メモリーなど）は、Terraform で変えます（[ops/terraform/](../ops/terraform/README.md)）。
 - 表の変更を含む版は、`migrate` を先に流します。順は、[測定値の登録の画面](#測定値の登録の画面)と[予測モデルの学習し直しの画面](#予測モデルの学習し直しの画面)の「配備の順」にあります。
 - API の接続文字列は Git に入れず、Secret Manager から Cloud Run に渡します。
-- ログインはできますが、API の `MATERIAL_REGISTER_EMAILS` を設定していないので、材料も測定値も、だれも登録できません。
+- 材料と測定値の登録・予測モデルの学習し直しは、だれも使えません（API に `MATERIAL_REGISTER_EMAILS` を渡しません）。登録した文字と値は見に来た人全員の画面に出て、登録の件数に上限がなく、材料は API から消せないためです。試すときは、手元で動かします（[ログイン](#ログインgoogle)）。
 - 回数の制限は、画面のサーバーの入口（`frontend/proxy.ts`）で、同じ接続元から 60 秒に 60 回までにしています（数は Cloud Run の 1 台ごとの、おおよその値）。API（Cloud Run）を直接呼ぶ分の制限と、DB の定期バックアップは、まだ入れていません。
 - プライバシーポリシー（`/privacy`）は、受け取る情報・ブラウザーに保存するもの・使うサービスを変えたら直します。
 - 旧構成（Cloudflare Workers）のコードは、切り替えの前のコミット `6561d3d` にあります。

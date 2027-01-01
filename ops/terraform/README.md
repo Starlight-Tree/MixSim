@@ -29,7 +29,7 @@ flowchart LR
     AR -->|"イメージ"| API
     AR -->|"イメージ"| PRE
     API -->|"roles/run.invoker（ID トークン）"| PRE
-    SEC -->|"database-url-alloydb・anthropic-api-key・gemini-api-key・material-register-emails"| API
+    SEC -->|"database-url-alloydb・anthropic-api-key・gemini-api-key"| API
     WEB -->|"セッション Cookie を作る権限"| IDP
     API -->|"roles/alloydb.client（Auth Proxy）"| DB
     GHA -->|"OIDC（鍵なし）"| WIF

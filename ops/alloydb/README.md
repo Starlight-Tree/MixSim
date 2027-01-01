@@ -116,7 +116,7 @@ predictor_image_tag = "<predictor のタグ>"
 ```
 
 `terraform plan` が `6 to add`（Cloud Run 3・呼び出しの権限 3。予測のサービスを呼べるのは API だけ）になることと、サイドカーの設定（`startup_probe`・`depends_on`・`args`）が、検証済みの定義（コンテナ 2 つ・`--address=0.0.0.0`・TCP 5432 の起動確認）と同じであることを確かめてから、承認を得て apply する。
-Secret の版（`database-url-alloydb`・`gemini-api-key`・`anthropic-api-key`・`material-register-emails`）が無いと、作成が失敗する。
+Secret の版（`database-url-alloydb`・`gemini-api-key`・`anthropic-api-key`）が無いと、作成が失敗する。
 
 ### 7. 確かめる
 

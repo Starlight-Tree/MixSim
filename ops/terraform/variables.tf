@@ -77,6 +77,12 @@ variable "api_v2_image_tag" {
   default     = null
 }
 
+variable "predictor_image_tag" {
+  description = "Cloud Run mixsim-predictor を新しく作るときだけ使うイメージのタグ（mixsim/predictor:<タグ>。先に push しておく）。null のあいだは mixsim-predictor を作らず、API に PREDICTOR_URL を渡さない（予測は 503）。作った後は gcloud run deploy が替え、Terraform は戻さない"
+  type        = string
+  default     = null
+}
+
 variable "chat_provider" {
   description = "チャットの自由入力の AI の提供元。anthropic（Claude API。Secret anthropic-api-key）か gemini_api（Gemini API。Secret gemini-api-key）。戻すときは、これを gemini_api にして apply する（API の新しいリビジョンが、環境変数だけ替えて立ち上がる）"
   type        = string

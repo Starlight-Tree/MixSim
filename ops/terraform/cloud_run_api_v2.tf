@@ -3,14 +3,12 @@
 #
 # 作るのは、イメージのタグ（変数 api_v2_image_tag）を渡したときだけ。先に要るもの（順は ops/alloydb/README.md）:
 # - イメージ: mixsim/api:<タグ>（Artifact Registry のリポジトリ mixsim）を push しておく。
-# - Secret の版: database-url-alloydb（ops/alloydb/bootstrap.sh）。gemini-api-key・anthropic-api-key は、先に作っておく（版が無いと、作成が失敗する）。
+# - Secret の版: database-url-alloydb（ops/alloydb/bootstrap.sh）。gemini-api-key・anthropic-api-key・material-register-emails は、先に作っておく（版が無いと、作成が失敗する）。
 #
 # 設定は、ここで変える。配備は、イメージだけ gcloud run deploy mixsim-api-v2 --container=api --image=… で替える。
 # コンテナが 2 つあるので、--container=api を付けて、アプリ側だけを指す（プロキシのイメージは Terraform が持つ）。
 # --region などコンテナごとでないフラグは、--container より前に書く。
 # それ以外の設定のフラグは付けない（付けると、次の apply が戻そうとする）。
-#
-# MATERIAL_REGISTER_EMAILS は、env の value に書かない（plan の出力と状態ファイルに値がそのまま出る。足すときは Secret にして、secret_key_ref だけを書く。版は Terraform で作らない）。
 
 resource "google_cloud_run_v2_service" "api_v2" {
   count = var.api_v2_image_tag == null ? 0 : 1
@@ -77,6 +75,24 @@ resource "google_cloud_run_v2_service" "api_v2" {
             secret  = google_secret_manager_secret.database_url_alloydb.secret_id
             version = "latest"
           }
+        }
+      }
+      # 材料と測定値を登録できる人のメール（カンマ区切り）。value に書くと plan の出力と状態ファイルに値が出るので、Secret から読む
+      env {
+        name = "MATERIAL_REGISTER_EMAILS"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.material_register_emails.secret_id
+            version = "latest"
+          }
+        }
+      }
+      # 予測のサービス（cloud_run_predictor.tf）。作るまでは渡さない
+      dynamic "env" {
+        for_each = google_cloud_run_v2_service.predictor[*].uri
+        content {
+          name  = "PREDICTOR_URL"
+          value = env.value
         }
       }
       # チャットの自由入力（AI）。提供元とモデルは変数（既定は anthropic・claude-haiku-5-5）。上限は既定（1 人 50 回・全体 300 回/日）。
@@ -161,6 +177,7 @@ resource "google_cloud_run_v2_service" "api_v2" {
     google_secret_manager_secret_iam_member.database_url_alloydb_api,
     google_secret_manager_secret_iam_member.gemini_api_key_api,
     google_secret_manager_secret_iam_member.anthropic_api_key_api,
+    google_secret_manager_secret_iam_member.material_register_emails_api,
   ]
 }
 

@@ -45,7 +45,7 @@ The last two (property prediction, mix suggestions, measurement registration and
 
 **AI-assisted development, with decisions recorded as ADRs and the chat measured by evaluation.**
 
-- **Design decisions:** ADRs for the cloud setup, sign-in and infrastructure as code ([0001](docs/adr-0001-gcp-alloydb-express.md), [0002](docs/adr-0002-identity-platform.md), [0003](docs/adr-0003-terraform.md)).
+- **Design decisions:** ADRs for the cloud setup, sign-in and infrastructure as code ([0001](docs/adr-0001-gcp-alloydb-express.md), [0002](docs/adr-0002-identity-platform.md), [0003](docs/adr-0003-terraform.md), [0004](docs/adr-0004-prediction-service.md)).
 - **What the AI may do:** in the chat, the AI only translates the question into an operation. Numbers, tables and the fixed reply text come from Go ([docs/chat-eval.md](docs/chat-eval.md)).
 - **Verification:** `scripts/verify.sh` in the dev container (the stages that need Docker, such as the predictor tests, run on the host), and CI on every push ([docs/development.md](docs/development.md)).
 
@@ -139,7 +139,7 @@ The documents are in Japanese.
 | [predictor/README.md](predictor/README.md) | Property prediction: training data, model and cross-validation |
 | [ops/terraform/](ops/terraform/README.md) | Infrastructure as code (Terraform) |
 | [design-note.md](design-note.md) | API design note |
-| [docs/adr-0001](docs/adr-0001-gcp-alloydb-express.md), [0002](docs/adr-0002-identity-platform.md), [0003](docs/adr-0003-terraform.md) | Architecture decision records: Google Cloud with AlloyDB Express, Identity Platform, Terraform |
+| [docs/adr-0001](docs/adr-0001-gcp-alloydb-express.md), [0002](docs/adr-0002-identity-platform.md), [0003](docs/adr-0003-terraform.md), [0004](docs/adr-0004-prediction-service.md) | Architecture decision records: Google Cloud with AlloyDB Express, Identity Platform, Terraform, the prediction service |
 
 ### Verification and records
 

@@ -45,7 +45,7 @@ StarlightDemo2026
 
 **AI 駆動開発です。決定は ADR に残し、チャットは評価で測っています。**
 
-- **設計の判断:** クラウドの構成、ログイン、インフラの定義を ADR に残しています（[0001](docs/adr-0001-gcp-alloydb-express.md)・[0002](docs/adr-0002-identity-platform.md)・[0003](docs/adr-0003-terraform.md)）。
+- **設計の判断:** クラウドの構成、ログイン、インフラの定義を ADR に残しています（[0001](docs/adr-0001-gcp-alloydb-express.md)・[0002](docs/adr-0002-identity-platform.md)・[0003](docs/adr-0003-terraform.md)・[0004](docs/adr-0004-prediction-service.md)）。
 - **AI に任せる範囲:** チャットの AI は、質問を操作に直すだけです。数値・表・決まった返事の文は、Go が作ります（[docs/chat-eval.md](docs/chat-eval.md)）。
 - **検証:** 開発コンテナで `scripts/verify.sh` を流します（Docker が要る段〔予測のテストなど〕は、ホストで流します）。プッシュのたびに CI でも流れます（[docs/development.md](docs/development.md)）。
 
@@ -139,7 +139,7 @@ DB に繋ぐのは API だけです。API の Cloud Run は AlloyDB Auth Proxy �
 | [predictor/README.md](predictor/README.md) | 物性の予測（学習データ・モデル・交差検証） |
 | [ops/terraform/](ops/terraform/README.md) | インフラの定義（Terraform） |
 | [design-note.md](design-note.md) | API の設計メモ |
-| [docs/adr-0001](docs/adr-0001-gcp-alloydb-express.md)・[0002](docs/adr-0002-identity-platform.md)・[0003](docs/adr-0003-terraform.md) | 重要な決定（ADR）。Google Cloud と AlloyDB Express、Identity Platform、Terraform |
+| [docs/adr-0001](docs/adr-0001-gcp-alloydb-express.md)・[0002](docs/adr-0002-identity-platform.md)・[0003](docs/adr-0003-terraform.md)・[0004](docs/adr-0004-prediction-service.md) | 重要な決定（ADR）。Google Cloud と AlloyDB Express、Identity Platform、Terraform、予測のサービス |
 
 ### 検証・記録
 

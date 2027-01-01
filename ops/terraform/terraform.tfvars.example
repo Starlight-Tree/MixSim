@@ -9,3 +9,5 @@ billing_account_id = "000000-000000-000000"
 # 入れるのは、イメージを push し、Secret の版がそろった後（順は ops/alloydb/README.md）。
 # web_image_tag    = "0000000"
 # api_v2_image_tag = "0000000"
+# 予測のサービス（mixsim-predictor）。入れるまで作らず、API の予測は 503
+# predictor_image_tag = "0000000"

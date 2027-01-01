@@ -11,6 +11,7 @@ flowchart LR
     subgraph TF["Terraform が管理"]
         WEB["Cloud Run mixsim<br/>（サービスアカウント mixsim-web）"]
         API["Cloud Run mixsim-api-v2<br/>（サービスアカウント mixsim-api）"]
+        PRE["Cloud Run mixsim-predictor<br/>（サービスアカウント mixsim-predictor。権限なし）"]
         AR[("Artifact Registry<br/>イメージの置き場")]
         SEC["Secret Manager<br/>入れ物と読む権限"]
         IDP["Identity Platform<br/>と Web 用の API キー"]
@@ -26,7 +27,9 @@ flowchart LR
     end
     AR -->|"イメージ"| WEB
     AR -->|"イメージ"| API
-    SEC -->|"database-url-alloydb・anthropic-api-key・gemini-api-key"| API
+    AR -->|"イメージ"| PRE
+    API -->|"roles/run.invoker（ID トークン）"| PRE
+    SEC -->|"database-url-alloydb・anthropic-api-key・gemini-api-key・material-register-emails"| API
     WEB -->|"セッション Cookie を作る権限"| IDP
     API -->|"roles/alloydb.client（Auth Proxy）"| DB
     GHA -->|"OIDC（鍵なし）"| WIF
@@ -35,6 +38,7 @@ flowchart LR
     VER -.->|"値を入れる"| SEC
     DEP -.->|"イメージを替える"| WEB
     DEP -.->|"イメージを替える"| API
+    DEP -.->|"イメージを替える"| PRE
 ```
 
 右の枠は、Terraform の外にあるもの（スクリプトと手作業）です。矢印は、権限・参照・作業の向きを表します。
@@ -46,6 +50,7 @@ flowchart LR
 | `apis.tf` | 有効にする API |
 | `service_account.tf`・`project_iam.tf` | 画面（`mixsim-web`。Cloud Run のサービス名は `mixsim`）・API・GitHub Actions のサービスアカウントと、プロジェクトの役割 |
 | `cloud_run_web.tf`・`cloud_run_api_v2.tf` | Cloud Run の画面と API v2（環境変数・Secret の参照・公開の設定） |
+| `cloud_run_predictor.tf` | Cloud Run の予測のサービスと、そのサービスアカウント・呼び出しの権限（[adr-0004](../../docs/adr-0004-prediction-service.md)） |
 | `identity_platform.tf` | ログインの設定（Google・メールとパスワード）・Web 用の API キー・セッション Cookie を作る権限 |
 | `secret.tf`・`secret_alloydb.tf` | Secret の入れ物と、読む権限（値は入れない） |
 | `alloydb_sidecar.tf` | AlloyDB へ繋ぐための役割と名前 |

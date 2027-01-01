@@ -95,6 +95,7 @@ Cloud Run は `linux/amd64` で動く。Apple シリコンでは `--platform lin
 
 - 画面: `asia-northeast1-docker.pkg.dev/portfolio-apps-2026/mixsim/web:<タグ>`（`frontend/Dockerfile`）
 - API v2: `asia-northeast1-docker.pkg.dev/portfolio-apps-2026/mixsim/api:<タグ>`（`backend/Dockerfile`）
+- 予測のサービス: `asia-northeast1-docker.pkg.dev/portfolio-apps-2026/mixsim/predictor:<タグ>`（`predictor/Dockerfile`）
 
 サイドカーのイメージ `alloydb-auth-proxy:1.18.0` は、取り込み済み。消えたときだけ、取り込み直す。
 
@@ -109,17 +110,19 @@ docker push asia-northeast1-docker.pkg.dev/portfolio-apps-2026/mixsim/alloydb-au
 `terraform.tfvars` に、push したタグを入れる。
 
 ```hcl
-web_image_tag    = "<web のタグ>"
-api_v2_image_tag = "<api のタグ>"
+web_image_tag       = "<web のタグ>"
+api_v2_image_tag    = "<api のタグ>"
+predictor_image_tag = "<predictor のタグ>"
 ```
 
-`terraform plan` が `4 to add`（Cloud Run 2・公開の呼び出し権限 2）になることと、サイドカーの設定（`startup_probe`・`depends_on`・`args`）が、検証済みの定義（コンテナ 2 つ・`--address=0.0.0.0`・TCP 5432 の起動確認）と同じであることを確かめてから、承認を得て apply する。
-Secret の版（`database-url-alloydb`・`gemini-api-key`・`anthropic-api-key`）が無いと、作成が失敗する。
+`terraform plan` が `6 to add`（Cloud Run 3・呼び出しの権限 3。予測のサービスを呼べるのは API だけ）になることと、サイドカーの設定（`startup_probe`・`depends_on`・`args`）が、検証済みの定義（コンテナ 2 つ・`--address=0.0.0.0`・TCP 5432 の起動確認）と同じであることを確かめてから、承認を得て apply する。
+Secret の版（`database-url-alloydb`・`gemini-api-key`・`anthropic-api-key`・`material-register-emails`）が無いと、作成が失敗する。
 
 ### 7. 確かめる
 
 - 画面: `https://mixsim-475891118498.asia-northeast1.run.app/login`・`/privacy` が 200。
 - API v2: `https://mixsim-api-v2-475891118498.asia-northeast1.run.app/health` が 200。
+- 予測のサービス: URL を直接呼ぶと 403（`curl -s -o /dev/null -w '%{http_code}\n' -X POST "$(gcloud run services describe mixsim-predictor --region=asia-northeast1 --format='value(status.url)')/predict"`）。画面のチャットの予測は返る。
 - 止まっていた DB の再開は約 20 秒かかりうる。最初の 1 回だけ遅いのは、想定のうち。
 
 以後の配備は、イメージだけを替える。コンテナが 2 つあるので、`--container` で、アプリ側を指す
@@ -128,6 +131,7 @@ Secret の版（`database-url-alloydb`・`gemini-api-key`・`anthropic-api-key`�
 ```sh
 gcloud run deploy mixsim --region=asia-northeast1 --container=web --image=asia-northeast1-docker.pkg.dev/portfolio-apps-2026/mixsim/web:<タグ>
 gcloud run deploy mixsim-api-v2 --region=asia-northeast1 --container=api --image=asia-northeast1-docker.pkg.dev/portfolio-apps-2026/mixsim/api:<タグ>
+gcloud run deploy mixsim-predictor --region=asia-northeast1 --image=asia-northeast1-docker.pkg.dev/portfolio-apps-2026/mixsim/predictor:<タグ>
 ```
 
 ## StoreChat の変更の写し（Datastream）の設定

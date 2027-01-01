@@ -56,7 +56,7 @@ API のプロセス（`api`）が読む環境変数です。値はリポジト�
 | `DB_MAX_CONNS` | 5 | 同時に張る DB の接続の上限（1〜100） |
 | `AUTH_ISSUER`・`AUTH_KEYS_URL`・`AUTH_AUDIENCE` | なし | ログインの確認（Identity Platform のセッション Cookie の JWT）の設定。発行元（`iss`）・Google の公開鍵の URL・対象（`aud`）。3 つともそろわないと、登録は 503 で、チャットの自由入力は全員を未ログインとして数えます（起動は止めません）。値は下の表 |
 | `MATERIAL_REGISTER_EMAILS` | 空 | 材料と測定値を登録できる人（[材料の登録](#材料の登録)・[測定値の登録](#測定値の登録)） |
-| `PREDICTOR_URL` | 空 | 予測のサービス（`predictor/`）の URL。空・http(s) の URL でないときは、予測・学習し直し・新しい配合での測定値の登録が 503 で、チャットに配合の提案のボタンが付きません（起動は止めません） |
+| `PREDICTOR_URL` | 空 | 予測のサービス（`predictor/`）の URL。Cloud Run の上では、呼ぶたびに Google の ID トークンを付けます（[adr-0004](adr-0004-prediction-service.md)）。空・http(s) の URL でないときは、予測・学習し直し・新しい配合での測定値の登録が 503 で、チャットに配合の提案のボタンが付きません（起動は止めません） |
 
 本番の API は、Cloud Run `mixsim-api-v2`（AlloyDB Express）です。旧 API `mixsim-api`（Prisma Postgres）は、2026-12-06 に削除しました。`mixsim-api-v2` の値は、次のとおりです。
 
@@ -68,6 +68,8 @@ API のプロセス（`api`）が読む環境変数です。値はリポジト�
 | `AUTH_KEYS_URL` | `https://www.googleapis.com/identitytoolkit/v3/relyingparty/publicKeys`（Google が配る、署名の公開鍵（X.509 証明書）の一覧） |
 | `AUTH_AUDIENCE` | `<プロジェクト ID>` |
 | `CHAT_PROVIDER`・`ANTHROPIC_MODEL`・`ANTHROPIC_API_KEY` | `anthropic`・`claude-haiku-5-5`・Secret `anthropic-api-key`（`GEMINI_API_KEY`〔Secret `gemini-api-key`〕も渡してあり、`CHAT_PROVIDER` を `gemini_api` にすると Gemini に戻る） |
+| `MATERIAL_REGISTER_EMAILS` | Secret `material-register-emails` |
+| `PREDICTOR_URL` | Cloud Run `mixsim-predictor` の URL |
 
 予測・配合の提案・測定値の登録・学習し直しは、公開中の版には、まだ出していません（`PREDICTOR_URL` も渡していません。[公開中の構成](development.md#公開中の構成)）。
 

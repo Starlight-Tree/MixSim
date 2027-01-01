@@ -52,3 +52,35 @@ resource "google_secret_manager_secret_iam_member" "anthropic_api_key_api" {
     prevent_destroy = true
   }
 }
+
+# 材料と測定値を登録できる人のメール（カンマ区切り）。秘密の値ではないが、個人のメールを plan の出力と状態ファイルに出さないために、Secret に置く。
+# 替えたら、API の新しいリビジョンを配備する（動いているインスタンスは、起動したときの版のまま）。
+resource "google_secret_manager_secret" "material_register_emails" {
+  secret_id = "material-register-emails"
+
+  replication {
+    auto {}
+  }
+
+  lifecycle {
+    prevent_destroy = true
+  }
+
+  depends_on = [google_project_service.enabled]
+}
+
+resource "google_secret_manager_secret_iam_member" "material_register_emails_api" {
+  secret_id = google_secret_manager_secret.material_register_emails.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = google_service_account.api.member
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+# 入れ物は、版と一緒に gcloud で先に作った（Cloud Run が最新の版を読むには、版が先に要る）。取り込んだら、このブロックは消す。
+import {
+  to = google_secret_manager_secret.material_register_emails
+  id = "projects/${var.project_id}/secrets/material-register-emails"
+}

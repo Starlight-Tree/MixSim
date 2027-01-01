@@ -123,7 +123,7 @@ Gemini のキーは、請求を付けていない、このアプリ専用の Goo
 - **ファイル:** 画面は `frontend/src/legacy/model.ts`、中継は `frontend/app/api/prediction-models/` です。入口は `measure.ts` が置きます（配合の詳細の「測定値を登録」の右と、登録・取り消しの知らせ）。ボタンを出す人と確かめ方は、測定値の登録と同じです。
 - **読み込み:** 版の一覧はページに埋め込まず、小窓を開くたびに API から読みます。登録や学習し直しのあとに、ページを読み直さなくても、いまの版が出ます。
 - **応答が届かないとき:** API は、画面が待つのをやめても、学習を最後まで続けて保存します。画面は、開き直して使っている版を確かめるように案内します。
-- **配備の順:** `0007_prediction_versions.sql` の `migrate` → 予測のサービス → API → 画面。API は `activated_at` の列を読むので、`migrate` の前に API を替えると、予測が使えません。予測のサービスの本番の置き場所は、まだありません（[公開中の構成](#公開中の構成)）。
+- **配備の順:** `0007_prediction_versions.sql` の `migrate` → 予測のサービス → API → 画面。API は `activated_at` の列を読むので、`migrate` の前に API を替えると、予測が使えません。
 
 ## 検査
 
@@ -164,15 +164,16 @@ API を変えていなければ、`git status frontend/src/legacy/fixtures` に�
 
 ## 公開中の構成
 
-画面はログインなしで使えます。配備はどれも手動で、CI（`ci.yml`）は配備しません。この構成にした理由は [adr-0001](adr-0001-gcp-alloydb-express.md)・[adr-0003](adr-0003-terraform.md) にあります。
+画面はログインなしで使えます。配備はどれも手動で、CI（`ci.yml`）は配備しません。この構成にした理由は [adr-0001](adr-0001-gcp-alloydb-express.md)・[adr-0003](adr-0003-terraform.md)・[adr-0004](adr-0004-prediction-service.md) にあります。
 
 | 部分 | 動かす場所 | 配備と操作 |
 |---|---|---|
 | 画面（Next.js） | Cloud Run の `mixsim`（`asia-northeast1`） | 手元で `frontend/` の Docker イメージ（linux/amd64）を作り、Artifact Registry に送って、`gcloud run deploy` でイメージだけを替える（コマンドは [ops/alloydb/](../ops/alloydb/README.md#7-確かめる)） |
 | API（Go） | Cloud Run の `mixsim-api-v2`（`asia-northeast1`。AlloyDB Auth Proxy のサイドカーつき） | `backend/` のイメージで、画面と同じ |
+| 予測のサービス（Python） | Cloud Run の `mixsim-predictor`（`asia-northeast1`。呼べるのは API だけ） | `predictor/` のイメージで、画面と同じ |
 | DB | AlloyDB Express | 表の作成とサンプルデータは、GitHub Actions で流す（[本番の DB](#本番の-db)） |
 
-- 物性の予測・配合の提案・測定値の登録・予測モデルの学習し直しは、公開中の版には、まだ出していません。予測のサービス（`predictor/`）の本番の置き場所と配備の手順は、まだありません（`ops/` に定義がなく、`mixsim-api-v2` に `PREDICTOR_URL` を渡していません）。
+- 物性の予測・配合の提案・測定値の登録・予測モデルの学習し直しは、公開中の版には、まだ出していません（予測のサービスは、定義だけあります）。
 - Cloud Run の設定（環境変数・台数・メモリーなど）は、Terraform で変えます（[ops/terraform/](../ops/terraform/README.md)）。
 - 表の変更を含む版は、`migrate` を先に流します。順は、[測定値の登録の画面](#測定値の登録の画面)と[予測モデルの学習し直しの画面](#予測モデルの学習し直しの画面)の「配備の順」にあります。
 - API の接続文字列は Git に入れず、Secret Manager から Cloud Run に渡します。

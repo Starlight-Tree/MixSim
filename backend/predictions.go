@@ -114,13 +114,18 @@ func newPredictionService(store predictionStore, predictor *predictorClient, log
 }
 
 // newPredictionsFromEnv は、PREDICTOR_URL（predictor の URL）を読む。空・形が不正なら nil（予測だけが使えない。起動は止めない）。
+// Cloud Run（K_SERVICE がある）では、predictor を呼べるのがこの API だけなので、ID トークンを付ける。
 func newPredictionsFromEnv(get func(string) string, store predictionStore, logf func(string, ...any)) *predictionService {
 	url, ok := httpURL(get("PREDICTOR_URL"))
 	if !ok {
 		logf("PREDICTOR_URL が未設定か、http(s) の URL ではありません（予測は 503）")
 		return nil
 	}
-	return newPredictionService(store, newPredictorClient(url), logf)
+	client := newPredictorClient(url)
+	if get("K_SERVICE") != "" {
+		client.token = cloudRunToken(url)
+	}
+	return newPredictionService(store, client, logf)
 }
 
 func (p *predictionService) loadBasis(ctx context.Context) (predictionBasis, error) {

@@ -260,6 +260,44 @@ func TestPredictionWithoutPredictor(t *testing.T) {
 	})
 }
 
+// Cloud Run の predictor は API だけが呼べるので、本番では ID トークンを付ける。手元では付けない。
+func TestPredictorIsCalledWithAnIDTokenOnlyOnCloudRun(t *testing.T) {
+	var audience, authorization string
+	metadataStatus := http.StatusOK
+	metadataServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		audience = r.URL.Query().Get("audience")
+		if r.URL.Path != "/computeMetadata/v1/instance/service-accounts/default/identity" {
+			t.Errorf("メタデータの経路 = %s", r.URL.Path)
+		}
+		w.WriteHeader(metadataStatus)
+		_, _ = io.WriteString(w, "id-token")
+	}))
+	t.Cleanup(metadataServer.Close)
+	t.Setenv("GCE_METADATA_HOST", strings.TrimPrefix(metadataServer.URL, "http://"))
+	predictor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		authorization = r.Header.Get("Authorization")
+		_, _ = io.WriteString(w, fakePredicted)
+	}))
+	t.Cleanup(predictor.Close)
+
+	call := func(service string) error {
+		audience, authorization = "", ""
+		env := map[string]string{"PREDICTOR_URL": predictor.URL, "K_SERVICE": service}
+		_, err := newPredictionsFromEnv(func(name string) string { return env[name] }, nil, t.Logf).predictor.predict(context.Background(), json.RawMessage(`{}`), predictorMix{})
+		return err
+	}
+	if err := call("mixsim-api-v2"); err != nil || audience != predictor.URL || authorization != "Bearer id-token" {
+		t.Errorf("Cloud Run: err=%v audience=%q authorization=%q", err, audience, authorization)
+	}
+	if err := call(""); err != nil || audience != "" || authorization != "" {
+		t.Errorf("手元: err=%v audience=%q authorization=%q", err, audience, authorization)
+	}
+	metadataStatus = http.StatusNotFound
+	if err := call("mixsim-api-v2"); !errors.Is(err, errPredictionUnavailable) || authorization != "" {
+		t.Errorf("トークンが取れないときは、呼ばずに失敗するはず: err=%v authorization=%q", err, authorization)
+	}
+}
+
 func TestPredictionRejectsBadInput(t *testing.T) {
 	fake, client := newFakePredictor(t)
 	db := &memoryPredictions{basis: predictionBasis{Model: &PredictionModel{ID: 1, Model: json.RawMessage(`{}`)}}}

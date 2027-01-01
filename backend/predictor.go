@@ -8,7 +8,10 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
+
+	"cloud.google.com/go/compute/metadata"
 )
 
 var (
@@ -88,10 +91,18 @@ type predictorGrid struct {
 type predictorClient struct {
 	baseURL string
 	http    *http.Client
+	token   func(context.Context) (string, error) // 呼び出しに付ける ID トークン。nil なら付けない
 }
 
 func newPredictorClient(baseURL string) *predictorClient {
 	return &predictorClient{baseURL: baseURL, http: newProviderHTTPClient(nil, cacheLoadTimeout, predictorMaxResponse)}
+}
+
+// cloudRunToken は、Cloud Run の predictor が呼び出し元を確かめるための ID トークンを、メタデータサーバーから取る（使い回しは、メタデータサーバーがする）。
+func cloudRunToken(audience string) func(context.Context) (string, error) {
+	return func(ctx context.Context) (string, error) {
+		return metadata.GetWithContext(ctx, "instance/service-accounts/default/identity?audience="+url.QueryEscape(audience))
+	}
 }
 
 // train は、学習データと、画面から登録した値（なければ nil）で学習する。
@@ -137,6 +148,13 @@ func (c *predictorClient) call(ctx context.Context, path string, in, out any) er
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if c.token != nil {
+		token, err := c.token(ctx)
+		if err != nil {
+			return providerFailure(errPredictionUnavailable, "identity")
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
 	resp, err := c.http.Do(req)
 	if err != nil {
 		reason := "transport"

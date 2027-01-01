@@ -18,7 +18,7 @@
 	// gcloud・gh・Infisical CLI・Playwright のライブラリーは、イメージ（./Dockerfile）に入れる。
 	"features": {
 		"ghcr.io/devcontainers/features/node:2": { "version": "24" },
-		"ghcr.io/devcontainers/features/go:1": { "version": "1.26.10" }
+		"ghcr.io/devcontainers/features/go:1": { "version": "1.26.12" }
 	},
 	// 環境変数（DATABASE_URL など）は ./docker-compose.yml の dev の environment に置く
 	// （Compose ベースでは containerEnv が効かないため）。新しいボリュームは root 所有になることがある。

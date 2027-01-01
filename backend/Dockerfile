@@ -1,6 +1,6 @@
 # MixSim の API（Go）のイメージ。静的にビルドして distroless に置く（シェルも curl も無い）。
 # ビルドの文脈は backend/（docker-compose.yml が指す）。依存は go.sum で固定する。
-FROM golang:1.26.10 AS build
+FROM golang:1.26.12 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download && go mod verify

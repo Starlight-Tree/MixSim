@@ -32,8 +32,7 @@ func TestVerifyAValidTokenGivesTheIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Sub != testSub || got.Email == nil || *got.Email != "tanaka@example.com" || got.Name == nil || *got.Name != "田中 太郎" ||
-		got.Picture == nil || *got.Picture != "https://lh3.googleusercontent.com/a/test" {
+	if got.Sub != testSub || got.Email == nil || *got.Email != "tanaka@example.com" {
 		t.Errorf("identity = %+v", got)
 	}
 }

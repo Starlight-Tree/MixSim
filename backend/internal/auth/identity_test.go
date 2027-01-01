@@ -35,45 +35,15 @@ func TestIdentityMissingClaimsBecomeNull(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := `{"sub":"` + testSub + `","email":null,"name":null,"picture":null}`; string(b) != want {
+	if want := `{"sub":"` + testSub + `","email":null}`; string(b) != want {
 		t.Errorf("JSON = %s\n期待 = %s", b, want)
 	}
 }
 
-func TestIdentityEmailIsKeptAsIsAndTheNameIsTrimmed(t *testing.T) {
-	id := identityOf(t, jwt.MapClaims{"email": " Tanaka@Example.com ", "name": " 田中 太郎 "})
-	if derefOr(id.Email, "<nil>") != "Tanaka@Example.com" || derefOr(id.Name, "<nil>") != "田中 太郎" {
-		t.Errorf("email=%v name=%v", derefOr(id.Email, "<nil>"), derefOr(id.Name, "<nil>"))
-	}
-}
-
-func TestIdentityPicture(t *testing.T) {
-	https2048 := "https://example.com/" + strings.Repeat("a", 2048-len("https://example.com/"))
-	cases := []struct {
-		name string
-		over jwt.MapClaims
-		want string // "<nil>" = null
-	}{
-		{"https", jwt.MapClaims{"picture": "https://lh3.googleusercontent.com/a/test"}, "https://lh3.googleusercontent.com/a/test"},
-		{"前後の空白は除く", jwt.MapClaims{"picture": "  https://example.com/a.png \n"}, "https://example.com/a.png"},
-		{"http は持たない", jwt.MapClaims{"picture": "http://example.com/a.png"}, "<nil>"},
-		{"javascript: は持たない", jwt.MapClaims{"picture": "javascript:alert(1)"}, "<nil>"},
-		{"大文字の HTTPS:// は持たない（前方一致は大文字小文字を区別する）", jwt.MapClaims{"picture": "HTTPS://example.com/a.png"}, "<nil>"},
-		{"2100 文字は持たない", jwt.MapClaims{"picture": "https://example.com/" + strings.Repeat("a", 2100)}, "<nil>"},
-		{"2049 文字は持たない", jwt.MapClaims{"picture": "https://example.com/" + strings.Repeat("a", 2049-len("https://example.com/"))}, "<nil>"},
-		{"ちょうど 2048 文字は持つ", jwt.MapClaims{"picture": https2048}, https2048},
-		{"空白だけ", jwt.MapClaims{"picture": "   "}, "<nil>"},
-		{"数", jwt.MapClaims{"picture": 123}, "<nil>"},
-		{"image は見ない（Identity Platform の claim は picture だけ）", jwt.MapClaims{"image": "https://lh3.googleusercontent.com/a/img"}, "<nil>"},
-		{"picture が使えなくても image には替えない", jwt.MapClaims{"picture": "  ", "image": "https://example.com/i.png"}, "<nil>"},
-		{"picture があれば image は見ない", jwt.MapClaims{"picture": "https://example.com/p.png", "image": "https://example.com/i.png"}, "https://example.com/p.png"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if got := derefOr(identityOf(t, c.over).Picture, "<nil>"); got != c.want {
-				t.Errorf("picture = %q, 期待 %q", got, c.want)
-			}
-		})
+func TestIdentityEmailIsTrimmedAndKeepsItsCase(t *testing.T) {
+	id := identityOf(t, jwt.MapClaims{"email": " Tanaka@Example.com "})
+	if got := derefOr(id.Email, "<nil>"); got != "Tanaka@Example.com" {
+		t.Errorf("email=%v", got)
 	}
 }
 
@@ -105,50 +75,16 @@ func TestIdentityEmail(t *testing.T) {
 	}
 }
 
-// 名前は、印字できない文字（制御文字のほか、全角空白・ゼロ幅の文字も）を除いて、100 文字（コードポイント）までにする。空になれば null。
-func TestIdentityName(t *testing.T) {
-	cases := []struct {
-		name string
-		raw  any
-		want string
-	}{
-		{"100 文字で切る", strings.Repeat("あ", 150), strings.Repeat("あ", 100)},
-		{"文字数はコードポイント", strings.Repeat("😀", 101), strings.Repeat("😀", 100)},
-		{"ちょうど 100 文字はそのまま", strings.Repeat("a", 100), strings.Repeat("a", 100)},
-		{"制御文字は持たない", "a\nb\tc", "abc"},
-		{"全角空白も除く", "田中　太郎", "田中太郎"},
-		{"ゼロ幅の文字", "a​b", "ab"},
-		{"ゼロ幅のつなぎ（ZWJ）", "a‍b", "ab"},
-		{"改行を含む長い名前", "a\r\nb", "ab"},
-		{"NBSP", "a b", "ab"},
-		{"ASCII の空白は残す", "田中 太郎", "田中 太郎"},
-		{"切ったあとの末尾の空白も除く", strings.Repeat("a", 99) + " b", strings.Repeat("a", 99)},
-		{"空白だけ", "   ", "<nil>"},
-		{"改行・タブだけ", "\n\t", "<nil>"},
-		{"数", 123, "<nil>"},
-		{"null", nil, "<nil>"},
-		{"空", "", "<nil>"},
-		{"絵文字（異体字選択子つき）は残す", "❤️", "❤️"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if got := derefOr(identityOf(t, jwt.MapClaims{"name": c.raw}).Name, "<nil>"); got != c.want {
-				t.Errorf("name = %q, 期待 %q", got, c.want)
-			}
-		})
-	}
-}
-
 func TestIdentityEmailVerifiedIsNotExposed(t *testing.T) {
 	b, _ := json.Marshal(identityOf(t, jwt.MapClaims{"email_verified": true}))
 	var m map[string]any
 	if err := json.Unmarshal(b, &m); err != nil {
 		t.Fatal(err)
 	}
-	if len(m) != 4 {
+	if len(m) != 2 {
 		t.Errorf("キー = %v", m)
 	}
-	for _, k := range []string{"sub", "email", "name", "picture"} {
+	for _, k := range []string{"sub", "email"} {
 		if _, ok := m[k]; !ok {
 			t.Errorf("%s が無い", k)
 		}

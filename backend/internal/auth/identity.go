@@ -8,26 +8,20 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-// 受け取る文字列の上限（文字数。コードポイント）
-const (
-	maxEmail   = 254
-	maxName    = 100
-	maxPicture = 2048
-)
+// 受け取るメールの上限（文字数。コードポイント）
+const maxEmail = 254
 
 // Identity は、検証に通った JWT から取り出した、ログイン中の人。Sub は Identity Platform の利用者 ID（uid。Google ログインでは英数字 28 文字）。
 // API の本体が使うのは、Sub（チャットの回数を数える単位。chat_handler.go）と、Email・EmailVerified（登録を許可した人かの確認。registrants.go）だけ。
 type Identity struct {
-	Sub     string  `json:"sub"`
-	Email   *string `json:"email"`
-	Name    *string `json:"name"`
-	Picture *string `json:"picture"`
+	Sub   string  `json:"sub"`
+	Email *string `json:"email"`
 	// EmailVerified は、claim email_verified が真偽値の true のときだけ true。メールで人を許可するときは、これも確かめる。
 	EmailVerified bool `json:"-"`
 }
 
 // identityFrom は、検証に通った claims から、人を取り出す。
-// sub は、利用者 ID の形（英数字と _ -、8〜64 文字）でなければ受け付けない。email・name・picture は、使えなければ null。
+// sub は、利用者 ID の形（英数字と _ -、8〜64 文字）でなければ受け付けない。email は、使えなければ null。
 func identityFrom(claims jwt.MapClaims) (Identity, error) {
 	sub, ok := claims["sub"].(string)
 	if !ok || !validUserID(sub) {
@@ -39,11 +33,6 @@ func identityFrom(claims jwt.MapClaims) (Identity, error) {
 	if email, ok := text(claims["email"], maxEmail); ok && strings.Contains(email, "@") {
 		id.Email = &email
 	}
-	picture, ok := text(claims["picture"], maxPicture)
-	if ok && strings.HasPrefix(picture, "https://") {
-		id.Picture = &picture
-	}
-	id.Name = displayName(claims["name"])
 	return id, nil
 }
 
@@ -72,30 +61,6 @@ func text(v any, limit int) (string, bool) {
 		return "", false
 	}
 	return s, true
-}
-
-// displayName は、名前を、印字できない文字（制御文字のほか、全角空白・ゼロ幅の文字も）を除いて、100 文字（コードポイント）までにした値。
-// 文字列でない・空になれば nil。
-func displayName(v any) *string {
-	s, ok := v.(string)
-	if !ok {
-		return nil
-	}
-	s = strings.Map(func(r rune) rune {
-		if unicode.IsPrint(r) {
-			return r
-		}
-		return -1
-	}, s)
-	s = pyStrip(s)
-	if utf8.RuneCountInString(s) > maxName {
-		s = string([]rune(s)[:maxName])
-	}
-	s = pyStrip(s)
-	if s == "" {
-		return nil
-	}
-	return &s
 }
 
 // pyStrip は、前後の空白を除く。Go の unicode.IsSpace に、区切りの制御文字 0x1c〜0x1f を足したもの。

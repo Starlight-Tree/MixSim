@@ -83,10 +83,6 @@ export function toLegacyDb(data: ApiData, canRegister = false) {
     test_methods: reference.test_methods.filter((row) => !moistureMethods.has(row.id)),
     test_results: screenResults.map(({ test_temperature_c: _temperature, ...row }) => row),
     batch_results: batches.flatMap((batch) => batch.results.map((row) => ({ batch_id: batch.id, ...row }))),
-    // 予測は、ここには入れない（予測モデルは、画面が /api/prediction-models から取る）
-    prediction_models: [],
-    prediction_targets: [],
-    predictions: [],
     package_kg_prices: materials
       .flatMap((material) =>
         material.packages.map((row) => ({ package_id: row.id, material_id: material.id, yen_per_kg: row.yen_per_kg })),

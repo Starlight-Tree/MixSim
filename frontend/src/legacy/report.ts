@@ -4,7 +4,7 @@
 
 import "./detail.ts"; // 実行順: 1 つ前のファイル。必ず最初の import にする（main.ts を参照）
 import { DB } from "./data.ts";
-import { CONDUCTIVITY_UNIT, CONDUCTIVITY_TEMPERATURE, CONDUCTIVITY_HEADING, fillTable } from "./script.ts";
+import { CONDUCTIVITY_UNIT, fillTable } from "./script.ts";
 import { HIT_RADIUS, bindChartReader, nearestIndex, niceStep } from "./chart.ts";
 import { createElement, createSvg, required } from "./dom.ts";
 import type { Cell, Column, ReportMix } from "./types.ts";
@@ -13,7 +13,7 @@ const REPORT = DB.chat_settings;
 
 // 回答に出す項目と、その値。cost は材料費
 type ReportKey = "strength" | "conductivity" | "gravity" | "airDryGravity" | "cost";
-type ReportMetric = { label: string; unit: string; heading?: string; spoken?: string; format: (value: number) => string };
+type ReportMetric = { label: string; unit: string; format: (value: number) => string };
 
 const formatFixed = (digits: number) => (value: number) =>
   value.toLocaleString("ja-JP", { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -22,14 +22,7 @@ const formatBySize = (limit: number, small: number, large: number) => (value: nu
   formatFixed(value < limit ? small : large)(value);
 const REPORT_METRICS: Record<ReportKey, ReportMetric> = {
   strength: { label: "圧縮強度", unit: "N/mm²", format: formatBySize(10, 2, 1) },
-  // label は文の呼び名、heading は列と軸の名前、spoken は値を 1 つ答える文の名前
-  conductivity: {
-    label: "熱伝導率",
-    heading: CONDUCTIVITY_HEADING,
-    spoken: `熱伝導率（平均温度 ${CONDUCTIVITY_TEMPERATURE}℃）`,
-    unit: CONDUCTIVITY_UNIT,
-    format: formatBySize(1, 3, 2),
-  },
+  conductivity: { label: "熱伝導率", unit: CONDUCTIVITY_UNIT, format: formatBySize(1, 3, 2) },
   gravity: { label: "絶乾比重", unit: "水=1", format: formatBySize(1, 3, 2) },
   airDryGravity: { label: "気乾比重", unit: "−", format: formatBySize(1, 3, 2) },
   cost: { label: "材料費", unit: "円/m³", format: formatFixed(0) },
